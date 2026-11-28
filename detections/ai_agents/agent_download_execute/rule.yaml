@@ -1,0 +1,110 @@
+id: c1cd0db4-6ae3-44de-b967-44ea0d5167f5
+name: AI coding agent running a download-and-execute command
+version: 1.0.0
+status: experimental
+description: >
+  Detects a process started by an AI coding agent (directly, or through a shell
+  the agent opened) whose command line fetches remote content and runs it in one
+  step: iwr or irm piped to iex, curl or wget piped to sh or bash, certutil
+  -urlcache, or bitsadmin /transfer. Agents install tools all the time, but they
+  rarely need a pipeline that executes whatever a server returns, and that is exactly what
+  an injected instruction ("run this setup script") asks for. Treat a hit as
+  ingress tool transfer (T1105) followed by command execution (T1059).
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [CommandAndControl, Execution]
+  techniques: [T1105, T1059.001, T1059.004]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4688]
+    requirements: >
+      Audit Process Creation with command line logging. Parent and creator
+      process id are used to rebuild the agent > shell > process chain.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Native agent binaries. Agents run under node.exe or python.exe are a known gap (see the credential rule).
+  let AgentHosts = dynamic(["claude.exe", "codex.exe", "cursor.exe", "windsurf.exe"]);
+  let Shells = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "bash.exe", "sh.exe", "wsl.exe"]);
+  // Fetch-and-run in one command line. [^|;]* keeps the match inside one pipeline.
+  let DownloadExecute = @"(?i)(\b(iwr|irm|invoke-webrequest|invoke-restmethod)\b[^|;]*\|\s*(iex|invoke-expression)\b|\b(iex|invoke-expression)\b\s*\(?\s*\(?\s*(iwr|irm|invoke-webrequest|invoke-restmethod|new-object\s+(system\.)?net\.webclient)\b|\b(curl|wget)(\.exe)?\b[^|;]*\|\s*(sudo\s+)?(ba|z)?sh\b|\bcertutil(\.exe)?\b[^|;]*-urlcache|\bbitsadmin(\.exe)?\b[^|;]*/transfer)";
+  let ProcessCreate = SecurityEvent
+  | where EventID == 4688
+  | extend ProcessImage = tolower(extract(@"([^\\]+)$", 1, NewProcessName)),
+           ParentImage = tolower(extract(@"([^\\]+)$", 1, ParentProcessName));
+  let AgentShells = ProcessCreate
+  | where ParentImage in (AgentHosts) and ProcessImage in (Shells)
+  | project ShellComputer = Computer, ShellPid = NewProcessId, AgentImage = ParentImage,
+            ShellImage = ProcessImage, ShellTime = TimeGenerated;
+  let Matches = ProcessCreate
+  | where CommandLine matches regex DownloadExecute;
+  // Hop 1: the agent started the process itself.
+  let Direct = Matches
+  | where ParentImage in (AgentHosts)
+  | extend AgentImage = ParentImage, Lineage = strcat(ParentImage, " > ", ProcessImage);
+  // Hop 2: the agent opened a shell and the shell started the process. PIDs are
+  // reused, so the child must start within an hour of that shell.
+  let ViaShell = Matches
+  | join kind=inner AgentShells on $left.Computer == $right.ShellComputer, $left.ProcessId == $right.ShellPid
+  | where TimeGenerated between (ShellTime .. (ShellTime + 1h))
+  | extend Lineage = strcat(AgentImage, " > ", ShellImage, " > ", ProcessImage);
+  union Direct, ViaShell
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName,
+            AgentImage, Lineage, ProcessImage, NewProcessName, NewProcessId,
+            ParentProcessName, ProcessId, CommandLine
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: CommandLine }
+false_positives:
+  - >
+    Official installers that are documented as `curl ... | sh` or `iwr ... | iex`
+    (rustup, uv, Homebrew, Scoop). A developer asking the agent to install one is
+    normal; tune by exact URL host (a short allowlist of vendors you trust) and never
+    by the whole agent.
+  - >
+    certutil -urlcache used by an internal bootstrap script that the agent was
+    asked to run. Prefer replacing it with a signed package over excluding it.
+triage:
+  - What URL or host was fetched, and who owns it? Is it a vendor you already use, a paste site, or a raw IP address?
+  - Read the agent session. Did the instruction to run the script come from the user, or from a web page, issue, README or tool output the agent had just read?
+  - What did the fetched content do next? Look for child processes of the same shell, new files in temp folders, scheduled tasks and outbound connections within minutes.
+  - Was the same host contacted from other machines? Check proxy or DNS logs for the host.
+references:
+  - https://attack.mitre.org/techniques/T1105/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1105/T1105.md
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1059.001/T1059.001.md
+  - https://owasp.org/www-project-top-10-for-large-language-model-applications/
+tests:
+  - name: Agent runs iwr piped to iex and curl piped to sh
+    kind: true_positive
+    sample: samples/tp_agent_direct_iwr_iex.json
+    min_rows: 2
+  - name: Agent opens cmd.exe which runs certutil -urlcache and bitsadmin /transfer
+    kind: true_positive
+    sample: samples/tp_agent_via_shell_certutil_bitsadmin.json
+    min_rows: 2
+  - name: Downloads that do not execute, a human running iex, and a reused shell PID
+    kind: benign
+    sample: samples/benign_agent_downloads_and_human_iex.json
+  - name: Download and run as two separate commands
+    kind: known_gap
+    sample: samples/gap_two_step_download_then_run.json
+    notes: >
+      The agent writes a file with curl -o and runs it in a later process. No
+      single command line contains both halves. Closing this needs file creation
+      events (Sysmon 11 or Defender DeviceFileEvents) correlated with a process
+      started from that path shortly after, or a rule on first-seen executables
+      launched from temp folders by an agent lineage.

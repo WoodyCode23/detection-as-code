@@ -1,0 +1,39 @@
+{
+  "description": "An unusual caller grants a data-plane role on the Key Vault through RBAC.",
+  "provenance": "synthetic: hand-written in the shape of real AzureActivity events",
+  "tables": {
+    "AzureActivity": [
+      {
+        "TimeGenerated": "2026-11-25T00:30:00Z",
+        "CorrelationId": "1aadeb6d-7434-4113-85da-3ee00467147d",
+        "OperationNameValue": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+        "OperationName": "Create role assignment",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "helpdesk2@lab.test",
+        "CallerIpAddress": "198.51.100.30",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Authorization",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/providers/Microsoft.Authorization/roleAssignments/abc9bd74-348f-4348-8645-cef2e16e4a2c",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/providers/Microsoft.Authorization/roleAssignments/abc9bd74-348f-4348-8645-cef2e16e4a2c",
+          "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+          "hierarchy": "4e7c9df9-2d14-4139-916e-f0549fa099be/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+          "requestbody": "{\"Id\": \"abc9bd74-348f-4348-8645-cef2e16e4a2c\", \"Properties\": {\"PrincipalId\": \"cc301441-8ef1-4b99-889d-95496afac7f0\", \"PrincipalType\": \"User\", \"RoleDefinitionId\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6\", \"Scope\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01\", \"Condition\": null, \"ConditionVersion\": null}}"
+        },
+        "Authorization_d": {
+          "action": "microsoft.authorization/roleassignments/write",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      }
+    ]
+  }
+}

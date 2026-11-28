@@ -1,0 +1,104 @@
+id: 82b8ad7a-37f9-4957-a950-e5c812bb9512
+name: Consent granted to an app with high-privilege delegated permissions
+version: 1.0.0
+status: experimental
+description: >
+  Detects a "Consent to application" event whose granted delegated scopes
+  include high-privilege access such as reading or sending mail, reading all
+  files or sites, or writing to the directory, for an app that is not on the
+  approved list. Illicit consent grants give an attacker durable access through
+  a refresh token that survives password resets and MFA, so a single consent to
+  an unknown app is worth looking at. Admin consent for the whole tenant and
+  per-user consent are both covered.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1528]
+data_sources:
+  - table: AuditLogs
+    requirements: >
+      Entra ID audit logs exported to Log Analytics. "Consent to application" is
+      logged under the ApplicationManagement category.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Delegated scopes that expose mail, files, sites or the directory. Entra writes scope names with canonical casing.
+  let HighRiskScopes = dynamic([
+      "Mail.Read", "Mail.ReadWrite", "Mail.Send", "MailboxSettings.ReadWrite",
+      "Files.Read.All", "Files.ReadWrite.All", "Sites.Read.All", "Sites.ReadWrite.All", "Sites.FullControl.All",
+      "Directory.ReadWrite.All", "Directory.AccessAsUser.All", "User.ReadWrite.All",
+      "RoleManagement.ReadWrite.Directory", "Application.ReadWrite.All", "full_access_as_user", "EWS.AccessAsUser.All"
+  ]);
+  // Apps already reviewed and allowed to hold these scopes. In Sentinel, replace with a watchlist.
+  let ApprovedApps = dynamic(["Lab Helpdesk Portal"]);
+  AuditLogs
+  | where OperationName == "Consent to application" and Result == "success"
+  | extend ModProps = TargetResources[0].modifiedProperties,
+           AppName = tostring(TargetResources[0].displayName),
+           AppObjectId = tostring(TargetResources[0].id),
+           InitiatorUpn = tostring(InitiatedBy.user.userPrincipalName),
+           InitiatorIp = tostring(InitiatedBy.user.ipAddress)
+  | mv-apply P = ModProps on (
+      summarize PermText = take_anyif(tostring(P.newValue), tostring(P.displayName) == "ConsentAction.Permissions"),
+                AdminText = take_anyif(tostring(P.newValue), tostring(P.displayName) == "ConsentContext.IsAdminConsent")
+  )
+  | extend ConsentType = extract(@"ConsentType:\s*(\w+)", 1, PermText),
+           AllScopes = split(trim(" ", extract(@"Scope:\s*([^,]*)", 1, PermText)), " "),
+           AdminConsent = AdminText has "True"
+  | extend RiskyScopes = set_intersect(AllScopes, HighRiskScopes)
+  | where array_length(RiskyScopes) > 0 and AppName !in (ApprovedApps)
+  | extend AccountName = tostring(split(InitiatorUpn, "@")[0]), UPNSuffix = tostring(split(InitiatorUpn, "@")[1])
+  | project TimeGenerated, InitiatorUpn, InitiatorIp, AppName, AppObjectId, ConsentType, AdminConsent,
+            RiskyScopes, AllScopes, AccountName, UPNSuffix
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: AccountName }
+      - { identifier: UPNSuffix, column: UPNSuffix }
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: InitiatorIp }
+  - entity_type: CloudApplication
+    field_mappings:
+      - { identifier: Name, column: AppName }
+false_positives:
+  - >
+    Admins onboarding a legitimate line-of-business app or a vendor integration that
+    needs mail or file access. Add the app to the approved list after review; the
+    allowlist is by display name here, so prefer the app id in a watchlist, because
+    attackers can pick any display name.
+  - Users consenting to well-known productivity apps. If your tenant allows user consent, tighten the consent policy rather than tuning this rule.
+triage:
+  - Who is the app publisher, is it verified, and when was the app registered? An app registered in the last days by an unknown tenant is a strong signal.
+  - Was it admin consent (AdminConsent true, all principals) or one user? Admin consent covers every mailbox.
+  - How did the user get to the consent prompt? Look for a phishing email and for sign-ins to the app from unfamiliar addresses.
+  - Revoke the grant (delete the OAuth2 permission grant and the service principal) and revoke the user's refresh tokens. Then check what the app read in Graph activity and mailbox audit logs.
+references:
+  - https://attack.mitre.org/techniques/T1528/
+  - https://learn.microsoft.com/defender-cloud-apps/investigate-risky-oauth
+  - https://learn.microsoft.com/entra/identity/enterprise-apps/manage-consent-requests
+tests:
+  - name: Admin consent to Mail.ReadWrite and Files.ReadWrite.All for an unknown app
+    kind: true_positive
+    sample: samples/tp_admin_consent_mail_files.json
+  - name: User consent to Mail.Read and Mail.Send for an unknown app
+    kind: true_positive
+    sample: samples/tp_user_consent_mail_send.json
+  - name: Low-privilege consent and an approved app holding Mail.Read
+    kind: benign
+    sample: samples/benign_low_scope_and_approved_app.json
+  - name: Application permission granted through an app role assignment
+    kind: known_gap
+    sample: samples/gap_app_role_assignment.json
+    notes: >
+      Application permissions (as opposed to delegated scopes) are granted with
+      the operation "Add app role assignment to service principal", not
+      "Consent to application". Closing this needs a second branch for that
+      operation that reads the AppRole.Value property and matches the same risky
+      names. The exact property names should be checked against a real event
+      before shipping.

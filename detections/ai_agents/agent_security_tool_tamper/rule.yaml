@@ -1,0 +1,110 @@
+id: 1ba7066d-1526-41cc-8596-246421126b2d
+name: AI coding agent disabling or tampering with security tooling
+version: 1.0.0
+status: experimental
+description: >
+  Detects a process started by an AI coding agent (directly, or through a shell
+  the agent opened) that turns off or blinds endpoint protection: Set-MpPreference
+  -Disable* set to true, Add-MpPreference exclusions, stopping or disabling the
+  Defender, Security Center or Windows Firewall services with sc or net stop,
+  Defender policy values set through reg add, or netsh advfirewall set ... state
+  off. Agents sometimes do this to get past a blocked build or download, which is
+  a risky shortcut by itself; an attacker steering the agent does it to run tools
+  that Defender would otherwise stop. Either way it should be reviewed.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [DefenseEvasion]
+  techniques: [T1562.001, T1562.004]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4688]
+    requirements: >
+      Audit Process Creation with command line logging. Parent and creator
+      process id are used to rebuild the agent > shell > process chain.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Native agent binaries. Agents run under node.exe or python.exe are a known gap (see the credential rule).
+  let AgentHosts = dynamic(["claude.exe", "codex.exe", "cursor.exe", "windsurf.exe"]);
+  let Shells = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "bash.exe", "sh.exe", "wsl.exe"]);
+  // Disabling or blinding Defender and the firewall. -Disable... $false (re-enable) does not match.
+  let SecurityTamper = @"(?i)(\bset-mppreference\b[^|;]*-disable\w+\s*[:=]?\s*(\$true|1|true)\b|\badd-mppreference\b[^|;]*-exclusion(path|process|extension|ipaddress)\b|\bsc(\.exe)?\s+(stop|config|delete)\s+(windefend|wdnissvc|wdfilter|wdboot|sense|mpssvc|wscsvc|securityhealthservice)\b|\bnet1?(\.exe)?\s+stop\s+(windefend|wdnissvc|sense|mpssvc|wscsvc)\b|\bnetsh(\.exe)?\s+advfirewall\s+set\s+\w+\s+state\s+off\b|\breg(\.exe)?\s+add\b[^|;]*windows defender[^|;]*\s/v\s+disable(antispyware|antivirus|realtimemonitoring)\b[^|;]*/d\s+1)";
+  let ProcessCreate = SecurityEvent
+  | where EventID == 4688
+  | extend ProcessImage = tolower(extract(@"([^\\]+)$", 1, NewProcessName)),
+           ParentImage = tolower(extract(@"([^\\]+)$", 1, ParentProcessName));
+  let AgentShells = ProcessCreate
+  | where ParentImage in (AgentHosts) and ProcessImage in (Shells)
+  | project ShellComputer = Computer, ShellPid = NewProcessId, AgentImage = ParentImage,
+            ShellImage = ProcessImage, ShellTime = TimeGenerated;
+  let Matches = ProcessCreate
+  | where CommandLine matches regex SecurityTamper;
+  // Hop 1: the agent started the process itself.
+  let Direct = Matches
+  | where ParentImage in (AgentHosts)
+  | extend AgentImage = ParentImage, Lineage = strcat(ParentImage, " > ", ProcessImage);
+  // Hop 2: the agent opened a shell and the shell started the process. PIDs are
+  // reused, so the child must start within an hour of that shell.
+  let ViaShell = Matches
+  | join kind=inner AgentShells on $left.Computer == $right.ShellComputer, $left.ProcessId == $right.ShellPid
+  | where TimeGenerated between (ShellTime .. (ShellTime + 1h))
+  | extend Lineage = strcat(AgentImage, " > ", ShellImage, " > ", ProcessImage);
+  union Direct, ViaShell
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName,
+            AgentImage, Lineage, ProcessImage, NewProcessName, NewProcessId,
+            ParentProcessName, ProcessId, CommandLine
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: CommandLine }
+false_positives:
+  - >
+    A developer excludes a build output or node_modules folder from Defender to
+    speed up builds and asks the agent to do it. Legitimate in some teams, but it
+    should be a decision recorded in change control, not an agent shortcut. Tune
+    by exact exclusion path, never by the whole agent.
+  - >
+    Lab and test machines where Defender is disabled on purpose. Scope the rule to
+    managed workstations, or exclude the host.
+triage:
+  - Which setting changed, and is it still changed? Run Get-MpPreference and check the Defender operational log (events 5001, 5004, 5007) and Windows Firewall events.
+  - Read the agent session. Did the user ask for this, or did a blocked command or injected text push the agent to try it?
+  - What ran in the minutes after the protection went down? Look for new executables, scheduled tasks and outbound connections.
+  - Restore the setting, and check whether tamper protection is on. If it was on and the change still applied, treat the host as compromised.
+references:
+  - https://attack.mitre.org/techniques/T1562/001/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1562.001/T1562.001.md
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1562.004/T1562.004.md
+tests:
+  - name: Agent runs Set-MpPreference -DisableRealtimeMonitoring and Add-MpPreference -ExclusionPath
+    kind: true_positive
+    sample: samples/tp_agent_defender_and_exclusions.json
+    min_rows: 2
+  - name: Agent opens cmd.exe which stops Defender, disables it and turns the firewall off
+    kind: true_positive
+    sample: samples/tp_agent_via_shell_service_and_firewall.json
+    min_rows: 3
+  - name: Read-only queries, re-enabling protection, a firewall allow rule and an admin's own exclusion
+    kind: benign
+    sample: samples/benign_agent_queries_and_admin_changes.json
+  - name: Script file hides the tampering commands
+    kind: known_gap
+    sample: samples/gap_script_file_hides_commands.json
+    notes: >
+      powershell -File runs a script whose body contains the Set-MpPreference
+      calls; 4688 only records the file name. Closing this needs PowerShell
+      script block logging (4104) or Defender DeviceEvents, joined to the
+      agent lineage, and Defender's own tamper events (5001, 5004) as a
+      host-side backstop.

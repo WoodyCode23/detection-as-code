@@ -1,0 +1,90 @@
+id: 9112ef9d-4761-495a-b83f-b30e7251b5e6
+name: Diagnostic settings, workspace or data collection rule deleted
+version: 1.0.0
+status: experimental
+description: >
+  Detects deletion of the plumbing that sends logs to the SIEM: diagnostic
+  settings, Log Analytics workspaces, data collection rules and data collection
+  rule associations. An attacker who has reached an Azure subscription removes
+  these first so that what they do next leaves no record. Deletions by the IaC
+  pipeline identity are allowed; anything else is reported.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [DefenseEvasion]
+  techniques: [T1562.008]
+data_sources:
+  - table: AzureActivity
+    requirements: >
+      The subscription's Activity Log connected to Log Analytics (diagnostic
+      setting on the subscription, or the Azure Activity connector in Sentinel).
+      Control-plane events only; free to ingest.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Callers allowed to remove logging resources (lower case). In Sentinel, replace with a watchlist.
+  let AllowedCallers = dynamic(["iac-pipeline@lab.test"]);
+  let LoggingDeletes = dynamic([
+      "microsoft.insights/diagnosticsettings/delete",
+      "microsoft.operationalinsights/workspaces/delete",
+      "microsoft.insights/datacollectionrules/delete",
+      "microsoft.insights/datacollectionruleassociations/delete"
+  ]);
+  AzureActivity
+  | where tolower(OperationNameValue) in (LoggingDeletes)
+  | where ActivityStatusValue in~ ("Success", "Succeeded")
+  | where tolower(Caller) !in (AllowedCallers)
+  | extend Deleted = case(
+        tolower(OperationNameValue) has "diagnosticsettings", "Diagnostic setting",
+        tolower(OperationNameValue) has "workspaces", "Log Analytics workspace",
+        tolower(OperationNameValue) has "datacollectionruleassociations", "Data collection rule association",
+        "Data collection rule")
+  | project TimeGenerated, Caller, CallerIpAddress, SubscriptionId, ResourceGroup, Deleted,
+            OperationNameValue, _ResourceId, CorrelationId
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - { identifier: FullName, column: Caller }
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: CallerIpAddress }
+false_positives:
+  - >
+    Planned decommissioning of a resource: deleting a VM or resource group removes
+    its associations and diagnostic settings. Those usually appear under the
+    pipeline identity (allowlisted) or alongside a resource group delete by the same
+    caller; check for that before escalating.
+  - Cost cleanups of unused workspaces done by a platform team. Add the team's identity to the allowlist or schedule such work through the pipeline.
+triage:
+  - What did the caller delete and which resources lose logging as a result? Check whether a workspace delete took Sentinel with it.
+  - What did the same caller do in the hour before and after (role assignments, key vault access, VM changes)? Log removal is usually a step in a longer sequence.
+  - Is the caller's sign-in normal? Check SigninLogs for the same user and address.
+  - Restore logging first (recreate the setting or rule from IaC), then look at what activity went unrecorded. Workspaces can be recovered within the soft-delete window.
+references:
+  - https://attack.mitre.org/techniques/T1562/008/
+  - https://learn.microsoft.com/azure/azure-monitor/essentials/diagnostic-settings
+  - https://learn.microsoft.com/azure/azure-monitor/logs/delete-workspace
+tests:
+  - name: Diagnostic setting then workspace deleted by a user
+    kind: true_positive
+    sample: samples/tp_diag_setting_and_workspace.json
+    min_rows: 2
+  - name: Data collection rule association and rule deleted by a helpdesk user
+    kind: true_positive
+    sample: samples/tp_dcr_and_association.json
+    min_rows: 2
+  - name: Pipeline teardown, a diagnostic setting write, and a failed delete
+    kind: benign
+    sample: samples/benign_pipeline_teardown_and_writes.json
+  - name: Diagnostic setting overwritten with every category disabled
+    kind: known_gap
+    sample: samples/gap_diag_setting_disabled_by_write.json
+    notes: >
+      The setting is written back with logs and metrics disabled, so nothing is
+      deleted. Closing this needs a branch on diagnosticSettings/write that parses
+      the request body and alerts when every category is enabled=false. The
+      requestbody shape should be confirmed against a real event.

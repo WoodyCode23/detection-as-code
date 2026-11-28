@@ -1,0 +1,65 @@
+{
+  "description": "Seven push notifications to labuser in about five minutes (500121), then an MFA-satisfied success three minutes later from the same address.",
+  "provenance": "synthetic: hand-written in the shape of real SigninLogs events",
+  "tables": {
+    "SigninLogs": [
+      {
+        "TimeGenerated": "2026-11-24T22:00:00Z",
+        "UserPrincipalName": "labuser@lab.test",
+        "UserDisplayName": "labuser",
+        "AppDisplayName": "Azure Portal",
+        "AppId": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+        "ClientAppUsed": "Browser",
+        "IPAddress": "198.51.100.45",
+        "Location": "US",
+        "LocationDetails": {
+          "city": "Exampleton",
+          "state": "Ohio",
+          "countryOrRegion": "US",
+          "geoCoordinates": {}
+        },
+        "ResultType": "500121",
+        "ResultDescription": "Authentication failed during strong authentication request.",
+        "Status": {
+          "errorCode": 500121,
+          "failureReason": "Authentication failed during strong authentication request."
+        },
+        "IsInteractive": true,
+        "ConditionalAccessStatus": "notApplied",
+        "AuthenticationRequirement": "multiFactorAuthentication",
+        "UserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "AuthenticationDetails": "[{\"authenticationStepDateTime\": \"2026-11-24T22:00:00Z\", \"authenticationMethod\": \"Mobile app notification\", \"authenticationMethodDetail\": \"Mobile app notification\", \"succeeded\": false, \"authenticationStepResultDetail\": \"MFA denied; user declined the authentication\", \"authenticationStepRequirement\": \"Multi-factor authentication\"}]",
+        "_repeat": {
+          "count": 7,
+          "interval_seconds": 45
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-24T22:08:00Z",
+        "UserPrincipalName": "labuser@lab.test",
+        "UserDisplayName": "labuser",
+        "AppDisplayName": "Azure Portal",
+        "AppId": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+        "ClientAppUsed": "Browser",
+        "IPAddress": "198.51.100.45",
+        "Location": "US",
+        "LocationDetails": {
+          "city": "Exampleton",
+          "state": "Ohio",
+          "countryOrRegion": "US",
+          "geoCoordinates": {}
+        },
+        "ResultType": "0",
+        "ResultDescription": "",
+        "Status": {
+          "errorCode": 0
+        },
+        "IsInteractive": true,
+        "ConditionalAccessStatus": "success",
+        "AuthenticationRequirement": "multiFactorAuthentication",
+        "UserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "AuthenticationDetails": "[{\"authenticationStepDateTime\": \"2026-11-24T22:08:00Z\", \"authenticationMethod\": \"Mobile app notification\", \"authenticationMethodDetail\": \"Mobile app notification\", \"succeeded\": true, \"authenticationStepResultDetail\": \"MFA successfully completed\", \"authenticationStepRequirement\": \"Multi-factor authentication\"}]"
+      }
+    ]
+  }
+}

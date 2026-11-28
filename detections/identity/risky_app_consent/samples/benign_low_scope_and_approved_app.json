@@ -1,0 +1,122 @@
+{
+  "description": "Consents that should not alert: a calendar app with only User.Read and Calendars.Read, and an app on the approved list that is allowed Mail.Read.",
+  "provenance": "synthetic: hand-written in the shape of real AuditLogs events",
+  "tables": {
+    "AuditLogs": [
+      {
+        "TimeGenerated": "2026-11-24T09:00:00Z",
+        "Id": "8ac215e9-9f47-4006-8d14-bcb2dde219a0",
+        "CorrelationId": "76a3da31-f20f-47a1-b9fe-737a0c6a5e89",
+        "OperationName": "Consent to application",
+        "ActivityDisplayName": "Consent to application",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "user1@lab.test",
+        "InitiatedBy": {
+          "user": {
+            "id": "8ed99166-4d8e-4c90-aa75-73711732c32f",
+            "displayName": "user1",
+            "userPrincipalName": "user1@lab.test",
+            "ipAddress": "203.0.113.50",
+            "roles": []
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "fec692eb-f1ad-41b0-9ca9-23bd0167cff4",
+            "displayName": "Lab Calendar Sync",
+            "type": "ServicePrincipal",
+            "modifiedProperties": [
+              {
+                "displayName": "ConsentContext.IsAdminConsent",
+                "oldValue": null,
+                "newValue": "\"False\""
+              },
+              {
+                "displayName": "ConsentContext.OnBehalfOfAll",
+                "oldValue": null,
+                "newValue": "\"False\""
+              },
+              {
+                "displayName": "ConsentAction.Permissions",
+                "oldValue": "[]",
+                "newValue": "\"ConsentType: Principal, Scope: User.Read Calendars.Read offline_access, CreatedDateTime: 11/24/2026 1:00:00 PM, LastModifiedDateTime: 11/24/2026 1:00:00 PM\""
+              },
+              {
+                "displayName": "TargetId.ServicePrincipalNames",
+                "oldValue": null,
+                "newValue": "\"58c6bbc9-90ee-445f-a123-b8e7d54c9e8d\""
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": [
+          {
+            "key": "User-Agent",
+            "value": "Mozilla/5.0"
+          }
+        ]
+      },
+      {
+        "TimeGenerated": "2026-11-24T09:30:00Z",
+        "Id": "9985d6c9-f95a-4a9b-a8d6-14c5ce9d8320",
+        "CorrelationId": "980ba88a-8435-4d90-9e49-ae04ca7eec51",
+        "OperationName": "Consent to application",
+        "ActivityDisplayName": "Consent to application",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "admin1@lab.test",
+        "InitiatedBy": {
+          "user": {
+            "id": "42d1e0c9-87fb-4492-9783-e59c937385db",
+            "displayName": "admin1",
+            "userPrincipalName": "admin1@lab.test",
+            "ipAddress": "203.0.113.50",
+            "roles": []
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "78311dfe-cb14-4cf7-9772-5260e515418b",
+            "displayName": "Lab Helpdesk Portal",
+            "type": "ServicePrincipal",
+            "modifiedProperties": [
+              {
+                "displayName": "ConsentContext.IsAdminConsent",
+                "oldValue": null,
+                "newValue": "\"True\""
+              },
+              {
+                "displayName": "ConsentContext.OnBehalfOfAll",
+                "oldValue": null,
+                "newValue": "\"True\""
+              },
+              {
+                "displayName": "ConsentAction.Permissions",
+                "oldValue": "[]",
+                "newValue": "\"ConsentType: AllPrincipals, Scope: Mail.Read User.Read offline_access, CreatedDateTime: 11/24/2026 1:00:00 PM, LastModifiedDateTime: 11/24/2026 1:00:00 PM\""
+              },
+              {
+                "displayName": "TargetId.ServicePrincipalNames",
+                "oldValue": null,
+                "newValue": "\"af628a66-8b2f-4b8a-bee5-424da159ebd8\""
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": [
+          {
+            "key": "User-Agent",
+            "value": "Mozilla/5.0"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,98 @@
+id: cbcd854d-f5de-4472-8f43-4072ecbe5931
+name: Password spray from one source IP across many accounts
+version: 1.0.0
+status: experimental
+description: >
+  Detects one source IP address failing sign-in with a bad password (Entra
+  error 50126) for many different users inside a 30 minute window, which is the
+  signature of a password spray: one or two common passwords tried against many
+  accounts so that no single account locks out. If the same address then signs
+  in successfully for any account, the alert says which one, because that
+  account is the likely compromise.
+author: WoodyCode23
+created: 2026-11-27
+severity: Medium
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1110.003]
+data_sources:
+  - table: SigninLogs
+    requirements: >
+      Entra ID sign-in logs exported to Log Analytics (Entra ID P1 or P2). Both
+      interactive and non-interactive sign-ins are used; add the
+      AADNonInteractiveUserSignInLogs table to the query for full coverage.
+schedule:
+  query_frequency: PT30M
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Tune MinDistinctUsers to the tenant. 10 distinct users in 30 minutes from one IP is rare for real people.
+  let MinDistinctUsers = 10;
+  // 50126 = invalid username or password.
+  let SprayFailures = SigninLogs
+  | where ResultType == "50126" and isnotempty(IPAddress)
+  | summarize FailedUsers = dcount(UserPrincipalName), FailedAttempts = count(),
+              FirstFailure = min(TimeGenerated), LastFailure = max(TimeGenerated),
+              TargetedUsers = make_set(UserPrincipalName, 25), TargetedApps = make_set(AppDisplayName, 5)
+              by IPAddress, Window = bin(TimeGenerated, 30m)
+  | where FailedUsers >= MinDistinctUsers;
+  let Successes = SigninLogs
+  | where ResultType == "0" and isnotempty(IPAddress)
+  | project SuccessIP = IPAddress, SuccessUser = UserPrincipalName, SuccessTime = TimeGenerated;
+  SprayFailures
+  | join kind=leftouter Successes on $left.IPAddress == $right.SuccessIP
+  | extend SucceededAfter = iff(isnull(SuccessTime), false, SuccessTime between (FirstFailure .. (LastFailure + 1h)))
+  | summarize SucceededUsers = make_set_if(SuccessUser, SucceededAfter), FirstSuccess = minif(SuccessTime, SucceededAfter),
+              TargetedUsers = take_any(TargetedUsers), TargetedApps = take_any(TargetedApps)
+              by IPAddress, Window, FailedUsers, FailedAttempts, FirstFailure, LastFailure
+  | extend SuccessAfterSpray = array_length(SucceededUsers) > 0,
+           CompromisedUser = tostring(SucceededUsers[0])
+  | extend AccountName = tostring(split(CompromisedUser, "@")[0]), UPNSuffix = tostring(split(CompromisedUser, "@")[1])
+  | project TimeGenerated = FirstFailure, IPAddress, FailedUsers, FailedAttempts, FirstFailure, LastFailure,
+            SuccessAfterSpray, CompromisedUser, SucceededUsers, FirstSuccess, TargetedUsers, TargetedApps,
+            AccountName, UPNSuffix
+entity_mappings:
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: IPAddress }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: AccountName }
+      - { identifier: UPNSuffix, column: UPNSuffix }
+false_positives:
+  - >
+    A shared egress address (office NAT, VPN, school or guest Wi-Fi) with a
+    misconfigured client, such as a mail or Teams app retrying a stale password for
+    many users after a mass password reset. Check the user agent and app: a spray
+    usually uses one client string and targets one app. Raise MinDistinctUsers or
+    exclude the corporate egress ranges (a watchlist in Sentinel).
+  - Penetration tests and red-team exercises that have been scheduled. Exclude the tester addresses for the test window.
+triage:
+  - Did SuccessAfterSpray fire? If so, treat CompromisedUser as compromised first, then reset the password, revoke sessions, review that account's sign-ins and mailbox rules.
+  - Is the source IP a known proxy, VPN or hosting range? Check other tenants' feeds and your own sign-in history for the address.
+  - Which app was targeted (TargetedApps)? Legacy protocols (IMAP, SMTP, Exchange ActiveSync) are common spray targets and bypass MFA.
+  - Are the targeted users a pattern (alphabetical, the whole directory, only executives)? A full-directory list suggests the attacker has an address book.
+references:
+  - https://attack.mitre.org/techniques/T1110/003/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1110.003/T1110.003.md
+  - https://learn.microsoft.com/entra/identity-platform/reference-error-codes
+tests:
+  - name: One address fails for 14 users, then succeeds as user3
+    kind: true_positive
+    sample: samples/tp_spray_with_success.json
+  - name: One address fails for 12 users, no success
+    kind: true_positive
+    sample: samples/tp_spray_no_success.json
+  - name: Office NAT typos from six users and a noisy service account
+    kind: benign
+    sample: samples/benign_office_nat_typos.json
+  - name: Spray spread across twenty source addresses
+    kind: known_gap
+    sample: samples/gap_distributed_low_and_slow.json
+    notes: >
+      The rule groups by source IP, so a spray where each address tries only one
+      or two users never reaches the threshold. Closing this needs a second rule
+      grouped by target application and error code (many distinct users failing
+      50126 against one app in the window, regardless of IP) or by user agent
+      and ASN once an enrichment table exists.

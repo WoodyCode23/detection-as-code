@@ -1,0 +1,39 @@
+{
+  "description": "The diagnostic setting is overwritten with every log category disabled. Nothing is deleted, so the delete-based rule is blind to it.",
+  "provenance": "synthetic: hand-written in the shape of real AzureActivity events",
+  "tables": {
+    "AzureActivity": [
+      {
+        "TimeGenerated": "2026-11-24T23:00:00Z",
+        "CorrelationId": "e73551d0-28fe-4ca7-bb61-64db114cfd47",
+        "OperationNameValue": "MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/WRITE",
+        "OperationName": "Update diagnostic setting",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "user6@lab.test",
+        "CallerIpAddress": "198.51.100.31",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Insights",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/providers/Microsoft.Insights/diagnosticSettings/to-law",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/providers/Microsoft.Insights/diagnosticSettings/to-law",
+          "message": "MICROSOFT.INSIGHTS/DIAGNOSTICSETTINGS/WRITE",
+          "hierarchy": "6af93169-83dd-4d4f-9fdd-1792a39705bf/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+          "requestbody": "{\"properties\": {\"workspaceId\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.OperationalInsights/workspaces/lab-law\", \"logs\": [{\"categoryGroup\": \"allLogs\", \"enabled\": false}], \"metrics\": [{\"category\": \"AllMetrics\", \"enabled\": false}]}}"
+        },
+        "Authorization_d": {
+          "action": "microsoft.insights/diagnosticsettings/write",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/providers/Microsoft.Insights/diagnosticSettings/to-law"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      }
+    ]
+  }
+}

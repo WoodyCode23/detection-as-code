@@ -1,0 +1,65 @@
+{
+  "description": "An ordinary user consents for themselves to an unknown app that can read and send their mail.",
+  "provenance": "synthetic: hand-written in the shape of real AuditLogs events",
+  "tables": {
+    "AuditLogs": [
+      {
+        "TimeGenerated": "2026-11-24T15:30:00Z",
+        "Id": "fa5bf37e-22f8-493b-a8c7-8328e55075f4",
+        "CorrelationId": "3e8ad53c-31e1-42bb-a475-3656ccbb5c7e",
+        "OperationName": "Consent to application",
+        "ActivityDisplayName": "Consent to application",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "user5@lab.test",
+        "InitiatedBy": {
+          "user": {
+            "id": "fc8b2fc3-11d4-4b36-a05a-e41160fc6ea0",
+            "displayName": "user5",
+            "userPrincipalName": "user5@lab.test",
+            "ipAddress": "203.0.113.50",
+            "roles": []
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "0017bea5-f845-410d-b4f4-88d2c6bff209",
+            "displayName": "Quick Invoice Helper",
+            "type": "ServicePrincipal",
+            "modifiedProperties": [
+              {
+                "displayName": "ConsentContext.IsAdminConsent",
+                "oldValue": null,
+                "newValue": "\"False\""
+              },
+              {
+                "displayName": "ConsentContext.OnBehalfOfAll",
+                "oldValue": null,
+                "newValue": "\"False\""
+              },
+              {
+                "displayName": "ConsentAction.Permissions",
+                "oldValue": "[]",
+                "newValue": "\"ConsentType: Principal, Scope: Mail.Read Mail.Send openid profile offline_access, CreatedDateTime: 11/24/2026 1:00:00 PM, LastModifiedDateTime: 11/24/2026 1:00:00 PM\""
+              },
+              {
+                "displayName": "TargetId.ServicePrincipalNames",
+                "oldValue": null,
+                "newValue": "\"548b152e-3ebb-44e6-b63f-6434036b2e58\""
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": [
+          {
+            "key": "User-Agent",
+            "value": "Mozilla/5.0"
+          }
+        ]
+      }
+    ]
+  }
+}

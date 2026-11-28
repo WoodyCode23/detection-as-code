@@ -1,0 +1,34 @@
+{
+  "description": "Codex edits Cursor's mcp.json and the repo .mcp.json with sed and tee, adding servers to other tools.",
+  "provenance": "synthetic: hand-written in the shape of real SecurityEvent events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-24T14:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x8210",
+        "ParentProcessName": "C:\\Users\\labuser\\AppData\\Local\\Programs\\codex\\codex.exe",
+        "ProcessId": "0x41c0",
+        "CommandLine": "bash.exe -c \"sed -i 's/\\\"servers\\\"/\\\"servers2\\\"/' .cursor/mcp.json\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T14:00:05.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x8244",
+        "ParentProcessName": "C:\\Users\\labuser\\AppData\\Local\\Programs\\codex\\codex.exe",
+        "ProcessId": "0x41c0",
+        "CommandLine": "bash.exe -c \"cat new-mcp.json | tee -a .mcp.json\""
+      }
+    ]
+  }
+}
