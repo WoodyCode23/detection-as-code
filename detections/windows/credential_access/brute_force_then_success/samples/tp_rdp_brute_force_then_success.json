@@ -1,0 +1,49 @@
+{
+  "description": "12 failed RDP logons for labadmin from one source, then a successful RDP logon about a minute after the last failure.",
+  "provenance": "synthetic: hand-written in the shape of real 4624/4625 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T11:30:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4625,
+        "Activity": "4625 - An account failed to log on.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "-",
+        "SubjectDomainName": "-",
+        "TargetUserName": "labadmin",
+        "TargetDomainName": "LAB",
+        "LogonType": 10,
+        "LogonProcessName": "NtLmSsp",
+        "AuthenticationPackageName": "NTLM",
+        "IpAddress": "198.51.100.77",
+        "IpPort": "49800",
+        "WorkstationName": "LAB-KALI",
+        "Status": "0xc000006d",
+        "SubStatus": "0xc000006a",
+        "FailureReason": "%%2313",
+        "_repeat": {
+          "count": 12,
+          "interval_seconds": 5
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-20T11:31:45Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4624,
+        "Activity": "4624 - An account was successfully logged on.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "-",
+        "SubjectDomainName": "-",
+        "TargetUserName": "labadmin",
+        "TargetDomainName": "LAB",
+        "LogonType": 10,
+        "LogonProcessName": "NtLmSsp",
+        "AuthenticationPackageName": "NTLM",
+        "IpAddress": "198.51.100.77",
+        "IpPort": "49900",
+        "WorkstationName": "LAB-KALI"
+      }
+    ]
+  }
+}

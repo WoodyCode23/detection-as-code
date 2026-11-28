@@ -1,0 +1,90 @@
+id: 3612e4f4-30f7-49c9-ac7c-66298e77db33
+name: SSH brute force followed by a successful login from the same source
+version: 1.0.0
+status: experimental
+description: >
+  Detects a run of failed sshd password attempts from one source address that is
+  followed within minutes by an accepted login from that same address. Internet
+  facing SSH is scanned constantly, so failures alone are noise; the accepted
+  login after them is what suggests a guessed credential.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [CredentialAccess, LateralMovement]
+  techniques: [T1110, T1021.004]
+data_sources:
+  - table: Syslog
+    requirements: >
+      Linux hosts sending the auth/authpriv facility to Sentinel through Azure
+      Monitor Agent with a syslog DCR (info level or lower for authpriv). sshd must
+      log "Failed password" and "Accepted" lines, which is the default at LogLevel INFO.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  let FailThreshold = 10;     // failed passwords from one source
+  let SuccessWindow = 10m;    // login must follow the last failure within this long
+  let Failures = Syslog
+      | where ProcessName == "sshd" and SyslogMessage startswith "Failed password"
+      | extend SourceIP = extract(@" from (\S+) port", 1, SyslogMessage),
+               TriedUser = extract(@"^Failed password for (?:invalid user )?(\S+) from", 1, SyslogMessage)
+      | where isnotempty(SourceIP)
+      | summarize FailCount = count(), FirstFail = min(TimeGenerated), LastFail = max(TimeGenerated),
+                  TriedUsers = make_set(TriedUser, 10) by Computer, SourceIP
+      | where FailCount >= FailThreshold;
+  let Successes = Syslog
+      | where ProcessName == "sshd" and SyslogMessage startswith "Accepted"
+      | extend SourceIP = extract(@" from (\S+) port", 1, SyslogMessage),
+               AuthMethod = extract(@"^Accepted (\S+) for", 1, SyslogMessage),
+               LoginUser = extract(@"^Accepted \S+ for (\S+) from", 1, SyslogMessage)
+      | where isnotempty(SourceIP)
+      | project Computer, SourceIP, SuccessTime = TimeGenerated, LoginUser, AuthMethod;
+  Failures
+  | join kind=inner Successes on Computer, SourceIP
+  | where SuccessTime between (LastFail .. (LastFail + SuccessWindow))
+  | project TimeGenerated = SuccessTime, Computer, SourceIP, LoginUser, AuthMethod, FailCount,
+            FirstFail, LastFail, SuccessTime, TriedUsers
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: SourceIP }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: LoginUser }
+false_positives:
+  - A person or script with a wrong stored password that retries many times and then gets it right. Raise FailThreshold or exclude the source address if a known automation does this.
+  - Monitoring or backup tools that probe SSH with a bad credential before falling back to a key. Exclude by source address.
+  - The same address can belong to many users behind NAT or a VPN gateway, so an unrelated user logging in right after a scanner's burst can match. Check TriedUsers against LoginUser.
+triage:
+  - Is SourceIP internal or on the internet, and is it a known admin or VPN address?
+  - Does LoginUser appear in TriedUsers, or did the attacker succeed as a different account?
+  - What did the new session do (sudo, new users, cron changes, outbound connections)? Check the other Linux rules.
+  - Was password authentication meant to be enabled on this host? Disable it and rotate the credential.
+references:
+  - https://attack.mitre.org/techniques/T1110/
+  - https://attack.mitre.org/techniques/T1021/004/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1110.001/T1110.001.md
+tests:
+  - name: 25 failures then an accepted password from the same address
+    kind: true_positive
+    sample: samples/tp_failures_then_password_login.json
+  - name: Invalid-user guessing then a login as another account
+    kind: true_positive
+    sample: samples/tp_invalid_users_then_other_account.json
+  - name: Typos, an internet scanner and a late login
+    kind: benign
+    sample: samples/benign_typos_scanner_and_late_success.json
+  - name: Guessing distributed over many source addresses
+    kind: known_gap
+    sample: samples/gap_distributed_guessing.json
+    notes: >
+      Failures are counted per source address, so a low-and-slow attack spread over
+      many addresses never reaches the threshold. Closing it means counting failures
+      per targeted account (TriedUser) across all sources and then matching the
+      success on the account instead of the address.

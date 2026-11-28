@@ -1,0 +1,38 @@
+{
+  "description": "Word starts cmd.exe, and cmd.exe starts the encoded PowerShell. PowerShell's parent is cmd.exe, so the rule does not fire.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T20:30:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x2010",
+        "ParentProcessName": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE",
+        "ProcessId": "0x0f10",
+        "Process": "cmd.exe",
+        "CommandLine": "cmd.exe /c powershell -nop -enc VwByAGkAdABlAC0ASABvAHMAdAAgACcAbABhAGIAIAB0AGUAcwB0ACAAcwB0AHIAaQBuAGcAIAB0AGgAYQB0ACAAaQBzACAAbABvAG4AZwAgAGUAbgBvAHUAZwBoACAAdABvACAAbABvAG8AawAgAGUAbgBjAG8AZABlAGQAJwA="
+      },
+      {
+        "TimeGenerated": "2026-11-20T20:30:01Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x2044",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x2010",
+        "Process": "powershell.exe",
+        "CommandLine": "powershell -nop -enc VwByAGkAdABlAC0ASABvAHMAdAAgACcAbABhAGIAIAB0AGUAcwB0ACAAcwB0AHIAaQBuAGcAIAB0AGgAYQB0ACAAaQBzACAAbABvAG4AZwAgAGUAbgBvAHUAZwBoACAAdABvACAAbABvAG8AawAgAGUAbgBjAG8AZABlAGQAJwA="
+      }
+    ]
+  }
+}

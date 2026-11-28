@@ -1,0 +1,43 @@
+{
+  "description": "The scheduled log archival account clears the log after exporting it, next to a wevtutil query that only reads events.",
+  "provenance": "synthetic: hand-written in the shape of real 1102 and 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T03:00:01Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4624,
+        "Activity": "4624 - An account was successfully logged on.",
+        "Account": "LAB\\svc-logarchive",
+        "SubjectUserName": "-",
+        "TargetUserName": "svc-logarchive",
+        "TargetDomainName": "LAB",
+        "LogonType": 5,
+        "IpAddress": "-"
+      },
+      {
+        "TimeGenerated": "2026-11-20T03:00:12Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 1102,
+        "Activity": "1102 - The audit log was cleared.",
+        "Channel": "Security",
+        "Account": "LAB\\svc-logarchive",
+        "SubjectUserName": "svc-logarchive",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x5d2f0"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\wevtutil.exe",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "CommandLine": "wevtutil.exe qe Security /c:5 /f:text"
+      }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "description": "A service whose binary sits in a user's Temp folder, and a service that launches through cmd.exe from ProgramData.",
+  "provenance": "synthetic: hand-written in the shape of real 4697 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T18:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4697,
+        "Activity": "4697 - A service was installed in the system.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "ServiceName": "LabUpdSvc",
+        "ServiceFileName": "C:\\Users\\labuser\\AppData\\Local\\Temp\\svcupd.exe",
+        "ServiceType": "0x10",
+        "ServiceStartType": "2",
+        "ServiceAccount": "LocalSystem"
+      },
+      {
+        "TimeGenerated": "2026-11-20T18:05:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4697,
+        "Activity": "4697 - A service was installed in the system.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "ServiceName": "LabHelper",
+        "ServiceFileName": "%COMSPEC% /c C:\\ProgramData\\labtool\\run.cmd",
+        "ServiceType": "0x10",
+        "ServiceStartType": "2",
+        "ServiceAccount": "LocalSystem"
+      }
+    ]
+  }
+}

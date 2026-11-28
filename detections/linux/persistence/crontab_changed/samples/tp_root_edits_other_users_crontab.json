@@ -1,0 +1,30 @@
+{
+  "description": "root replaces another user's crontab.",
+  "provenance": "synthetic: hand-written in the shape of real crontab and cron syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-21T01:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "cron",
+        "SeverityLevel": "info",
+        "ProcessName": "crontab",
+        "ProcessID": 5200,
+        "SyslogMessage": "(root) BEGIN EDIT (labuser)"
+      },
+      {
+        "TimeGenerated": "2026-11-21T01:00:30Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "cron",
+        "SeverityLevel": "info",
+        "ProcessName": "crontab",
+        "ProcessID": 5200,
+        "SyslogMessage": "(root) REPLACE (labuser)"
+      }
+    ]
+  }
+}

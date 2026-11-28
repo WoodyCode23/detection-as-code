@@ -1,0 +1,79 @@
+{
+  "description": "A new account added only to Remote Desktop Users, an existing account promoted with no creation event nearby, and an account created two days before it was added to Administrators.",
+  "provenance": "synthetic: hand-written in the shape of real 4720/4732 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T09:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4720,
+        "Activity": "4720 - A user account was created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "TargetUserName": "labguest",
+        "TargetDomainName": "LAB-WIN11",
+        "TargetUserSid": "S-1-5-21-1111111111-2222222222-3333333333-1020"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:02:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4732,
+        "Activity": "4732 - A member was added to a security-enabled local group.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "TargetUserName": "Remote Desktop Users",
+        "TargetDomainName": "Builtin",
+        "TargetUserSid": "S-1-5-32-555",
+        "MemberName": "-",
+        "MemberSid": "S-1-5-21-1111111111-2222222222-3333333333-1020"
+      },
+      {
+        "TimeGenerated": "2026-11-20T10:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4732,
+        "Activity": "4732 - A member was added to a security-enabled local group.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "TargetUserName": "Administrators",
+        "TargetDomainName": "Builtin",
+        "TargetUserSid": "S-1-5-32-544",
+        "MemberName": "-",
+        "MemberSid": "S-1-5-21-1111111111-2222222222-3333333333-1001"
+      },
+      {
+        "TimeGenerated": "2026-11-18T09:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4720,
+        "Activity": "4720 - A user account was created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "TargetUserName": "labbackup",
+        "TargetDomainName": "LAB-WIN11",
+        "TargetUserSid": "S-1-5-21-1111111111-2222222222-3333333333-1030"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:30:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4732,
+        "Activity": "4732 - A member was added to a security-enabled local group.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "TargetUserName": "Administrators",
+        "TargetDomainName": "Builtin",
+        "TargetUserSid": "S-1-5-32-544",
+        "MemberName": "-",
+        "MemberSid": "S-1-5-21-1111111111-2222222222-3333333333-1030"
+      }
+    ]
+  }
+}

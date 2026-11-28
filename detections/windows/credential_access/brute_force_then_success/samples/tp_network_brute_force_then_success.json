@@ -1,0 +1,49 @@
+{
+  "description": "25 failed network logons for labuser from one source over 50 seconds, then a successful network logon from the same source.",
+  "provenance": "synthetic: hand-written in the shape of real 4624/4625 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T10:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4625,
+        "Activity": "4625 - An account failed to log on.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "-",
+        "SubjectDomainName": "-",
+        "TargetUserName": "labuser",
+        "TargetDomainName": "LAB",
+        "LogonType": 3,
+        "LogonProcessName": "NtLmSsp",
+        "AuthenticationPackageName": "NTLM",
+        "IpAddress": "198.51.100.23",
+        "IpPort": "49800",
+        "WorkstationName": "LAB-KALI",
+        "Status": "0xc000006d",
+        "SubStatus": "0xc000006a",
+        "FailureReason": "%%2313",
+        "_repeat": {
+          "count": 25,
+          "interval_seconds": 2
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-20T10:01:10Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4624,
+        "Activity": "4624 - An account was successfully logged on.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "-",
+        "SubjectDomainName": "-",
+        "TargetUserName": "labuser",
+        "TargetDomainName": "LAB",
+        "LogonType": 3,
+        "LogonProcessName": "NtLmSsp",
+        "AuthenticationPackageName": "NTLM",
+        "IpAddress": "198.51.100.23",
+        "IpPort": "49900",
+        "WorkstationName": "LAB-KALI"
+      }
+    ]
+  }
+}

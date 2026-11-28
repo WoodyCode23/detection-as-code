@@ -1,0 +1,19 @@
+{
+  "description": "The Security log is cleared on another host by an account that is not on the maintenance list.",
+  "provenance": "synthetic: hand-written in the shape of real 1102 and 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-21T02:14:33Z",
+        "Computer": "LAB-SRV01",
+        "EventID": 1102,
+        "Activity": "1102 - The audit log was cleared.",
+        "Channel": "Security",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x5d2f0"
+      }
+    ]
+  }
+}

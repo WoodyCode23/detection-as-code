@@ -1,0 +1,78 @@
+id: a03fc1f8-c793-4cb8-b7c3-76ec20a2f22e
+name: Crontab changed for a user
+version: 1.0.0
+status: experimental
+description: >
+  Detects a user's crontab being opened for editing or replaced through the
+  crontab command, from the lines crontab writes to syslog ("(user) BEGIN EDIT
+  (owner)" and "(user) REPLACE (owner)"). Cron is a simple, durable persistence
+  mechanism on Linux. Crontabs managed by configuration management are excluded
+  with an allowlist.
+author: WoodyCode23
+created: 2026-11-27
+severity: Medium
+mitre:
+  tactics: [Execution, Persistence, PrivilegeEscalation]
+  techniques: [T1053.003]
+data_sources:
+  - table: Syslog
+    requirements: >
+      Linux hosts sending the cron facility to Sentinel through Azure Monitor Agent
+      with a syslog DCR that includes cron at info level. The crontab command
+      logs BEGIN EDIT and REPLACE lines by default on Debian, Ubuntu and RHEL families.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // In Sentinel this list becomes a watchlist of accounts whose crontab is managed by automation.
+  let ManagedCrontabOwners = dynamic(["labbackup"]);
+  Syslog
+  | where ProcessName =~ "crontab"
+  | extend Actor = extract(@"^\(([^)]+)\) (REPLACE|BEGIN EDIT) \(([^)]+)\)", 1, SyslogMessage),
+           CronAction = extract(@"^\(([^)]+)\) (REPLACE|BEGIN EDIT) \(([^)]+)\)", 2, SyslogMessage),
+           CrontabOwner = extract(@"^\(([^)]+)\) (REPLACE|BEGIN EDIT) \(([^)]+)\)", 3, SyslogMessage)
+  | where isnotempty(CronAction)
+  | where CrontabOwner !in (ManagedCrontabOwners)
+  | project TimeGenerated, Computer, Actor, CronAction, CrontabOwner, SyslogMessage
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: Actor }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: CrontabOwner }
+false_positives:
+  - Administrators and developers who maintain their own crontab. Expected on admin hosts; tune by host or owner.
+  - Configuration management that rewrites crontabs. Add the managed owners to ManagedCrontabOwners (a watchlist in Sentinel).
+  - One edit produces two rows (BEGIN EDIT, then REPLACE when saved). Alert grouping by Computer and CrontabOwner keeps it to one incident.
+triage:
+  - What is in the crontab now? Run "crontab -l -u <owner>" and look for commands in /tmp, /dev/shm, hidden directories or ones that fetch from the network.
+  - Who is Actor and how did they get a session on the host (sshd and sudo events nearby)?
+  - Was the change made by root on behalf of another user (Actor differs from CrontabOwner)?
+  - Check /etc/cron.d, /etc/cron.*, systemd timers and at jobs for companions to this change.
+references:
+  - https://attack.mitre.org/techniques/T1053/003/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1053.003/T1053.003.md
+tests:
+  - name: User opens and saves their own crontab
+    kind: true_positive
+    sample: samples/tp_user_edits_own_crontab.json
+  - name: root replaces another user's crontab
+    kind: true_positive
+    sample: samples/tp_root_edits_other_users_crontab.json
+  - name: Managed crontab, listing and ordinary cron job runs
+    kind: benign
+    sample: samples/benign_managed_crontab_and_cron_runs.json
+  - name: Job file dropped into /etc/cron.d
+    kind: known_gap
+    sample: samples/gap_cron_d_file_dropped.json
+    notes: >
+      Files written directly to /etc/cron.d, /etc/cron.hourly or the spool directory
+      never run the crontab command, so no BEGIN EDIT or REPLACE line exists. Closing
+      it needs file integrity monitoring or an auditd watch (-w /etc/cron.d -p wa)
+      collected into Sentinel.

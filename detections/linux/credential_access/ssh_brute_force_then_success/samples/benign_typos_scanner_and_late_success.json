@@ -1,0 +1,93 @@
+{
+  "description": "Look-alikes: two typos then a key login from a workstation, an internet scanner that never gets in, and a stale automation password that fails repeatedly and only logs in hours later.",
+  "provenance": "synthetic: hand-written in the shape of real sshd syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T08:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2210,
+        "SyslogMessage": "Failed password for labuser from 192.168.1.50 port 50011 ssh2"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:00:09Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2210,
+        "SyslogMessage": "Failed password for labuser from 192.168.1.50 port 50012 ssh2"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:00:30Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2301,
+        "SyslogMessage": "Accepted publickey for labuser from 192.168.1.50 port 41022 ssh2: ED25519 SHA256:labfakefingerprint0000000000000000000000000"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2210,
+        "SyslogMessage": "Failed password for root from 198.51.100.66 port 40{i} ssh2",
+        "_repeat": {
+          "count": 60,
+          "interval_seconds": 3
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-20T12:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2210,
+        "SyslogMessage": "Failed password for labuser from 192.168.1.77 port 40{i} ssh2",
+        "_repeat": {
+          "count": 11,
+          "interval_seconds": 20
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-20T16:30:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2301,
+        "SyslogMessage": "Accepted password for labuser from 192.168.1.77 port 41022 ssh2: ED25519 SHA256:labfakefingerprint0000000000000000000000000"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:30:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2400,
+        "SyslogMessage": "pam_unix(sshd:session): session opened for user labuser(uid=1001) by (uid=0)"
+      }
+    ]
+  }
+}

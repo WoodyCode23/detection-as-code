@@ -1,0 +1,30 @@
+{
+  "description": "labtemp, who is not on the admin list, runs a command through sudo; labuser is refused because it is not in sudoers.",
+  "provenance": "synthetic: hand-written in the shape of real sudo syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T14:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labtemp : TTY=pts/0 ; PWD=/home/labtemp ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow"
+      },
+      {
+        "TimeGenerated": "2026-11-20T14:02:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labuser : user NOT in sudoers ; TTY=pts/0 ; PWD=/home/labuser ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow"
+      }
+    ]
+  }
+}

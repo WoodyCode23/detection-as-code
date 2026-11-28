@@ -1,0 +1,85 @@
+id: abc36357-f599-4a6c-b894-0e7959bdf6cc
+name: Local account created then added to Administrators
+version: 1.0.0
+status: experimental
+description: >
+  Detects a new account (4720) that is added to the local Administrators group
+  (4732) on the same host within an hour. Creating a hidden or look-alike
+  administrator is a common persistence step after initial access. The two events
+  are tied together by the new account's SID, so a reused account name does not
+  confuse the match.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [Persistence, PrivilegeEscalation]
+  techniques: [T1136.001, T1098]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4720, 4732]
+    requirements: >
+      Audit User Account Management (success) enabled, collected by Azure Monitor
+      Agent with a DCR that includes Security events 4720 and 4732. On domain
+      controllers 4720 describes domain accounts, so scope the rule to the hosts
+      where local administrator changes matter.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  let AddWindow = 1h;
+  let Created = SecurityEvent
+      | where EventID == 4720
+      | project Computer, NewSid = TargetUserSid, NewAccount = TargetUserName, CreatedTime = TimeGenerated,
+                Creator = SubjectUserName, CreatorDomain = SubjectDomainName;
+  let AddedToAdmins = SecurityEvent
+      | where EventID == 4732
+      | where TargetUserName =~ "Administrators"
+      | project Computer, NewSid = MemberSid, AddedTime = TimeGenerated,
+                Adder = SubjectUserName, AdderDomain = SubjectDomainName, GroupName = TargetUserName;
+  Created
+  | join kind=inner AddedToAdmins on Computer, NewSid
+  | where AddedTime between (CreatedTime .. (CreatedTime + AddWindow))
+  | project TimeGenerated = AddedTime, Computer, NewAccount, NewSid, CreatedTime, Creator, CreatorDomain,
+            AddedTime, Adder, AdderDomain, GroupName
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: NewAccount }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: Adder }
+      - { identifier: NTDomain, column: AdderDomain }
+false_positives:
+  - Planned provisioning of a break-glass or local support account by IT. Suppress by Creator and host, or move the approved accounts into a watchlist and exclude them.
+  - Imaging and deployment tooling that creates a local administrator on first boot. Exclude the deployment account on the build network.
+triage:
+  - Who is Creator, and were they on an authorised change ticket for this host?
+  - Is the new account name a look-alike for a real user or service (spelling, trailing space, a $ suffix)?
+  - Has the new account logged on yet (4624 with its name), and from where?
+  - Disable the account and review what the creating session did before and after.
+references:
+  - https://attack.mitre.org/techniques/T1136/001/
+  - https://attack.mitre.org/techniques/T1098/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1136.001/T1136.001.md
+tests:
+  - name: Account created and added to Administrators 90 seconds later
+    kind: true_positive
+    sample: samples/tp_create_then_add_admin.json
+  - name: Same sequence on another host with a 20 minute gap
+    kind: true_positive
+    sample: samples/tp_create_then_add_admin_other_host.json
+  - name: Onboarding to Remote Desktop Users, old accounts and a late promotion
+    kind: benign
+    sample: samples/benign_onboarding_and_old_accounts.json
+  - name: Administrators group with a localized name
+    kind: known_gap
+    sample: samples/gap_localized_group_name.json
+    notes: >
+      The group is matched by its English name. Hosts with another display language
+      use a different name (Administratoren). Closing it means matching the group
+      SID S-1-5-32-544, which the real table carries as TargetSid on 4732.

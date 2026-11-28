@@ -1,0 +1,71 @@
+id: d46acb62-500b-407e-999b-8faaa1c45c79
+name: Security event log cleared
+version: 1.0.0
+status: experimental
+description: >
+  Detects Windows event 1102, written whenever the Security log is cleared.
+  Clearing the log removes the evidence an investigation depends on and is rarely
+  part of normal operations. An allowlist covers accounts that clear the log as
+  part of an approved archive job.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [DefenseEvasion]
+  techniques: [T1070.001]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [1102]
+    requirements: >
+      Event 1102 is written automatically to the Security log; collect it with an
+      Azure Monitor Agent DCR that includes the Security channel (Common, or a
+      custom XPath query that includes EventID 1102).
+schedule:
+  query_frequency: PT5M
+  query_period: PT15M
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // In Sentinel this list becomes a watchlist of accounts that archive and clear the log on a schedule.
+  let ApprovedClearers = dynamic(["svc-logarchive"]);
+  SecurityEvent
+  | where EventID == 1102
+  | where SubjectUserName !in~ (ApprovedClearers)
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName, SubjectLogonId, Activity
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+false_positives:
+  - Log archival or SIEM-forwarding tooling that clears the log after export. Add its account to ApprovedClearers (a watchlist in Sentinel).
+  - Rebuilding or re-imaging a lab machine, where an administrator clears logs by hand. Confirm with the owner and suppress by host for the change window.
+triage:
+  - Which account and logon session (SubjectLogonId) cleared the log, and how was that session established?
+  - What happened on the host in the minutes before the clear? Logs forwarded to Sentinel before the clear still hold it.
+  - Were other logs (System, PowerShell, Sysmon) cleared as well?
+  - Treat the host as suspected compromised until the owner explains the clear.
+references:
+  - https://attack.mitre.org/techniques/T1070/001/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1070.001/T1070.001.md
+tests:
+  - name: Security log cleared by labadmin
+    kind: true_positive
+    sample: samples/tp_cleared_by_admin.json
+  - name: Security log cleared by a non-approved account on another host
+    kind: true_positive
+    sample: samples/tp_cleared_by_standard_user.json
+  - name: Approved archive account plus a read-only wevtutil query
+    kind: benign
+    sample: samples/benign_log_archive_service_and_neighbours.json
+  - name: System log cleared with wevtutil
+    kind: known_gap
+    sample: samples/gap_system_log_cleared_by_wevtutil.json
+    notes: >
+      Only the Security log raises 1102. Clearing System, Application or the
+      PowerShell log raises event 104 (in the Event table) and leaves just a 4688
+      for wevtutil. Closing it needs a companion rule on the Event table for 104
+      and one on 4688 command lines matching "wevtutil cl".

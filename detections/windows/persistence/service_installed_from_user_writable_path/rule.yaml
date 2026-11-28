@@ -1,0 +1,81 @@
+id: fcfd6873-e316-4fba-8bd2-706c9ff99e83
+name: Service installed from a user-writable path
+version: 1.0.0
+status: experimental
+description: >
+  Detects a new Windows service (event 4697) whose binary lives in a folder a
+  normal user can write to (a profile, ProgramData or a Temp directory) or whose
+  command line goes through cmd or PowerShell. Services run as SYSTEM by default,
+  so a service pointing at user-writable content is both a persistence mechanism
+  and a privilege escalation path. The Defender platform service, which really
+  does live under ProgramData, is excluded by exact path shape.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [Persistence, PrivilegeEscalation]
+  techniques: [T1543.003]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4697]
+    requirements: >
+      Audit Security System Extension (success) enabled, collected by Azure Monitor
+      Agent with a DCR that includes Security event 4697. Event 7045 in the System
+      log is the usual alternative and would need its own rule on the Event table.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  SecurityEvent
+  | where EventID == 4697
+  | extend Path = tolower(trim('"', ServiceFileName))
+  | where Path contains @"\users\" or Path contains @"\programdata\" or Path contains @"\temp\"
+      or Path contains "%comspec%"
+      or Path matches regex @"(^|[^a-z0-9_])(cmd|powershell|pwsh)(\.exe)?([^a-z0-9_.\\]|$)"
+  // Defender's own platform service legitimately runs from ProgramData.
+  | where not (Path matches regex @"^c:\\programdata\\microsoft\\windows defender\\platform\\[0-9.\-]+\\(msmpeng|nissrv)\.exe")
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName, ServiceName,
+            ServiceFileName, ServiceAccount, ServiceStartType, ServiceType
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: File
+    field_mappings:
+      - { identifier: Name, column: ServiceFileName }
+false_positives:
+  - Per-user or portable software that installs a service from a profile or ProgramData folder (some updaters, developer tools, game launchers). Confirm the vendor and exclude the exact ServiceName and path.
+  - Software deployment tools that stage an installer under ProgramData or Temp and register a service from there. Exclude the deployment account.
+  - The exclusion for the Defender service is anchored on the full path shape; a copy placed anywhere else, or with another file name, is not excluded.
+triage:
+  - Does the file at ServiceFileName exist, who owns it, and is it signed? Hash it and check reputation.
+  - Who installed the service (SubjectUserName) and from what logon session?
+  - Is the service set to start automatically (ServiceStartType 2) and has it already run?
+  - Look for related persistence on the same host in the same window (scheduled tasks, Run keys).
+references:
+  - https://attack.mitre.org/techniques/T1543/003/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1543.003/T1543.003.md
+tests:
+  - name: Service from a user Temp folder and one launched through cmd
+    kind: true_positive
+    sample: samples/tp_service_in_user_temp.json
+  - name: Service whose command line is PowerShell
+    kind: true_positive
+    sample: samples/tp_service_via_interpreter.json
+  - name: Defender platform service, Program Files folders with look-alike names, svchost
+    kind: benign
+    sample: samples/benign_normal_service_installs.json
+  - name: Service binary in C:\PerfLogs
+    kind: known_gap
+    sample: samples/gap_service_in_perflogs.json
+    notes: >
+      Only profile, ProgramData and Temp paths are listed. Other folders writable
+      by standard users (C:\PerfLogs, C:\Windows\Tasks, C:\Windows\Temp is covered)
+      are missed. Closing it means extending the path list, or inverting the logic
+      to alert on anything outside Windows, Program Files and an approved list.

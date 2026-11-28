@@ -1,0 +1,34 @@
+{
+  "description": "15 attempts against a user that does not exist, then a successful login as labadmin from the same address.",
+  "provenance": "synthetic: hand-written in the shape of real sshd syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T11:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2210,
+        "SyslogMessage": "Failed password for invalid user deploy from 198.51.100.31 port 40{i} ssh2",
+        "_repeat": {
+          "count": 15,
+          "interval_seconds": 4
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-20T11:02:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2301,
+        "SyslogMessage": "Accepted password for labadmin from 198.51.100.31 port 41022 ssh2: ED25519 SHA256:labfakefingerprint0000000000000000000000000"
+      }
+    ]
+  }
+}

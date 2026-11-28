@@ -1,0 +1,19 @@
+{
+  "description": "The Security log is cleared by labadmin from an interactive session.",
+  "provenance": "synthetic: hand-written in the shape of real 1102 and 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T17:45:10Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 1102,
+        "Activity": "1102 - The audit log was cleared.",
+        "Channel": "Security",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x5d2f0"
+      }
+    ]
+  }
+}

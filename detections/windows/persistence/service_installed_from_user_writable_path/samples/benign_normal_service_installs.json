@@ -1,0 +1,68 @@
+{
+  "description": "Installs that look close: the Defender platform service lives under ProgramData, plus services under Program Files whose folder names contain Temp or Cmd as part of a longer word, and a stock svchost service.",
+  "provenance": "synthetic: hand-written in the shape of real 4697 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T09:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4697,
+        "Activity": "4697 - A service was installed in the system.",
+        "Account": "LAB\\SYSTEM",
+        "SubjectUserName": "SYSTEM",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "ServiceName": "WinDefend",
+        "ServiceFileName": "\"C:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\4.18.2410.7-0\\MsMpEng.exe\"",
+        "ServiceType": "0x10",
+        "ServiceStartType": "2",
+        "ServiceAccount": "LocalSystem"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:10:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4697,
+        "Activity": "4697 - A service was installed in the system.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "ServiceName": "LabTempMon",
+        "ServiceFileName": "\"C:\\Program Files\\TempMonitor\\tmon.exe\" --service",
+        "ServiceType": "0x10",
+        "ServiceStartType": "2",
+        "ServiceAccount": "LocalSystem"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:20:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4697,
+        "Activity": "4697 - A service was installed in the system.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "ServiceName": "LabCmdr",
+        "ServiceFileName": "\"C:\\Program Files\\Cmdr\\agent.exe\"",
+        "ServiceType": "0x10",
+        "ServiceStartType": "2",
+        "ServiceAccount": "LocalSystem"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:30:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4697,
+        "Activity": "4697 - A service was installed in the system.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "ServiceName": "LabNetSvc",
+        "ServiceFileName": "C:\\Windows\\system32\\svchost.exe -k netsvcs -p",
+        "ServiceType": "0x10",
+        "ServiceStartType": "2",
+        "ServiceAccount": "LocalSystem"
+      }
+    ]
+  }
+}

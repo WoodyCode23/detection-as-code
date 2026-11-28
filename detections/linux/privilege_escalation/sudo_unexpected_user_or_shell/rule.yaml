@@ -1,0 +1,79 @@
+id: 7bcb8cf0-894b-4f8d-9ad6-3fddb4c5d932
+name: Sudo by an unlisted user or sudo to an interactive root shell
+version: 1.0.0
+status: experimental
+description: >
+  Detects sudo use by an account that is not on the expected administrator list,
+  including refused attempts ("user NOT in sudoers"), and sudo used to open an
+  interactive root shell (sudo su, sudo su -, sudo -i, sudo bash). Sudo lines are
+  logged by the sudo process on every host, so this is cheap to run broadly.
+author: WoodyCode23
+created: 2026-11-27
+severity: Medium
+mitre:
+  tactics: [PrivilegeEscalation]
+  techniques: [T1548.003]
+data_sources:
+  - table: Syslog
+    requirements: >
+      Linux hosts sending authpriv to Sentinel through Azure Monitor Agent with a
+      syslog DCR. sudo logs one "COMMAND=" line per invocation by default.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // In Sentinel this list becomes a watchlist of accounts expected to use sudo.
+  let ExpectedSudoUsers = dynamic(["labadmin", "root"]);
+  Syslog
+  | where ProcessName == "sudo" and SyslogMessage contains "COMMAND="
+  | extend SudoUser = extract(@"^\s*(\S+)\s*:", 1, SyslogMessage),
+           TargetUser = extract(@"USER=(\S+)", 1, SyslogMessage),
+           Command = extract(@"COMMAND=(.*)$", 1, SyslogMessage),
+           Denied = SyslogMessage contains "NOT in sudoers"
+  | extend NotExpected = SudoUser !in (ExpectedSudoUsers),
+           ShellEscalation = TargetUser == "root"
+              and Command matches regex @"^(/\S+/)?(su|bash|sh|zsh|dash|ksh)(\s+-\S*)*(\s+root)?\s*$"
+  | where NotExpected or ShellEscalation
+  | extend Reason = case(NotExpected and ShellEscalation, "unlisted user opened a root shell",
+                         NotExpected, "sudo by a user not on the expected list",
+                         "sudo to an interactive root shell")
+  | project TimeGenerated, Computer, SudoUser, TargetUser, Command, Denied, Reason, SyslogMessage
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SudoUser }
+false_positives:
+  - Administrators who routinely use "sudo -i" or "sudo su" for interactive work. Expected on admin jump hosts; lower the severity there or exclude by host.
+  - A new administrator who has not yet been added to ExpectedSudoUsers (a watchlist in Sentinel). Update the list rather than the query.
+  - Configuration management and deployment accounts that use sudo with a shell wrapper. Add them to the list after confirming.
+triage:
+  - Is SudoUser a person you expect on this host, and did they log in from their usual source (check the sshd rules)?
+  - If Denied is true, did the same user try other privilege escalation routes soon after?
+  - What did the root shell do next? Look at cron, user-creation and sshd events from the same host around the time.
+  - Compare against change tickets and on-call rosters before escalating.
+references:
+  - https://attack.mitre.org/techniques/T1548/003/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1548.003/T1548.003.md
+tests:
+  - name: Unlisted user runs sudo and a refused attempt
+    kind: true_positive
+    sample: samples/tp_user_not_on_admin_list.json
+  - name: Expected admin opens root shells with su and sudo -i
+    kind: true_positive
+    sample: samples/tp_admin_shell_escalation.json
+  - name: Routine admin sudo, script via bash and shells as service users
+    kind: benign
+    sample: samples/benign_routine_admin_sudo.json
+  - name: Root shell through env /bin/sh by an expected admin
+    kind: known_gap
+    sample: samples/gap_shell_via_env.json
+    notes: >
+      The shell pattern only matches a bare shell or su as the command. Binaries
+      that spawn a shell (env, find -exec, python, vim, less) are not recognised.
+      Closing it means matching the GTFOBins sudo list, or flagging any root shell
+      child through auditd execve records.

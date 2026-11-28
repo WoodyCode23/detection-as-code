@@ -1,0 +1,85 @@
+id: 2fc4841f-6acc-4556-9038-ab1fb12c45fe
+name: Scheduled task runs a script host or LOLBin from a user-writable path
+version: 1.0.0
+status: experimental
+description: >
+  Detects creation of a scheduled task (event 4698) whose action is a script host
+  or living-off-the-land binary (wscript, cscript, mshta, powershell, cmd,
+  rundll32 and similar) pointed at content in a profile, ProgramData or Temp
+  folder. The task XML in EventData is unescaped and the action is pulled out of
+  it. Scheduled tasks are a common way to persist and to run attacker content
+  with the privileges of the task's principal.
+author: WoodyCode23
+created: 2026-11-27
+severity: Medium
+mitre:
+  tactics: [Execution, Persistence, PrivilegeEscalation]
+  techniques: [T1053.005]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4698]
+    requirements: >
+      Audit Other Object Access Events (success) enabled, collected by Azure Monitor
+      Agent with a DCR that includes Security event 4698. The full task XML is
+      carried in EventData, which the connector must not truncate.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  SecurityEvent
+  | where EventID == 4698
+  // EventData holds the task XML entity-escaped; undo that before parsing.
+  | extend Xml = replace_string(replace_string(replace_string(EventData, "&lt;", "<"), "&gt;", ">"), "&quot;", '"')
+  | extend TaskCommand = trim(" ", extract(@"<Command>([^<]*)</Command>", 1, Xml)),
+           TaskArguments = extract(@"<Arguments>([^<]*)</Arguments>", 1, Xml)
+  | extend TaskAction = trim(" ", strcat(TaskCommand, " ", TaskArguments))
+  | extend ActionLower = tolower(TaskAction)
+  | where tolower(TaskCommand) matches regex @"(^|[^a-z0-9_])(wscript|cscript|mshta|powershell|pwsh|cmd|rundll32|regsvr32|msiexec|certutil|bitsadmin)(\.exe)?([^a-z0-9_.\\]|$)"
+  | where ActionLower contains @"\users\" or ActionLower contains @"\programdata\" or ActionLower contains @"\temp\"
+      or ActionLower contains @"\appdata\" or ActionLower contains "%temp%" or ActionLower contains "%appdata%"
+      or ActionLower contains "%programdata%" or ActionLower contains "%userprofile%"
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName, SubjectLogonId,
+            TaskName, TaskCommand, TaskArguments, TaskAction
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: TaskAction }
+false_positives:
+  - Administrators and teams who keep maintenance scripts under ProgramData or a profile folder and run them with a scheduled task. Exclude by TaskName and creating account once the script is reviewed.
+  - Software installers that register a task running cmd or PowerShell against files under ProgramData. Exclude by vendor task name.
+  - Only the first Exec action in the XML is examined, so a task with several actions is judged on the first one.
+triage:
+  - Open the script or file named in TaskArguments. Who owns it, when was it written, and what does it do?
+  - What trigger does the task have (logon, boot, every few minutes) and which principal does it run as?
+  - Which session created the task (SubjectLogonId), and is that session remote?
+  - Look for the same file name on other hosts, and for other persistence created by the same account.
+references:
+  - https://attack.mitre.org/techniques/T1053/005/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1053.005/T1053.005.md
+tests:
+  - name: wscript running a script from the roaming profile (escaped XML)
+    kind: true_positive
+    sample: samples/tp_wscript_from_appdata.json
+  - name: PowerShell script in ProgramData and cmd with a TEMP path (unescaped XML)
+    kind: true_positive
+    sample: samples/tp_powershell_from_programdata.json
+  - name: Tasks from protected folders and a vendor updater
+    kind: benign
+    sample: samples/benign_ordinary_tasks.json
+  - name: Executable run directly from ProgramData
+    kind: known_gap
+    sample: samples/gap_exe_direct_from_programdata.json
+    notes: >
+      The rule requires the task action to be a script host or LOLBin. An
+      attacker-supplied executable in a writable folder is not one. Closing it
+      means also flagging any Command under a writable path, with an allowlist of
+      known vendor updaters kept as a watchlist.

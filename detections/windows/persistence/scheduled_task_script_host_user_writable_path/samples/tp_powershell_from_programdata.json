@@ -1,0 +1,32 @@
+{
+  "description": "A task that runs powershell.exe with a script under ProgramData (task XML unescaped, as some forwarders deliver it).",
+  "provenance": "synthetic: hand-written in the shape of real 4698 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-21T06:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4698,
+        "Activity": "4698 - A scheduled task was created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x4a1b2",
+        "TaskName": "\\LabReport",
+        "EventData": "<EventData xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><Data Name=\"SubjectUserName\">labuser</Data><Data Name=\"SubjectDomainName\">LAB</Data><Data Name=\"SubjectLogonId\">0x4a1b2</Data><Data Name=\"TaskName\">\\LabReport</Data><Data Name=\"TaskContent\"><?xml version=\"1.0\" encoding=\"UTF-16\"?><Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Actions Context=\"Author\"><Exec><Command>C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe</Command><Arguments>-NoProfile -ExecutionPolicy Bypass -File C:\\ProgramData\\lab\\report.ps1</Arguments></Exec></Actions></Task></Data></EventData>"
+      },
+      {
+        "TimeGenerated": "2026-11-21T06:10:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4698,
+        "Activity": "4698 - A scheduled task was created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x4a1b2",
+        "TaskName": "\\LabEnv",
+        "EventData": "<EventData xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><Data Name=\"SubjectUserName\">labadmin</Data><Data Name=\"SubjectDomainName\">LAB</Data><Data Name=\"SubjectLogonId\">0x4a1b2</Data><Data Name=\"TaskName\">\\LabEnv</Data><Data Name=\"TaskContent\">&lt;?xml version=\"1.0\" encoding=\"UTF-16\"?&gt;&lt;Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"&gt;&lt;Triggers&gt;&lt;LogonTrigger&gt;&lt;Enabled&gt;true&lt;/Enabled&gt;&lt;/LogonTrigger&gt;&lt;/Triggers&gt;&lt;Actions Context=\"Author\"&gt;&lt;Exec&gt;&lt;Command&gt;cmd.exe&lt;/Command&gt;&lt;Arguments&gt;/c %TEMP%\\lab.bat&lt;/Arguments&gt;&lt;/Exec&gt;&lt;/Actions&gt;&lt;/Task&gt;</Data></EventData>"
+      }
+    ]
+  }
+}

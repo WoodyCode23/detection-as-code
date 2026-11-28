@@ -1,0 +1,19 @@
+{
+  "description": "A new login-capable account (UID 1005, bash shell) is created interactively.",
+  "provenance": "synthetic: hand-written in the shape of real useradd/usermod/gpasswd syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T16:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "useradd",
+        "ProcessID": 4100,
+        "SyslogMessage": "new user: name=labtemp, UID=1005, GID=1005, home=/home/labtemp, shell=/bin/bash, from=/dev/pts/0"
+      }
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+id: 1d3f5256-0feb-4b92-b24c-d9eea48b75d3
+name: New local user created or added to sudo or wheel group
+version: 1.0.0
+status: experimental
+description: >
+  Detects a new login-capable local account (useradd with UID 1000 or higher and a
+  real shell) and any account added to the sudo, wheel or admin group (usermod,
+  useradd or gpasswd). Both are common persistence steps after access to a Linux
+  host. System accounts created by package installs (low UID or nologin shell) are
+  ignored.
+author: WoodyCode23
+created: 2026-11-27
+severity: Medium
+mitre:
+  tactics: [Persistence, PrivilegeEscalation]
+  techniques: [T1136.001, T1098]
+data_sources:
+  - table: Syslog
+    requirements: >
+      Linux hosts sending authpriv to Sentinel through Azure Monitor Agent with a
+      syslog DCR. The shadow-utils tools (useradd, usermod, gpasswd) log to
+      authpriv by default on Debian, Ubuntu and RHEL families.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  Syslog
+  | where ProcessName in ("useradd", "usermod", "gpasswd", "adduser")
+  | extend NewUserName = extract(@"new user: name=([^,]+),", 1, SyslogMessage),
+           NewUid = toint(extract(@"UID=(\d+)", 1, SyslogMessage)),
+           NewShell = extract(@"shell=([^,\s]+)", 1, SyslogMessage),
+           MemberA = extract(@"add '([^']+)' to group '(?:sudo|wheel|admin)'", 1, SyslogMessage),
+           MemberB = extract(@"user (\S+) added by \S+ to group (?:sudo|wheel|admin)\b", 1, SyslogMessage)
+  | extend GroupMember = iff(isnotempty(MemberA), MemberA, MemberB)
+  // UID 1000 and up is a normal user on Debian and RHEL 7+; nologin and false shells are service accounts.
+  | extend IsNewLocalUser = isnotempty(NewUserName) and NewUid >= 1000
+                            and NewShell !endswith "nologin" and NewShell != "/bin/false"
+  | extend IsPrivGroupAdd = isnotempty(GroupMember)
+  | where IsNewLocalUser or IsPrivGroupAdd
+  | extend TargetAccount = iff(IsNewLocalUser, NewUserName, GroupMember),
+           Change = iff(IsNewLocalUser, "local user created", "added to sudo, wheel or admin group")
+  | project TimeGenerated, Computer, ProcessName, Change, TargetAccount, NewUid, NewShell, SyslogMessage
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: TargetAccount }
+false_positives:
+  - Planned onboarding of an administrator or a service user with a shell. Suppress by host during the change window, or exclude approved account names (a watchlist in Sentinel).
+  - Provisioning tools (cloud-init, Ansible, kickstart) that create users on first boot. Exclude newly built hosts for their first hour.
+  - useradd -G sudo, and some usermod versions, log both a creation line and a group line, so one change can produce two alerts.
+triage:
+  - Who ran the command? Correlate with the sshd and sudo rules for the same host and time.
+  - Is the new name a look-alike of a system or existing account? Does it have an authorized_keys file?
+  - Has the account logged in since (sshd Accepted lines)?
+  - Remove the account or the group membership if it is not accounted for, and check cron and SSH keys for other persistence.
+references:
+  - https://attack.mitre.org/techniques/T1136/001/
+  - https://attack.mitre.org/techniques/T1098/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1136.001/T1136.001.md
+tests:
+  - name: New interactive local user
+    kind: true_positive
+    sample: samples/tp_new_interactive_user.json
+  - name: Accounts added to sudo and wheel
+    kind: true_positive
+    sample: samples/tp_added_to_sudo_and_wheel.json
+  - name: System accounts, nologin service user and ordinary groups
+    kind: benign
+    sample: samples/benign_system_users_and_ordinary_groups.json
+  - name: User added to the docker group
+    kind: known_gap
+    sample: samples/gap_added_to_docker_group.json
+    notes: >
+      Membership of docker (or lxd, disk) is root-equivalent but is not on the
+      group list. Closing it means widening the list to other privileged groups,
+      accepting more noise on container hosts where docker membership is routine.

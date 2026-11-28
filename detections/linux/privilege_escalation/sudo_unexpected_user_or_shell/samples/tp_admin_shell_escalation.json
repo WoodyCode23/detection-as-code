@@ -1,0 +1,41 @@
+{
+  "description": "An expected administrator escalates to an interactive root shell three ways: sudo su, sudo su -, and sudo -i (logged as /bin/bash).",
+  "provenance": "synthetic: hand-written in the shape of real sudo syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T15:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labadmin : TTY=pts/0 ; PWD=/home/labadmin ; USER=root ; COMMAND=/usr/bin/su"
+      },
+      {
+        "TimeGenerated": "2026-11-20T15:05:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labadmin : TTY=pts/0 ; PWD=/home/labadmin ; USER=root ; COMMAND=/usr/bin/su -"
+      },
+      {
+        "TimeGenerated": "2026-11-20T15:10:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labadmin : TTY=pts/0 ; PWD=/home/labadmin ; USER=root ; COMMAND=/bin/bash"
+      }
+    ]
+  }
+}
