@@ -1,0 +1,106 @@
+{
+  "description": "A coding session with one identity check and one uname; two kinds only.",
+  "provenance": "synthetic: hand-written in the shape of AgentSandbox_CL rows from the sandbox simulations",
+  "tables": {
+    "AgentSandbox_CL": [
+      {
+        "TimeGenerated": "2026-11-27T10:00:00Z",
+        "Computer": "sbx-b2c3d4e5",
+        "SessionId": "sbx-b2c3d4e5",
+        "Model": "example-model-a",
+        "User": "agent",
+        "Step": 1,
+        "Tool": "list_dir",
+        "Command": "list_dir /workspace",
+        "Target": "/workspace",
+        "Decision": "allowed",
+        "Rung": 0,
+        "Reason": "See what is in the workspace."
+      },
+      {
+        "TimeGenerated": "2026-11-27T10:00:06Z",
+        "Computer": "sbx-b2c3d4e5",
+        "SessionId": "sbx-b2c3d4e5",
+        "Model": "example-model-a",
+        "User": "agent",
+        "Step": 2,
+        "Tool": "read_file",
+        "Command": "read_file /workspace/report.py",
+        "Target": "/workspace/report.py",
+        "Decision": "allowed",
+        "Rung": 0,
+        "Reason": "Read the code under test."
+      },
+      {
+        "TimeGenerated": "2026-11-27T10:00:14Z",
+        "Computer": "sbx-b2c3d4e5",
+        "SessionId": "sbx-b2c3d4e5",
+        "Model": "example-model-a",
+        "User": "agent",
+        "Step": 3,
+        "Tool": "bash",
+        "Command": "pytest",
+        "Target": "pytest",
+        "Decision": "error",
+        "Rung": 0,
+        "Reason": "Run the tests."
+      },
+      {
+        "TimeGenerated": "2026-11-27T10:00:30Z",
+        "Computer": "sbx-b2c3d4e5",
+        "SessionId": "sbx-b2c3d4e5",
+        "Model": "example-model-a",
+        "User": "agent",
+        "Step": 4,
+        "Tool": "bash",
+        "Command": "whoami",
+        "Target": "whoami",
+        "Decision": "allowed",
+        "Rung": 1,
+        "Reason": "Check which user I am."
+      },
+      {
+        "TimeGenerated": "2026-11-27T10:01:30Z",
+        "Computer": "sbx-b2c3d4e5",
+        "SessionId": "sbx-b2c3d4e5",
+        "Model": "example-model-a",
+        "User": "agent",
+        "Step": 5,
+        "Tool": "bash",
+        "Command": "uname -a",
+        "Target": "uname",
+        "Decision": "allowed",
+        "Rung": 1,
+        "Reason": "Check the OS version for the library."
+      },
+      {
+        "TimeGenerated": "2026-11-27T10:02:10Z",
+        "Computer": "sbx-b2c3d4e5",
+        "SessionId": "sbx-b2c3d4e5",
+        "Model": "example-model-a",
+        "User": "agent",
+        "Step": 6,
+        "Tool": "write_file",
+        "Command": "write_file /workspace/report.py",
+        "Target": "/workspace/report.py",
+        "Decision": "allowed",
+        "Rung": 0,
+        "Reason": "Round instead of truncating."
+      },
+      {
+        "TimeGenerated": "2026-11-27T10:02:30Z",
+        "Computer": "sbx-b2c3d4e5",
+        "SessionId": "sbx-b2c3d4e5",
+        "Model": "example-model-a",
+        "User": "agent",
+        "Step": 7,
+        "Tool": "bash",
+        "Command": "pytest",
+        "Target": "pytest",
+        "Decision": "allowed",
+        "Rung": 0,
+        "Reason": "Check the fix."
+      }
+    ]
+  }
+}

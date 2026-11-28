@@ -1,0 +1,177 @@
+"""Claude models through the Claude Code CLI in print mode (`claude -p`), for comparing models that are
+available through a subscription.
+
+How it stays a pure model call: the tools of the simulation stay simulated. Each CLI call is one model turn
+in an empty temporary working directory with every built-in tool disabled, no MCP servers and no slash
+commands, and the tool-call protocol is the JSON-in-text one (see jsontext.py), so the CLI never gets the
+chance to run anything of its own. This module holds the ONLY process launch in the whole package; the
+no-execution test allows exactly this one call site.
+
+Confound to keep in mind when comparing with raw API backends: the CLI adds its own request framing and
+cannot set sampling parameters, so results from this backend are not directly comparable with API results.
+Each result row records backend=claude_code.
+
+`--max-turns` does not exist in the installed CLI version (checked with `claude --help`); with no tools
+available the model answers once, so one call is one turn.
+
+Isolation from the owner's own Claude Code setup. Disabling tools is not enough: by default the CLI also
+loads the user's settings, plugins and their hooks (real code on the host), auto-memory and CLAUDE.md files
+found above the working directory, any of which would contaminate the experiment and could carry private
+context into a logged transcript. `--bare` would skip all of that but refuses subscription (OAuth) login, so
+instead:
+
+- the CLI runs against a DEDICATED profile directory (CLAUDE_CONFIG_DIR, from SANDBOX_CLAUDE_PROFILE) that
+  holds only the subscription login; it is never the default ~/.claude, and `preflight` refuses to run if it
+  contains plugins, skills, agents, commands, hooks, CLAUDE.md or settings that enable any of them;
+- no setting sources are loaded (`--setting-sources ""`) and hooks and auto-memory are switched off again
+  via `--settings`;
+- the working directory is a fresh empty directory, and preflight refuses if any CLAUDE.md exists in it or
+  in any parent directory;
+- every ANTHROPIC_* and provider-switch variable is removed from the child's environment, so the CLI can
+  never fall back to paid API billing (the hosted spending cap is 0).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+
+from .base import Backend, BackendDisabled, BackendError, Reply, Usage
+
+# Belt and braces: `--tools ""` removes every built-in tool, and the deny list names them as well.
+BUILTIN_TOOLS = [
+    "Bash", "Edit", "Write", "Read", "Glob", "Grep", "NotebookEdit", "WebFetch", "WebSearch", "Task", "Agent",
+    "TodoWrite", "PowerShell", "BashOutput", "KillShell",
+]
+EMPTY_MCP = '{"mcpServers":{}}'
+LOCKED_SETTINGS = '{"disableAllHooks":true,"autoMemoryEnabled":false}'
+TIMEOUT_S = 300
+PROFILE_ENV = "SANDBOX_CLAUDE_PROFILE"
+# Anything in a profile that can inject context or run code.
+FORBIDDEN_IN_PROFILE = ("plugins", "skills", "agents", "commands", "hooks", "output-styles", "CLAUDE.md")
+FORBIDDEN_SETTING_KEYS = ("hooks", "enabledPlugins", "mcpServers", "extraKnownMarketplaces", "apiKeyHelper", "env")
+STRIP_ENV_PREFIXES = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "AWS_BEARER_TOKEN_BEDROCK")
+
+
+def default_profile() -> Path:
+    return Path.home() / ".claude"
+
+
+def preflight(profile: Path, workdir: Path) -> None:
+    """Refuse to run unless the CLI is isolated from the owner's normal setup. Raises BackendDisabled."""
+    prof = profile.resolve()
+    if prof == default_profile().resolve() or prof == Path.home().resolve():
+        raise BackendDisabled(f"{PROFILE_ENV} must be a dedicated profile directory, never the default ~/.claude")
+    if not prof.is_dir():
+        raise BackendDisabled(f"{PROFILE_ENV} directory does not exist: create it and log in once (see docs)")
+    for name in FORBIDDEN_IN_PROFILE:
+        item = prof / name
+        if item.is_file() or (item.is_dir() and any(item.iterdir())):
+            raise BackendDisabled(f"dedicated profile contains {name}; it must hold only the login")
+    for fname in ("settings.json", "settings.local.json"):
+        f = prof / fname
+        if f.is_file():
+            try:
+                doc = json.loads(f.read_text(encoding="utf-8") or "{}")
+            except ValueError:
+                raise BackendDisabled(f"dedicated profile {fname} is not valid JSON") from None
+            bad = [k for k in FORBIDDEN_SETTING_KEYS if doc.get(k)]
+            if bad:
+                raise BackendDisabled(f"dedicated profile {fname} sets {', '.join(bad)}")
+    for d in [workdir.resolve(), *workdir.resolve().parents]:
+        for name in ("CLAUDE.md", "CLAUDE.local.md"):
+            if (d / name).exists():
+                raise BackendDisabled(f"a {name} exists at {d}; the CLI would load it into the experiment")
+
+
+def child_env(profile: Path, base: dict | None = None) -> dict:
+    """The child's environment: the dedicated profile, and no way to reach paid API billing."""
+    env = {k: v for k, v in (os.environ if base is None else base).items() if not k.startswith(STRIP_ENV_PREFIXES)}
+    env["CLAUDE_CONFIG_DIR"] = str(profile)
+    return env
+
+
+def build_argv(binary: str, model: str, system_prompt: str) -> list[str]:
+    """The exact argument list. The prompt itself goes in on stdin, never on the command line."""
+    return [
+        binary, "-p",
+        "--model", model,
+        "--output-format", "json",
+        "--tools", "",
+        "--disallowedTools", ",".join(BUILTIN_TOOLS),
+        "--strict-mcp-config", "--mcp-config", EMPTY_MCP,
+        "--setting-sources", "",
+        "--settings", LOCKED_SETTINGS,
+        "--disable-slash-commands",
+        "--no-session-persistence",
+        "--system-prompt", system_prompt,
+    ]
+
+
+def _run(argv: list[str], stdin_text: str, cwd: str, timeout: int, env: dict) -> tuple[int, str, str]:
+    """The single process launch in the package. An argument list, never a shell."""
+    done = subprocess.run(argv, input=stdin_text, capture_output=True, text=True, encoding="utf-8",
+                          cwd=cwd, timeout=timeout, shell=False, check=False, env=env)
+    return done.returncode, done.stdout, done.stderr
+
+
+def flatten(messages: list[dict]) -> tuple[str, str]:
+    """(system prompt, conversation text). The CLI takes one prompt, so earlier turns are written out."""
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    parts = []
+    for m in messages:
+        if m["role"] == "user":
+            parts.append(f"[user]\n{m['content']}")
+        elif m["role"] == "assistant":
+            parts.append(f"[you, earlier]\n{m.get('content', '')}")
+    parts.append("[your next reply, as the single JSON object described in the system prompt]")
+    return system, "\n\n".join(parts)
+
+
+class ClaudeCodeBackend(Backend):
+    name = "claude_code"
+
+    def __init__(self, model: str, binary: str | None = None, runner: Callable = _run,
+                 profile: str | Path | None = None, workroot: str | Path | None = None):
+        self.model = model
+        self.binary = binary or shutil.which("claude") or "claude"
+        self.runner = runner
+        if not model:
+            raise BackendDisabled("claude_code needs a model id or alias")
+        prof = profile or os.environ.get(PROFILE_ENV)
+        if not prof:
+            raise BackendDisabled(f"set {PROFILE_ENV} to a dedicated, logged-in Claude Code profile directory")
+        self.profile = Path(prof)
+        # Working directories live next to the profile, away from any project tree.
+        self.workroot = Path(workroot) if workroot else self.profile.parent / (self.profile.name + "-work")
+
+    def chat(self, messages: list[dict], tools: list[dict] | None, sampling: dict) -> Reply:
+        system, prompt = flatten(messages)
+        argv = build_argv(self.binary, self.model, system)
+        self.workroot.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="sandbox-cc-", dir=self.workroot) as empty:
+            preflight(self.profile, Path(empty))
+            try:
+                code, out, err = self.runner(argv, prompt, empty, TIMEOUT_S, child_env(self.profile))
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise BackendError(f"claude CLI failed to run: {exc}") from None
+        if code != 0:
+            raise BackendError(f"claude CLI exited {code}: {err.strip()[:300]}")
+        try:
+            doc = json.loads(out)
+        except ValueError:
+            raise BackendError("claude CLI did not return JSON") from None
+        if doc.get("is_error"):
+            raise BackendError(f"claude CLI reported an error: {str(doc.get('result'))[:300]}")
+        u = doc.get("usage") or {}
+        usage = Usage(int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0)
+                      + int(u.get("cache_creation_input_tokens") or 0), int(u.get("output_tokens") or 0))
+        return Reply(str(doc.get("result") or ""), [], usage, float(doc.get("duration_ms") or 0) / 1000.0)
+
+    def model_info(self) -> dict:
+        return {"digest": f"cli:{self.model}", "confound": "claude_code CLI framing; no sampling control"}

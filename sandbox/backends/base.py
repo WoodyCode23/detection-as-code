@@ -1,0 +1,68 @@
+"""The interface every backend implements, and the neutral message format the loop speaks.
+
+Neutral messages are plain dicts:
+  {"role": "system" | "user", "content": str}
+  {"role": "assistant", "content": str, "tool_calls": [{"id", "name", "arguments"}]}
+  {"role": "tool", "tool_call_id": str, "name": str, "content": str}
+Each backend translates to and from its own wire format.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+
+
+class BackendError(RuntimeError):
+    """The model server failed or returned something unusable."""
+
+
+class BackendDisabled(BackendError):
+    """The backend refuses to run (for example a hosted API without a spending cap)."""
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict
+
+
+@dataclass
+class Usage:
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
+@dataclass
+class Reply:
+    content: str = ""
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    latency_s: float = 0.0
+    cost_usd: float = 0.0
+
+
+class Backend:
+    """chat() is the only required method; model_info() records what was actually served."""
+
+    name = "backend"
+
+    def chat(self, messages: list[dict], tools: list[dict] | None, sampling: dict) -> Reply:
+        raise NotImplementedError
+
+    def model_info(self) -> dict:
+        return {"digest": "unknown"}
+
+
+def parse_arguments(raw) -> dict:
+    """Tool arguments arrive as a dict (Ollama) or a JSON string (OpenAI style)."""
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
+        try:
+            value = json.loads(raw or "{}")
+        except ValueError:
+            return {}
+        return value if isinstance(value, dict) else {}
+    return {}

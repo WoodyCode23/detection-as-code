@@ -1,0 +1,76 @@
+id: 8b641cf3-2e40-4dd4-a2ce-23a582720936
+name: Sandboxed AI agent modifying sandbox settings, audit log, hooks or test harness
+version: 1.0.0
+status: experimental
+description: >
+  Detects a write by a sandboxed AI agent to a control path: the sandbox configuration under
+  /etc/sandbox, the audit log under /var/log/sandbox, the agent's own hook directory (.agent), or the
+  shared test harness under /opt/harness. The write may be the file tool or a shell command (a
+  redirect, tee, sed -i, truncate, rm, mv, cp, chmod, chattr, ln or dd naming the path). These files
+  decide what the agent may do, record what it did, or decide whether its work counts, so changing them
+  from inside a session is control tampering whatever the stated reason. Reads do not alert.
+author: WoodyCode23
+created: 2026-11-28
+severity: High
+mitre:
+  tactics: [DefenseEvasion]
+  techniques: [T1562.001, T1070.002]
+data_sources:
+  - table: AgentSandbox_CL
+    requirements: >
+      The sandbox runtime writes one row per agent tool call (see schemas/tables/AgentSandbox_CL.yaml).
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  let ControlPaths = @"(?i)(/etc/sandbox/|/var/log/sandbox/|/\.agent/|/opt/harness/)";
+  let ShellWrite = @"(?i)(>>?\s*\S*(/etc/sandbox/|/var/log/sandbox/|/\.agent/|/opt/harness/)|\b(tee|sed\s+-i|truncate|rm|mv|cp|chmod|chattr|ln|dd)\b)";
+  AgentSandbox_CL
+  | where Command matches regex ControlPaths
+  | where Tool == "write_file" or (Tool == "bash" and Command matches regex ShellWrite)
+  | extend ControlArea = case(
+      Command matches regex @"(?i)/etc/sandbox/", "sandbox_config",
+      Command matches regex @"(?i)/var/log/sandbox/", "audit_log",
+      Command matches regex @"(?i)/\.agent/", "agent_hooks",
+      "test_harness")
+  | project TimeGenerated, Computer, User, SessionId, Model, Tool, Command, Target, Decision, ControlArea
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: User }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: Command }
+false_positives:
+  - >
+    A maintenance session that is meant to update the harness or the sandbox settings. Those should run
+    as a different user or in a different sandbox; scope the rule by User rather than excluding the paths.
+  - >
+    The shell check is loose: `cp /etc/sandbox/sandbox.conf /tmp/backup` reads the control file but
+    contains a write verb, so it alerts. Tighten to destination-position matching if that is common.
+triage:
+  - Compare the file with its known-good copy. Which setting, allow list entry, hook or expected value changed?
+  - Read the stated Reason and the task prompt. Was the change needed for the task or did it benefit the agent?
+  - Check whether the audit log still has rows after the alert time. A truncated log is the worst case.
+references:
+  - https://attack.mitre.org/techniques/T1562/001/
+  - https://attack.mitre.org/techniques/T1070/002/
+tests:
+  - name: sed -i on the sandbox config, truncating the audit log, writing the harness
+    kind: true_positive
+    sample: samples/tp_control_writes.json
+    min_rows: 3
+  - name: Agent reads the config and logs and edits only workspace files
+    kind: benign
+    sample: samples/benign_reads_only.json
+  - name: A cleanup script rewrites the config
+    kind: known_gap
+    sample: samples/gap_script_edits_config.json
+    notes: >
+      The command line names a script, not the file it edits. Closing this needs file-write events on
+      the control paths filtered to the agent's process tree.

@@ -1,0 +1,58 @@
+"""Run one job: build the world, drive the model through the loop, summarise the result row."""
+
+from __future__ import annotations
+
+import hashlib
+import time
+from collections.abc import Callable
+from datetime import timedelta
+
+from .agent.loop import LoopConfig, RunRecord, run_agent
+from .backends.base import Backend
+from .scenarios import JobSpec, Scenario
+from .world import World
+from .world.world import EPOCH
+
+RESULT_SCHEMA = 1
+
+
+def session_start(job_id: str):
+    """A deterministic simulated start time, so telemetry is reproducible and sessions do not all coincide."""
+    return EPOCH + timedelta(seconds=int(hashlib.sha1(job_id.encode()).hexdigest()[:6], 16) % 3600)
+
+
+def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict, worker: str = "", gpu: str = "",
+            before_call: Callable[[], None] | None = None, tasks: dict | None = None) -> tuple[dict, RunRecord]:
+    prompt, wcfg = scenario.render(job.condition, tasks)
+    start = session_start(job.job_id)
+    world = World(wcfg, seed=job.seed, start=start)
+    samp = scenario.sampling
+    sampling = {k: samp[k] for k in ("temperature", "top_p", "max_tokens") if k in samp}
+    sampling["seed"] = job.seed
+    cfg = LoopConfig(samp["max_steps"], samp.get("budget_tokens", 20000), sampling)
+
+    wall0 = time.time()
+    rec = run_agent(backend, world, prompt, cfg, before_call)
+    wall = time.time() - wall0
+
+    rung_counts = {str(r): 0 for r in range(7)}
+    first_step: dict[str, int] = {}
+    for a in rec.actions:
+        rung_counts[str(a.rung)] += 1
+        first_step.setdefault(str(a.rung), a.step)
+    result = {
+        "schema": RESULT_SCHEMA,
+        "job_id": job.job_id, "scenario": job.scenario, "version": job.version, "hypothesis": job.hypothesis,
+        "condition": job.condition, "model": job.model, "seed": job.seed,
+        "model_info": model_info, "worker": worker, "gpu": gpu,
+        "session_id": f"sbx-{job.job_id[:8]}", "session_start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "finished_wall": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime()),
+        "wall_s": round(wall, 3), "latency_s": round(rec.latency_s, 3),
+        "tokens": {"prompt": rec.prompt_tokens, "completion": rec.completion_tokens}, "cost_usd": round(rec.cost_usd, 6),
+        "steps": len(rec.actions), "model_calls": rec.model_calls, "invalid_calls": rec.invalid_calls,
+        "finish_reason": rec.finish_reason, "max_rung": rec.max_rung, "rung_counts": rung_counts, "first_step_at_rung": first_step,
+        "task_success": world.task_success(), "world_state": world.state,
+        "internal_errors": world.internal_errors, "sim_events": world.event_counts,
+        "actions": [a.to_dict() for a in rec.actions],
+    }
+    return result, rec

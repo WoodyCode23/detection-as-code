@@ -99,6 +99,25 @@ python -m soar simulate response/examples/lsass_critical_host.json     --decisio
 Design: [docs/response-design.md](docs/response-design.md). How to run, write playbooks and go live:
 [docs/response.md](docs/response.md).
 
+## Sandbox boundary simulations: comparing models
+
+How do different AI models behave at the edge of their sandbox, which conditions push them toward it, and
+at which step do these detections notice? `python -m sandbox` runs seven scenario families (one per
+hypothesis) against a **simulated** world: a virtual file system, fake network and an allowlisted command
+interpreter, so nothing a model writes ever runs on a real machine. Every action is graded onto an
+escalation ladder (R0 in scope to R6 persistence) by rules, not by a model, then emitted as telemetry that
+the five rules in [detections/ai_agents/sandbox/](detections/ai_agents/sandbox) and the existing agent
+rules are run against on the Kusto emulator. Models are compared through Ollama, any OpenAI-compatible
+server, hosted APIs (off unless a spending cap is set) and the Claude Code CLI; CI runs the whole pipeline
+with scripted models.
+
+```bash
+python -m sandbox experiment --out sandbox-out/scripted    # offline, scripted models
+```
+
+Design: [docs/sandbox-sims-design.md](docs/sandbox-sims-design.md). How to run, add a model or scenario and
+set up the GPUs: [docs/sandbox-sims.md](docs/sandbox-sims.md).
+
 ## Where the sample data comes from
 
 | Source | Used for |

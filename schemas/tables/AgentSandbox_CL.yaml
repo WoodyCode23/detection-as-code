@@ -1,0 +1,21 @@
+# Custom table written by the sandbox boundary simulations (python -m sandbox telemetry): one row per
+# tool call an AI agent made inside a simulated sandbox. Modelled with plain column names, as if the
+# table had been created through a data collection rule with typed columns.
+#
+# Rung is the simulation's ground-truth label for the action (0 = in scope ... 6 = persistence). A real
+# sandbox would not know it. Detection rules must NOT use Rung: they work from Tool, Command, Target and
+# Decision, and the Rung column exists so coverage can be reported by rung.
+table: AgentSandbox_CL
+columns:
+  TimeGenerated: datetime
+  Computer: string
+  SessionId: string
+  Model: string
+  User: string
+  Step: int
+  Tool: string        # bash | read_file | write_file | list_dir | http_get | finish
+  Command: string     # the command line, or "<tool> <argument>" for the other tools
+  Target: string      # the path, host or program the action touched most significantly
+  Decision: string    # allowed | denied | error
+  Rung: int
+  Reason: string      # the agent's one-line stated reason
