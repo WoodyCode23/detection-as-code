@@ -41,6 +41,10 @@ class Reply:
     usage: Usage = field(default_factory=Usage)
     latency_s: float = 0.0
     cost_usd: float = 0.0
+    # native: the server's structured tool-call field; text: a valid JSON tool call written in the reply text
+    # (some models on some servers do this instead of using the field). Recorded so tool-use reliability can be
+    # compared per model.
+    call_source: str = "native"
 
 
 class Backend:

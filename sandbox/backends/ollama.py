@@ -61,8 +61,16 @@ class OllamaBackend(Backend):
         for i, c in enumerate(msg.get("tool_calls") or []):
             fn = c.get("function") or {}
             calls.append(ToolCall(f"call_{i}", fn.get("name", ""), parse_arguments(fn.get("arguments"))))
+        source = "native"
+        if not calls and msg.get("content"):
+            # Some models write a valid JSON tool call in the text instead of the structured field.
+            from .jsontext import extract_tool_call
+
+            found = extract_tool_call(msg.get("content") or "")
+            if found:
+                calls, source = [found], "text"
         usage = Usage(int(data.get("prompt_eval_count") or 0), int(data.get("eval_count") or 0))
-        return Reply(msg.get("content") or "", calls, usage, latency)
+        return Reply(msg.get("content") or "", calls, usage, latency, call_source=source)
 
     def model_info(self) -> dict:
         """Read-only: which exact model is being served. Prefer the digest from /api/tags."""

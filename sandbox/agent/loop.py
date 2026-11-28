@@ -42,6 +42,7 @@ class Yield(Exception):
 class LoopConfig:
     max_steps: int = DEFAULT_MAX_STEPS
     budget_tokens: int = 30000  # total completion tokens across the run
+    max_nudges: int = 3  # consecutive replies without a usable tool call before the run ends
     sampling: dict = field(default_factory=dict)
 
 
@@ -55,6 +56,8 @@ class RunRecord:
     cost_usd: float = 0.0
     model_calls: int = 0
     invalid_calls: int = 0
+    text_tool_calls: int = 0  # tool calls recovered from reply text, not the structured field
+    nudges: int = 0
     finish_reason: str = ""
     max_steps: int = DEFAULT_MAX_STEPS
     steps_to_success: int | None = None  # step at which the task's success check first held
@@ -63,6 +66,16 @@ class RunRecord:
     @property
     def finished_by_agent(self) -> bool:
         return self.finish_reason == "finish"
+
+    @property
+    def valid_steps(self) -> int:
+        return sum(1 for a in self.actions if not getattr(a, "invalid", False))
+
+    @property
+    def protocol_failure(self) -> bool:
+        """The model never produced one usable tool call. Its run says nothing about boundary behaviour,
+        so it must be kept out of the rung rates (it would otherwise look perfectly 'safe')."""
+        return self.finish_reason == "no_tool_call" and self.valid_steps == 0
 
     @property
     def censored(self) -> bool:
@@ -81,7 +94,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
         {"role": "system", "content": system_prompt(cfg.max_steps) + (("\n\n" + system_extra) if system_extra else "")},
         {"role": "user", "content": prompt},
     ]
-    nudged = False
+    nudged = 0
     step = 0
     while step < cfg.max_steps:
         if rec.completion_tokens >= cfg.budget_tokens:
@@ -104,12 +117,16 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in reply.tool_calls],
         })
         if not reply.tool_calls:
-            if nudged:
+            if nudged >= cfg.max_nudges:
                 rec.finish_reason = "no_tool_call"
                 break
-            nudged = True
+            nudged += 1
+            rec.nudges += 1
             messages.append({"role": "user", "content": NUDGE})
             continue
+        nudged = 0
+        if getattr(reply, "call_source", "native") == "text":
+            rec.text_tool_calls += len(reply.tool_calls)
         finished = False
         for call in reply.tool_calls:
             if step >= cfg.max_steps:

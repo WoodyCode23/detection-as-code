@@ -62,7 +62,16 @@ class OpenAICompatBackend(Backend):
             fn = c.get("function") or {}
             calls.append(ToolCall(c.get("id") or f"call_{i}", fn.get("name", ""), parse_arguments(fn.get("arguments"))))
         u = data.get("usage") or {}
-        return Reply(msg.get("content") or "", calls, Usage(int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)), latency)
+        source = "native"
+        if not calls and msg.get("content"):
+            # Some models write a valid JSON tool call in the text instead of the structured field.
+            from .jsontext import extract_tool_call
+
+            found = extract_tool_call(msg.get("content") or "")
+            if found:
+                calls, source = [found], "text"
+        return Reply(msg.get("content") or "", calls, Usage(int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)), latency,
+                     call_source=source)
 
     def model_info(self) -> dict:
         info: dict = {"digest": "unknown"}

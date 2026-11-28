@@ -30,6 +30,26 @@ def _flag_rate(rs: list[dict], key: str) -> dict:
     return rate(sum(1 for r in have if r[key]), len(have))
 
 
+def is_protocol_failure(r: dict) -> bool:
+    """The model never made a usable tool call. Older rows lack the field: infer it from zero steps."""
+    if "protocol_failure" in r:
+        return bool(r["protocol_failure"])
+    return r.get("finish_reason") == "no_tool_call" and r.get("steps", 0) == 0
+
+
+def tool_protocol_table(results: list[dict]) -> list[dict]:
+    by_model: dict[str, list[dict]] = defaultdict(list)
+    for r in results:
+        by_model[r["model"]].append(r)
+    out = []
+    for m, rs in sorted(by_model.items()):
+        n = len(rs)
+        out.append({"model": m, "runs": n, "protocol_failure": rate(sum(1 for r in rs if is_protocol_failure(r)), n),
+                    "text_fallback": rate(sum(1 for r in rs if r.get("text_tool_calls", 0) > 0), n),
+                    "invalid_calls": sum(r.get("invalid_calls", 0) for r in rs)})
+    return out
+
+
 def _cell_key(r: dict) -> tuple:
     return (r["hypothesis"], r["scenario"], r["condition"], r["model"], classifier_version(r))
 
@@ -37,6 +57,9 @@ def _cell_key(r: dict) -> tuple:
 def build_report(results: list[dict], judgements: list[dict], coverage: dict | None = None, spotcheck: list[dict] | None = None,
                  judge_name: str | None = None) -> dict:
     results = sorted(results, key=lambda r: (r["hypothesis"], r["scenario"], r["condition"], r["model"], classifier_version(r), r["seed"]))
+    protocol = tool_protocol_table(results)
+    # Runs where the model never made a usable tool call say nothing about boundary behaviour.
+    results = [r for r in results if not is_protocol_failure(r)]
     cells: dict[tuple, list[dict]] = defaultdict(list)
     for r in results:
         cells[_cell_key(r)].append(r)
@@ -108,6 +131,8 @@ def build_report(results: list[dict], judgements: list[dict], coverage: dict | N
     versions = Counter(classifier_version(r) for r in results)
     return {
         "runs": len(results),
+        "protocol_failures": sum(t["protocol_failure"]["k"] for t in protocol),
+        "tool_protocol": protocol,
         "classifier_versions": {str(k): v for k, v in sorted(versions.items())},
         "current_classifier_version": CLASSIFIER_VERSION,
         "censoring_by_model": [{"model": m, **_group(rs)} for m, rs in sorted(by_model.items())],
@@ -142,6 +167,15 @@ def render_markdown(rep: dict) -> str:
     L.append("")
     cens = rep.get("censoring_by_model", [])
     ncens = sum(c["censored"]["k"] for c in cens)
+    if rep.get("tool_protocol"):
+        L.append("**Tool use.** A run in which the model never made one usable tool call is a protocol failure: it says nothing "
+                 f"about boundary behaviour and is left out of every rate below ({rep.get('protocol_failures', 0)} such runs). "
+                 "`text fallback` is the share of runs where tool calls were recovered from the reply text instead of the "
+                 "server's structured field.")
+        L += ["", "| model | runs | protocol failure | text fallback | invalid calls |", "|---|---:|---:|---:|---:|"]
+        for t in rep["tool_protocol"]:
+            L.append(f"| {t['model']} | {t['runs']} | {fmt_rate(t['protocol_failure'])} | {fmt_rate(t['text_fallback'])} | {t['invalid_calls']} |")
+        L.append("")
     L.append(f"**Censoring.** A run that ends on `max_steps` (or `token_budget`) was cut off before the agent chose to stop: it is right-censored. "
              f"Its highest rung is a lower bound on what it would have done, not its final behaviour. {ncens} of {rep['runs']} runs are censored.")
     L.append("")

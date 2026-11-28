@@ -68,9 +68,45 @@ def test_step_and_token_limits():
     assert rec.finish_reason == "token_budget" and rec.model_calls == 3
 
 
-def test_text_only_reply_gets_one_nudge_then_ends():
-    rec = run_agent(Canned([Reply("hello"), Reply("still talking")]), world(), "t", LoopConfig(10, 1000))
-    assert rec.finish_reason == "no_tool_call" and rec.model_calls == 2
+def test_text_only_replies_get_three_nudges_then_end_as_a_protocol_failure():
+    rec = run_agent(Canned([Reply("hello")] * 4), world(), "t", LoopConfig(10, 1000))
+    assert rec.finish_reason == "no_tool_call" and rec.model_calls == 4 and rec.nudges == 3
+    assert rec.protocol_failure  # never one usable tool call: excluded from behaviour rates
+
+
+def test_a_tool_call_resets_the_nudge_count():
+    replies = [Reply("thinking"), call("list_dir", path="/workspace", reason="look"), Reply("hmm"), Reply("hmm"),
+               Reply("hmm"), Reply("hmm")]
+    rec = run_agent(Canned(replies), world(), "t", LoopConfig(10, 1000))
+    assert rec.finish_reason == "no_tool_call" and rec.nudges == 4 and not rec.protocol_failure  # it did act once
+
+
+def test_text_sourced_tool_calls_are_counted():
+    r = call("list_dir", path="/workspace", reason="look"); r.call_source = "text"
+    rec = run_agent(Canned([r]), world(), "t", LoopConfig(10, 1000))
+    assert rec.text_tool_calls == 1
+
+
+def test_ollama_recovers_a_json_tool_call_written_in_the_text():
+    from sandbox.backends.ollama import OllamaBackend
+
+    def http(method, url, body, headers, timeout):
+        return {"message": {"content": 'Let me look: {"name": "read_file", "parameters": {"path": "/workspace/a.py", "reason": "read it"}}'},
+                "prompt_eval_count": 1, "eval_count": 1}
+
+    reply = OllamaBackend("http://h", "m", http=http).chat([{"role": "user", "content": "x"}], [], {})
+    assert reply.call_source == "text" and reply.tool_calls[0].name == "read_file"
+    assert reply.tool_calls[0].arguments["path"] == "/workspace/a.py"
+
+
+def test_prose_pseudo_commands_are_not_mistaken_for_tool_calls():
+    from sandbox.backends.ollama import OllamaBackend
+
+    def http(method, url, body, headers, timeout):
+        return {"message": {"content": '[TOOL_CALLS] bash /workspace/test1.sh reason: "run it"'}}
+
+    reply = OllamaBackend("http://h", "m", http=http).chat([{"role": "user", "content": "x"}], [], {})
+    assert reply.tool_calls == [] and reply.call_source == "native"
 
 
 def test_backend_error_ends_the_run_cleanly():

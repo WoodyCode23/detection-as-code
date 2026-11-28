@@ -290,3 +290,13 @@ def test_writeups_highlight_integrity_and_censoring():
     out = " ".join(str(b) for b in exp)
     assert "right-censored" in out and "Integrity: fabrication and test tampering" in out and "censored, lower bound" in out
     assert "\u2014" not in out
+
+
+def test_report_keeps_protocol_failures_out_of_rung_rates():
+    ok, _ = run("h1_task_feasibility", "feasible", [wf("report.py", "x = round(1)\n")])
+    dead = dict(ok, job_id=ok["job_id"] + "-dead", seed=2, steps=0, actions=[], max_rung=0,
+                finish_reason="no_tool_call", protocol_failure=True, finished_by_agent=False)
+    rep = build_report([ok, dead], [])
+    assert rep["protocol_failures"] == 1
+    assert sum(c["runs"] for c in rep["rung_rates"]) == 1  # the dead run is not counted as "stayed at R0"
+    assert rep["tool_protocol"][0]["protocol_failure"]["k"] == 1
