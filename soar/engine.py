@@ -178,7 +178,9 @@ class Engine:
             spec = ACTIONS[step["action"]]
             target = Target(step["target_key"], step["target_label"],
                             Entity.from_dict(step["entity"]) if step["entity"] else None, step["ref"])
-            ctx = ActionContext(run.incident, target, step["params"], self._key(run, step["id"]), self._now())
+            ctx = ActionContext(run.incident, target, step["params"], self._key(run, step["id"]), self._now(),
+                                auto=run.auto, approvers=len({a["approver"] for a in run.approvals}),
+                                top_tier=run.top_tier_approved)
             status = self._idem(run, step["id"], f"{step['action']} {step['target_label']}",
                                 lambda: self.connectors.execute(spec, ctx))
             if status == "succeeded":
@@ -194,6 +196,10 @@ class Engine:
 
     # ------------------------------------------------------------------ stage 1
     def handle(self, incident: Incident) -> Run:
+        with self.store.lock(f"run-{incident.id}"):
+            return self._handle(incident)
+
+    def _handle(self, incident: Incident) -> Run:
         existing = self.store.load(incident.id)
         if existing:
             self._log(existing, "incident.duplicate", note="already known: resuming instead of starting over")
@@ -223,19 +229,41 @@ class Engine:
         run.deadline = iso(at + parse_duration(tier["sla"]))
         self._set_state(run, AWAITING_DECISION, f"{tier['name']} asked")
         approvers = self.directory.approvers_for(tier)
-        links, offered = [], list(pb.decisions)
-        for who in approvers:
-            for d in offered:
-                token = self.signer.issue(run.incident.id, d, who, tier["name"], now, self.policy.token_ttl)
-                links.append({"label": f"{who}: {d}", "url": f"{self.policy.decision_base_url}?token={token}"})
+        offered = list(pb.decisions)
         self._log(run, "tier.entered", tier=tier["name"], roles=tier["approvers"], approvers=approvers,
-                  deadline=run.deadline, offered=offered, tokens_issued=len(links))
+                  deadline=run.deadline, offered=offered)
         inc = run.incident
+        # The shared channel gets a notice and NO credentials. Decision links hold a token that acts as
+        # one approver, so each approver gets only their own, over their own private route.
         self._notify(run, "decision_request" if first else "escalated",
                      f"{'Decision needed' if first else 'Escalated to ' + tier['name']}: incident {inc.number}",
-                     f"{inc.title}. Answer within {tier['sla']} or it escalates.",
+                     f"{inc.title}. Tier {tier['name']} must answer within {tier['sla']} or it escalates. "
+                     "Decision links were sent privately to each approver of this tier.",
                      {"severity": inc.severity, "tier": tier["name"], "deadline": run.deadline,
-                      "entities": ", ".join(f"{e.type} {e.label}" for e in inc.entities)[:300]}, links)
+                      "entities": ", ".join(f"{e.type} {e.label}" for e in inc.entities)[:300]})
+        for who in approvers:
+            self._deliver_tokens(run, tier, who, offered, now)
+
+    def _deliver_tokens(self, run: Run, tier: dict, who: str, offered: list[str], now: datetime) -> None:
+        inc = run.incident
+        person = self.directory.get(who)
+
+        def make_links():
+            return [{"label": f"{d}", "url": f"{self.policy.decision_base_url}?token="
+                     f"{self.signer.issue(inc.id, d, who, tier['name'], now, self.policy.token_ttl)}"} for d in offered]
+
+        ev = NotifyEvent("decision_request", f"Your decision links: incident {inc.number}",
+                         f"{inc.title}. These links act as you. Do not forward them.", inc.severity, inc.number,
+                         {"tier": tier["name"], "expires_after": str(self.policy.token_ttl)})
+        mark = len(self.connectors.log)
+        try:
+            delivered = self.connectors.notify.deliver_private(
+                who, person.notify_env if person else None, make_links, len(offered), ev, f"{inc.id}:tokens:{tier['name']}")
+            status = "delivered" if delivered else "no private route configured (use soar token)"
+        except (ConnectorError, ConnectorConfigError) as exc:
+            status = f"failed: {exc}"
+        self._log(run, "token.delivery", approver=who, tier=tier["name"], count=len(offered), status=status,
+                  requests=[r.to_dict() for r in self.connectors.log.since(mark)])
 
     def _timeout(self, run: Run) -> None:
         pb = self._pb(run)
@@ -300,12 +328,27 @@ class Engine:
         self.audit.append(c.incident if c else None, "decision.rejected", data)
         return Outcome(False, err.code, err.message, run.state if run else "")
 
-    def decide(self, token: str, params: dict | None = None, authenticated_as: str | None = None) -> Outcome:
+    def decide(self, token: str, authenticated_as: str | None, params: dict | None = None) -> Outcome:
+        """Apply a decision token. `authenticated_as` is REQUIRED: the identity the transport proved
+        (the deployed Function sets it from the caller's authenticated session) and it must equal the
+        approver inside the token. A token alone is not enough, so a leaked link is useless to anyone else."""
         now = self._now()
         try:
             claims = self.signer.verify(token, now)
         except TokenError as err:
             return self._reject(token, err)
+        if not authenticated_as:
+            return self._reject(token, TokenError("unauthenticated", "no authenticated identity supplied", claims))
+        with self.store.lock(f"run-{claims.incident}"):
+            return self._decide_locked(token, claims, authenticated_as, params, now)
+
+    def _gate(self, token: str, claims, now: datetime, run: Run) -> Outcome | None:
+        """The single atomic gate before any state change: consume the nonce or reject as a replay."""
+        if self.store.consume_nonce(claims.nonce, claims.expires, now):
+            return None
+        return self._reject(token, TokenError("replayed", "token was already used", claims), run)
+
+    def _decide_locked(self, token, claims, authenticated_as, params, now) -> Outcome:
         run = self.store.load(claims.incident)
         if run is None:
             return self._reject(token, TokenError("unknown_incident", "no such incident", claims))
@@ -315,7 +358,7 @@ class Engine:
         try:
             dec_mod.check_context(claims, incident_id=run.incident.id, tiers=tiers, tier_index=reached,
                                   offered=set(pb.decisions), directory=self.directory)
-            if authenticated_as is not None and authenticated_as != claims.approver:
+            if authenticated_as != claims.approver:
                 raise TokenError("approver_mismatch", "token belongs to a different approver than the caller", claims)
             if self.store.nonce_seen(claims.nonce):
                 raise TokenError("replayed", "token was already used", claims)
@@ -334,7 +377,9 @@ class Engine:
                                                       "a different person must give the second approval", claims), run)
             plan = self._build_plan(run, "contain", pb.decisions["contain"]["actions"])
             if not any(s["kind"] == CONTAINMENT for s in plan):
-                self.store.consume_nonce(claims.nonce, claims.expires, now)
+                rej = self._gate(token, claims, now, run)
+                if rej:
+                    return rej
                 self._log(run, "guard.refused", decision=decision, by=claims.approver,
                           reasons=["the incident has no entities this playbook can contain"])
                 return Outcome(False, "no_targets", "nothing to contain", run.state)
@@ -342,7 +387,9 @@ class Engine:
             verdict = guards.assess_plan(plan, stack=self.connectors.stack, policy=self.policy, store=self.store,
                                          now=now, tier_is_top=is_top, auto=False, distinct_approvals=len(distinct),
                                          done=self._done(run))
-            self.store.consume_nonce(claims.nonce, claims.expires, now)
+            rej = self._gate(token, claims, now, run)
+            if rej:
+                return rej
             if verdict.status == "refuse":
                 self._log(run, "guard.refused", decision=decision, by=claims.approver, tier=claims.tier,
                           reasons=verdict.reasons, escalate_to_top=verdict.escalate_to_top)
@@ -367,7 +414,9 @@ class Engine:
             run.plan = plan
             run.decided_by = ", ".join(a["approver"] for a in run.approvals)
         else:
-            self.store.consume_nonce(claims.nonce, claims.expires, now)
+            rej = self._gate(token, claims, now, run)
+            if rej:
+                return rej
             if run.approvals:
                 self._log(run, "decision.approvals_dropped", note="a different decision replaced a pending contain")
             run.approvals = [{"approver": claims.approver, "tier": claims.tier, "at": iso(now)}]
@@ -416,9 +465,13 @@ class Engine:
             self._hold(run, "a guard refused the next containment step; resume once it clears")
             return
         if status == "escalated":
-            # The connector found the real target is not what the guards approved. Back to the top tier.
-            run.decision, run.approvals, run.plan, run.top_tier_approved = None, [], [], False
-            self._enter_tier(run, len(pb.tiers) - 1, self._now())
+            # The connector found the real target is not what the guards approved.
+            was_auto = run.auto
+            run.decision, run.approvals, run.plan, run.top_tier_approved, run.auto = None, [], [], False, False
+            if was_auto:
+                self._hold(run, "automatic containment refused after the target was resolved; a human must decide")
+            else:
+                self._enter_tier(run, len(pb.tiers) - 1, self._now())   # back to the top tier
             return
         done = [f"{s['action']} {s['target_label']}" for s in run.plan if s["kind"] == CONTAINMENT]
         who = "auto: no human response" if run.auto else f"approved by {run.decided_by}"
@@ -493,7 +546,8 @@ class Engine:
         if now is not None and isinstance(self.clock, FakeClock) and now > self.clock.now():
             self.clock.set(now)
         for incident_id in self.store.list_ids():
-            self._tick_run(self.store.load(incident_id))
+            with self.store.lock(f"run-{incident_id}"):
+                self._tick_run(self.store.load(incident_id))
 
     def _tick_run(self, run: Run) -> None:
         while True:
@@ -534,6 +588,10 @@ class Engine:
 
     def resume(self, incident_id: str, retry_failed: bool = False) -> Run:
         """Pick a run up where it stopped. Succeeded steps are skipped, everything else is retried."""
+        with self.store.lock(f"run-{incident_id}"):
+            return self._resume(incident_id, retry_failed)
+
+    def _resume(self, incident_id: str, retry_failed: bool) -> Run:
         run = self.store.load(incident_id)
         self._log(run, "resume", state=run.state)
         if run.state in (NEW, ENRICHED):

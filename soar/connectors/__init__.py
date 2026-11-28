@@ -27,7 +27,8 @@ __all__ = ["ConnectorSet", "ActionContext", "ConnectorError", "ConnectorRefused"
 class ConnectorSet:
     def __init__(self, config: Config | None = None, *, log: RequestLog | None = None,
                  env: Mapping[str, str] | None = None, transport: Transport | None = None,
-                 stack: Stack | None = None, console_out: Callable[[str], None] | None = None):
+                 stack: Stack | None = None, console_out: Callable[[str], None] | None = None,
+                 directory: dict | None = None):
         config = config or Config()
         self.config = config
         self.log = log or RequestLog()
@@ -36,7 +37,7 @@ class ConnectorSet:
         self.stack = stack or Stack.load(config.stack_path, config.policy.default_criticality)
         self.sentinel = SentinelConnector(cc.get("sentinel"), self.log, env, transport)
         self.defender = DefenderConnector(cc.get("defender"), self.log, env, transport, self.stack)
-        self.entra = EntraConnector(cc.get("entra"), self.log, env, transport, self.stack)
+        self.entra = EntraConnector(cc.get("entra"), self.log, env, transport, self.stack, directory)
         self.azure = AzureConnector(cc.get("azure"), self.log, env, transport)
         self.firewall = FirewallConnector(cc.get("firewall"), self.log, env, transport)
         self.notify = NotifyConnector(cc.get("notify"), self.log, env, transport, console_out)

@@ -30,6 +30,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -155,6 +156,7 @@ class Approver:
     roles: tuple[str, ...]
     name: str = ""
     active: bool = True
+    notify_env: str | None = None   # NAME of the env var holding this person's private delivery target
 
 
 class ApproverDirectory:
@@ -168,7 +170,10 @@ class ApproverDirectory:
         doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
         out = {}
         for aid, spec in (doc.get("approvers") or {}).items():
-            out[aid] = Approver(aid, tuple(spec.get("roles") or ()), spec.get("name", ""), spec.get("active", True))
+            env = spec.get("notify_env")
+            if env is not None and not re.fullmatch(r"[A-Z][A-Z0-9_]*", str(env)):
+                raise ValueError(f"approver {aid}: notify_env must be the NAME of an environment variable, never a URL or address")
+            out[aid] = Approver(aid, tuple(spec.get("roles") or ()), spec.get("name", ""), spec.get("active", True), env)
         return cls(out)
 
     def get(self, approver_id: str) -> Approver | None:

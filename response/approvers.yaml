@@ -1,8 +1,12 @@
 # Who may decide, by role. Playbook tiers name roles; this file maps people to them.
 # Fictional people. In the lab one real person fills several of these roles, but the
 # two-person rule for criticality-5 assets still needs two DIFFERENT ids.
+#
+# notify_env: the NAME of an environment variable that holds this person's PRIVATE delivery
+# target (their own webhook). Decision links carry a signed token that acts as that person,
+# so they are sent only there, never to the shared channel. Never put a URL here.
 approvers:
-  alice: { name: Alice Analyst, roles: [analyst] }
-  dave:  { name: Dave Analyst,  roles: [analyst] }
-  bob:   { name: Bob Lead,      roles: [lead] }
-  carol: { name: Carol Lead,    roles: [lead] }
+  alice: { name: Alice Analyst, roles: [analyst], notify_env: SOAR_APPROVER_ALICE_URL }
+  dave:  { name: Dave Analyst,  roles: [analyst], notify_env: SOAR_APPROVER_DAVE_URL }
+  bob:   { name: Bob Lead,      roles: [lead],    notify_env: SOAR_APPROVER_BOB_URL }
+  carol: { name: Carol Lead,    roles: [lead],    notify_env: SOAR_APPROVER_CAROL_URL }

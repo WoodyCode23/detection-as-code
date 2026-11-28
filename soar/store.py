@@ -15,9 +15,12 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import time
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .clock import iso, parse_time
@@ -50,12 +53,13 @@ class Run:
     closed_as: str | None = None
     artefacts: list[str] = field(default_factory=list)
     note: str = ""
+    version: int = 0                      # optimistic concurrency: save() fails if the stored copy moved on
 
     def to_dict(self) -> dict:
         d = {k: getattr(self, k) for k in (
             "playbook_id", "state", "tier_index", "deadline", "due", "decision", "decided_by", "auto",
             "approvals", "required_approvals", "top_tier_approved", "plan", "steps", "params",
-            "closed_as", "artefacts", "note")}
+            "closed_as", "artefacts", "note", "version")}
         d["incident"] = self.incident.to_dict()
         return d
 
@@ -66,7 +70,21 @@ class Run:
         return cls(incident=inc, **d)
 
 
+class StaleRunError(RuntimeError):
+    """save() was given a run that someone else changed since it was loaded."""
+
+
+class LockTimeout(RuntimeError):
+    pass
+
+
 class StateStore(ABC):
+    @abstractmethod
+    def lock(self, name: str):
+        """Context manager serialising work on `name` (an incident) across threads and processes.
+        Re-entrant for the same thread. An Azure Table deployment uses the entity ETag instead
+        (save() with If-Match on `version`)."""
+
     @abstractmethod
     def load(self, incident_id: str) -> Run | None: ...
 
@@ -81,7 +99,9 @@ class StateStore(ABC):
 
     @abstractmethod
     def consume_nonce(self, nonce: str, expires: datetime, now: datetime) -> bool:
-        """Record a nonce. Returns False if it was already used (a replay)."""
+        """Atomic check-and-set: record the nonce and return True, or return False if it was already
+        used. This is the single gate every state-changing decision passes through. Azure Table
+        equivalent: a conditional insert (If-None-Match: *) of a row keyed by the nonce; 409 means replay."""
 
     @abstractmethod
     def record_containment(self, when: datetime) -> None: ...
@@ -95,10 +115,56 @@ def _safe_name(incident_id: str) -> str:
 
 
 class JsonFileStore(StateStore):
+    LOCK_TIMEOUT = 20.0
+    LOCK_STALE = 120.0
+
     def __init__(self, root: Path | str):
         self.root = Path(root)
         (self.root / "runs").mkdir(parents=True, exist_ok=True)
+        (self.root / "nonces").mkdir(exist_ok=True)
+        (self.root / "locks").mkdir(exist_ok=True)
         self._shared = self.root / "shared.json"
+        self._local = threading.local()
+
+    # locking ---------------------------------------------------------------
+    @contextmanager
+    def lock(self, name: str):
+        held = getattr(self._local, "held", None)
+        if held is None:
+            held = self._local.held = {}
+        if held.get(name):
+            held[name] += 1
+            try:
+                yield
+            finally:
+                held[name] -= 1
+            return
+        path = self.root / "locks" / f"{_safe_name(name)}.lock"
+        deadline = time.monotonic() + self.LOCK_TIMEOUT
+        while True:
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)   # atomic: exactly one winner
+                os.close(fd)
+                break
+            except FileExistsError:
+                try:
+                    if time.time() - path.stat().st_mtime > self.LOCK_STALE:
+                        path.unlink()      # left behind by a crashed process
+                        continue
+                except OSError:
+                    pass
+                if time.monotonic() > deadline:
+                    raise LockTimeout(f"could not lock {name}")
+                time.sleep(0.01)
+        held[name] = 1
+        try:
+            yield
+        finally:
+            held[name] = 0
+            try:
+                path.unlink()
+            except OSError:
+                pass
 
     # incident runs ---------------------------------------------------------
     def _run_path(self, incident_id: str) -> Path:
@@ -111,7 +177,14 @@ class JsonFileStore(StateStore):
         return Run.from_dict(json.loads(p.read_text(encoding="utf-8")))
 
     def save(self, run: Run) -> None:
-        self._write(self._run_path(run.incident.id), run.to_dict())
+        p = self._run_path(run.incident.id)
+        with self.lock(f"save-{run.incident.id}"):
+            stored = json.loads(p.read_text(encoding="utf-8")).get("version", 0) if p.is_file() else None
+            expected = run.version if stored is not None else 0
+            if (stored is None and run.version != 0) or (stored is not None and stored != run.version):
+                raise StaleRunError(f"{run.incident.id}: stored version {stored}, this copy is version {run.version}")
+            run.version += 1
+            self._write(p, run.to_dict())
 
     def list_ids(self) -> list[str]:
         out = []
@@ -119,30 +192,44 @@ class JsonFileStore(StateStore):
             out.append(json.loads(p.read_text(encoding="utf-8"))["incident"]["id"])
         return out
 
-    # shared: nonces and containment timestamps -----------------------------
-    def _read_shared(self) -> dict:
-        if not self._shared.is_file():
-            return {"nonces": {}, "containments": []}
-        return json.loads(self._shared.read_text(encoding="utf-8"))
+    # nonces: one O_EXCL marker file per nonce ----------------------------------
+    def _nonce_path(self, nonce: str) -> Path:
+        return self.root / "nonces" / _safe_name(nonce)
 
     def nonce_seen(self, nonce: str) -> bool:
-        return nonce in self._read_shared()["nonces"]
+        return self._nonce_path(nonce).exists()
 
     def consume_nonce(self, nonce: str, expires: datetime, now: datetime) -> bool:
-        data = self._read_shared()
-        if nonce in data["nonces"]:
+        try:
+            fd = os.open(self._nonce_path(nonce), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
             return False
-        # Expired tokens are rejected before the nonce check, so their nonces can be dropped.
-        data["nonces"] = {n: e for n, e in data["nonces"].items() if parse_time(e) > now}
-        data["nonces"][nonce] = iso(expires)
-        self._write(self._shared, data)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(iso(expires))
+        self._prune_nonces(now)
         return True
 
+    def _prune_nonces(self, now: datetime) -> None:
+        # Expired tokens are rejected before the nonce check, so their markers are no longer needed.
+        for p in (self.root / "nonces").iterdir():
+            try:
+                if parse_time(p.read_text(encoding="utf-8")) < now - timedelta(days=1):
+                    p.unlink()
+            except (OSError, ValueError):
+                pass
+
+    # containment timestamps (shared across incidents) -----------------------------
+    def _read_shared(self) -> dict:
+        if not self._shared.is_file():
+            return {"containments": []}
+        return json.loads(self._shared.read_text(encoding="utf-8"))
+
     def record_containment(self, when: datetime) -> None:
-        data = self._read_shared()
-        data["containments"].append(iso(when))
-        data["containments"] = data["containments"][-500:]
-        self._write(self._shared, data)
+        with self.lock("shared"):
+            data = self._read_shared()
+            data["containments"].append(iso(when))
+            data["containments"] = data["containments"][-500:]
+            self._write(self._shared, data)
 
     def containments_since(self, since: datetime) -> int:
         return sum(1 for t in self._read_shared()["containments"] if parse_time(t) > since)
@@ -150,6 +237,6 @@ class JsonFileStore(StateStore):
     @staticmethod
     def _write(path: Path, data: dict) -> None:
         # Write-then-rename so a crash never leaves a half-written state file.
-        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp = path.with_suffix(path.suffix + f".{os.getpid()}.{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
         os.replace(tmp, path)

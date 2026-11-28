@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 import re
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -47,6 +48,128 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 SID_RE = re.compile(r"S-1-5-21-\d+-\d+-\d+(?:-\d+)?")
 USERS_DIR_RE = re.compile(r"(?i)(\\Users\\)([^\\\s\"'<>|]+)")
 DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24")]
+SECRET_FLAG_RE = re.compile(
+    r"""(?i)(?<![\w-])(-p|-pw|-pass|-password|--password|--passwd|--pwd|-token|--token|-secret|--secret|"""
+    r"""--api-?key|-apikey|-key|--key|-credential|--credential)(\s+|[=:])("[^"]*"|'[^']*'|\S+)""")
+BEARER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+KV_RE = re.compile(
+    r"""(?i)\b(api[_-]?key|access[_-]?token|client[_-]?secret|secret|password|passwd|pwd|token|sig|signature|sas|key)"""
+    r"""\s*=\s*("[^"]*"|'[^']*'|[^\s&;"']+)""")
+URL_QUERY_RE = re.compile(r"""(https?://[^\s?#"']+)\?[^\s#"']*""")
+GUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b")
+FICTIONAL_GUID_PREFIX = "00000000-0000-4000-8000-"
+IPV6_RE = re.compile(r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])")
+IPV6_DOC = ipaddress.ip_network("2001:db8::/32")
+UNC_RE = re.compile(r"(?<![\w\\])\\\\([A-Za-z0-9._-]{2,})(?=\\)")
+FQDN_RE = re.compile(r"(?<![\w@-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([A-Za-z]{2,24}))(?![\w-])")
+FILE_EXT = set("""exe dll sys bin dat txt log json xml yml yaml ps1 psm1 bat cmd vbs js ts py sh pl rb cs jar zip tar gz 7z rar
+iso msi lnk ini cfg conf db sqlite sql docx doc xlsx xls pdf png jpg gif ico tmp key pem cer crt pfx csv md html htm css so
+dmp evtx etl pdb cab mp3 mp4 c h cpp vhd vhdx dylib node whl pyc toml lock map""".split())
+COMMON_TLDS = set("""com net org io dev app cloud info biz edu gov mil co uk de fr nl ru cn jp us eu ch se no fi pl it es au ca in
+br xyz online site tech ai me tv cc ly to gg ws zone link click top club store shop live pro name mobi corp local lan internal
+intranet home ad int onion""".split())
+ALLOWED_FQDN_TLDS = {"test", "example", "invalid", "localhost"}
+ALLOWED_FQDN_SUFFIXES = ("example.com", "example.org", "example.net")
+FICTIONAL_USER_RE = re.compile(r"(?i)labuser\d*|labadmin")
+ENTROPY_MIN_LEN = 20
+ENTROPY_BITS = 4.0
+TOKEN_RE_ = re.compile(r"[A-Za-z0-9+/_=-]{20,}")
+
+
+def _entropy(text: str) -> float:
+    from collections import Counter
+    n = len(text)
+    return -sum(c / n * math.log2(c / n) for c in Counter(text).values())
+
+
+def _fqdn_allowed(name: str) -> bool:
+    low = name.lower()
+    tld = low.rsplit(".", 1)[-1]
+    if tld in FILE_EXT or tld in ALLOWED_FQDN_TLDS:
+        return True
+    if tld not in COMMON_TLDS:
+        return True   # not shaped like a host name on a real or internal TLD (a dotted identifier, a version)
+    return low.endswith(ALLOWED_FQDN_SUFFIXES) or low in ALLOWED_FQDN_SUFFIXES
+
+
+def _ipv6_public(candidate: str) -> bool:
+    try:
+        ip = ipaddress.IPv6Address(candidate)
+    except ValueError:
+        return False
+    return not (ip.is_loopback or ip.is_unspecified or ip.is_link_local or ip in IPV6_DOC)
+
+
+def validate_clean(value) -> list[str]:
+    """The last line of defence: what is still in the draft that must not be published?
+
+    Returns problem descriptions (category and count, never the value itself). A draft with any
+    problem is refused, not written and labelled sanitised."""
+    found: dict[str, int] = {}
+
+    def hit(category: str):
+        found[category] = found.get(category, 0) + 1
+
+    def scan(text: str):
+        if hygiene.public_ips(text):
+            hit("public IPv4 address")
+        for c in IPV6_RE.findall(text):
+            if _ipv6_public(c):
+                hit("public IPv6 address")
+        for m in EMAIL_RE.findall(text):
+            if not m.lower().endswith("@lab.test"):
+                hit("email address")
+        for m in FQDN_RE.finditer(text):
+            if not _fqdn_allowed(m.group(1)):
+                hit("host name outside the lab set")
+        for m in UNC_RE.finditer(text):
+            if not m.group(1).lower().startswith("lab-") and m.group(1) not in (".", "?"):
+                hit("UNC host outside the lab set")
+        for m in SECRET_FLAG_RE.finditer(text):
+            if "<redacted>" not in m.group(3):
+                hit("credential-looking flag value")
+        for m in BEARER_RE.finditer(text):
+            if "<redacted>" not in m.group(0):
+                hit("bearer or basic credential")
+        for m in KV_RE.finditer(text):
+            if "<redacted>" not in m.group(2):
+                hit("key=value secret")
+        for m in URL_QUERY_RE.finditer(text):
+            if m.group(0).split("?", 1)[1] != "<redacted>":
+                hit("URL query string")
+        for m in GUID_RE.finditer(text):
+            if not m.group(0).startswith(FICTIONAL_GUID_PREFIX):
+                hit("GUID")
+        for m in SID_RE.finditer(text):
+            if not m.group(0).startswith("S-1-5-21-1111111111-2222222222-3333333333"):
+                hit("Windows SID")
+        for m in USERS_DIR_RE.finditer(text):
+            name = m.group(2)
+            if name.lower() not in GENERIC_USER_DIRS and not FICTIONAL_USER_RE.fullmatch(name):
+                hit("user profile path")
+        for m in TOKEN_RE_.finditer(text):
+            tok = m.group(0)
+            if tok.startswith(FICTIONAL_GUID_PREFIX):
+                continue
+            hexish = re.fullmatch(r"[0-9A-Fa-f-]+", tok) is not None
+            if _entropy(tok) >= (3.0 if hexish and len(tok) >= 24 else ENTROPY_BITS):
+                hit("high-entropy token")
+
+    def walk(v):
+        if isinstance(v, str):
+            scan(v)
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                scan(str(k))
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+
+    walk(value)
+    return [f"{what} (x{n})" for what, n in sorted(found.items())]
+
+
 SUPPRESSION_HINTS = {"ApprovedMcpServers": "ServerId"}   # watchlist/list name -> alert column holding the entry
 
 
@@ -64,6 +187,10 @@ class Sanitiser:
         self.emails: dict[str, str] = {}
         self.sids: dict[str, str] = {}
         self.ips: dict[str, str] = {}
+        self.guids: dict[str, str] = {}
+        self.fqdns: dict[str, str] = {}
+        self.uncs: dict[str, str] = {}
+        self.ipv6s: dict[str, str] = {}
         self._learn(incident)
 
     # fictional name generators --------------------------------------------
@@ -179,7 +306,39 @@ class Sanitiser:
         alt = "|".join(re.escape(k) for k in sorted(pairs, key=len, reverse=True))
         return re.compile(rf"(?<![A-Za-z0-9_])(?:{alt})(?![A-Za-z0-9_])", re.IGNORECASE), pairs
 
+    def _guid(self, real: str) -> str:
+        key = real.lower()
+        if key.startswith(FICTIONAL_GUID_PREFIX):
+            return real
+        if key not in self.guids:
+            self.guids[key] = f"{FICTIONAL_GUID_PREFIX}{len(self.guids) + 1:012d}"
+        return self.guids[key]
+
+    def _fqdn(self, real: str) -> str:
+        key = real.lower()
+        if key not in self.fqdns:
+            self.fqdns[key] = f"host{len(self.fqdns) + 1}.lab.test"
+        return self.fqdns[key]
+
+    def _unc(self, real: str) -> str:
+        key = real.lower()
+        if key not in self.uncs:
+            self.uncs[key] = f"LAB-FS{len(self.uncs) + 1:02d}"
+        return self.uncs[key]
+
+    def _ipv6(self, real: str) -> str:
+        key = real.lower()
+        if key not in self.ipv6s:
+            self.ipv6s[key] = f"2001:db8::{len(self.ipv6s) + 1:x}"
+        return self.ipv6s[key]
+
     def text(self, s: str) -> str:
+        # 1. credential shapes first, while the surrounding syntax is intact
+        s = URL_QUERY_RE.sub(lambda m: m.group(1) + "?<redacted>", s)
+        s = BEARER_RE.sub(lambda m: f"{m.group(1)} <redacted>", s)
+        s = SECRET_FLAG_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}<redacted>", s)
+        s = KV_RE.sub(lambda m: f"{m.group(1)}=<redacted>", s)
+        # 2. identities
         for m in EMAIL_RE.findall(s):
             self._email(m)
         s = SID_RE.sub(lambda m: self._sid(m.group(0)), s)
@@ -188,13 +347,19 @@ class Sanitiser:
         regex, pairs = self._names_regex()
         if regex:
             s = regex.sub(lambda m: pairs[m.group(0).lower()], s)
-        return hygiene.IPV4.sub(lambda m: m.group(0) if hygiene.ip_allowed(m.group(1)) else self._ip(m.group(1)), s)
+        # 3. other hosts, identifiers and addresses
+        s = UNC_RE.sub(lambda m: m.group(0) if m.group(1).lower().startswith("lab-") or m.group(1) in (".", "?")
+                       else "\\\\" + self._unc(m.group(1)), s)
+        s = GUID_RE.sub(lambda m: self._guid(m.group(0)), s)
+        s = IPV6_RE.sub(lambda m: self._ipv6(m.group(0)) if _ipv6_public(m.group(0)) else m.group(0), s)
+        s = hygiene.IPV4.sub(lambda m: m.group(0) if hygiene.ip_allowed(m.group(1)) else self._ip(m.group(1)), s)
+        return FQDN_RE.sub(lambda m: m.group(0) if _fqdn_allowed(m.group(1)) else self._fqdn(m.group(1)), s)
 
     def value(self, v):
         if isinstance(v, str):
             return self.text(v)
         if isinstance(v, dict):
-            return {k: self.value(x) for k, x in v.items()}
+            return {self.text(str(k)): self.value(x) for k, x in v.items()}
         if isinstance(v, list):
             return [self.value(x) for x in v]
         return v
@@ -241,13 +406,14 @@ def build_benign_sample(incident: Incident, rules=None) -> tuple[dict, list[str]
         "provenance": f"lab:incident {incident.number} (draft from analyst verdict)",
         "tables": tables,
     }
+    problems = validate_clean(sample)
+    if problems:
+        raise SanitiseError("refusing to write the draft, it still contains: " + "; ".join(problems)
+                            + ". Nothing was written; review the incident by hand")
     text = json.dumps(sample, indent=2)
-    leaked = hygiene.public_ips(text)
-    if leaked:
-        raise SanitiseError(f"public IP address survived sanitising: {', '.join(leaked)}")
     low = text.lower()
     if any(term in low for term in hygiene.load_denylist()):
-        raise SanitiseError("sanitised sample still contains a term from the private denylist")
+        raise SanitiseError("refusing to write the draft: it still contains a term from the private denylist")
     if rule is not None:
         try:
             build_test_query(rule.query, rule.tables, schemas, sample)

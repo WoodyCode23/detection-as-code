@@ -72,8 +72,7 @@ def cmd_token(args) -> int:
 def cmd_decide(args) -> int:
     engine = _engine(args)
     token = args.token if args.token != "-" else sys.stdin.readline().strip()
-    out = engine.decide(token, {"suppress_for": args.suppress_for} if args.suppress_for else None,
-                        authenticated_as=args.authenticated_as)
+    out = engine.decide(token, args.authenticated_as, {"suppress_for": args.suppress_for} if args.suppress_for else None)
     print(f"{'accepted' if out.ok else 'REJECTED'}: {out.code}: {out.message} (state {out.state or 'unknown'})")
     return 0 if out.ok else 1
 
@@ -139,7 +138,8 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("decide", help="submit a decision token (use - to read it from stdin)")
     p.add_argument("token")
-    p.add_argument("--authenticated-as", help="the identity the caller proved; must equal the token's approver")
+    p.add_argument("--authenticated-as", required=True,
+                   help="the identity the caller proved (required); must equal the token's approver")
     p.add_argument("--suppress-for", help="ISO duration for a benign_true_positive suppression (capped by the playbook)")
     common(p)
     p.set_defaults(func=cmd_decide)

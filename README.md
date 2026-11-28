@@ -74,6 +74,31 @@ export KUSTO_ACCESS_TOKEN=$(az account get-access-token --resource https://<clus
 python -m dac test --engine adx --url https://<cluster>.kusto.windows.net --database <db>
 ```
 
+## Response pipelines
+
+Detection is half the job. `soar/` takes a Sentinel incident from "a rule fired" to "closed, with the
+lesson fed back into the rules", and is built and tested offline so the Sentinel trial is spent running
+it, not writing it.
+
+```bash
+python -m soar simulate response/examples/lsass_critical_host.json     --decisions response/examples/lsass_critical_host.decisions.yaml
+```
+
+- **Playbooks are files** (`response/playbooks/`, validated against a schema): safe automation first,
+  then a human decision through tiers with SLAs, then containment, verification and close.
+- **Containment needs a human**, unless a High severity playbook says otherwise and every tier stayed
+  silent. Guards in the engine, not the playbook, protect critical assets (protected tags, two
+  approvers for criticality 5, an hourly rate limit) and judge the object an API call really acts on.
+- **Decisions are authenticated**: HMAC-signed single-use tokens, delivered privately per approver, and
+  checked against the caller's identity. Every step is idempotent and logged to a hash-chained audit log.
+- **Everything is dry-run until switched on**: connectors log the exact request they would send
+  (Sentinel, Defender for Endpoint, Microsoft Graph, a firewall agent, Discord, Slack, Teams).
+- **Verdicts improve the rules**: a false positive writes a sanitised draft benign sample and a tuning
+  note, so the next CI run proves the fix.
+
+Design: [docs/response-design.md](docs/response-design.md). How to run, write playbooks and go live:
+[docs/response.md](docs/response.md).
+
 ## Where the sample data comes from
 
 | Source | Used for |
@@ -100,6 +125,7 @@ VPS. Setup steps and the validation procedure for each rule:
 - [ ] Sysmon and Defender for Endpoint variants (parent command line closes two documented gaps)
 - [ ] Export rules to Sentinel ARM/Bicep and deploy from CI to the lab workspace
 - [ ] Linux rules on syslog from the VPS
+- [x] Response pipelines: simulated end to end, connectors dry-run (live during the Sentinel trial)
 - [ ] Claude-powered triage: take a Sentinel incident, pull related events, write an evidence-backed summary that cites the rows it used
 
 ## About

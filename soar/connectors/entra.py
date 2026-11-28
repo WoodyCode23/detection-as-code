@@ -1,13 +1,25 @@
 """Entra ID account containment through Microsoft Graph.
 
-    POST  /v1.0/users/{id}/revokeSignInSessions    invalidate refresh tokens (User.RevokeSessions.All)
-    PATCH /v1.0/users/{id}  {"accountEnabled": false}                         (User.EnableDisableAccount.All)
+    GET   /v1.0/users/{id}?$select=id,userPrincipalName       resolve the account (object id path only)
+    POST  /v1.0/users/{id}/revokeSignInSessions               (User.RevokeSessions.All)
+    PATCH /v1.0/users/{id}  {"accountEnabled": false}         (User.EnableDisableAccount.All)
     PATCH /v1.0/users/{id}  {"passwordProfile": {"forceChangePasswordNextSignIn": true}}
-                                                                              (User-PasswordProfile.ReadWrite.All)
+                                                              (User-PasswordProfile.ReadWrite.All)
 
-`{id}` may be the object id or the user principal name; the entity's AadUserId
-is preferred, then its UPN. Domain-only accounts (LAB\\labuser) that have no
-Entra identity are refused here instead of sending a request that would 404.
+Guards must judge the exact object the call acts on. When the entity carries an object id
+(AadUserId) the call acts on THAT id, so before acting the connector resolves it with Graph,
+and re-runs the guards (protected, criticality 5, two approvers, automation) on the resolved
+user principal name and object id together with the entity's own names, most restrictive wins.
+Resolution is a required step in dry-run too: the answer comes from `directory` (a test
+fixture: object id to UPN) or from an `object_id` recorded in the stack file. If neither
+knows the id, the connector refuses (fail closed) instead of guessing.
+
+An account known only by object id and absent from the stack file has unknown criticality, so
+it is never contained automatically; a human decision is required.
+
+An entity with only a UPN (or name + UPN suffix) is acted on by that UPN, which is also the
+identity the guards looked up, so no extra resolution is needed. Domain-only accounts with no
+Entra identity are refused instead of sending a request that would 404.
 """
 
 from __future__ import annotations
@@ -15,18 +27,18 @@ from __future__ import annotations
 import urllib.parse
 
 from ..config import Stack
-from .base import ActionContext, Connector, ConnectorError
+from ..guards import check_resolved
+from .base import ActionContext, Connector, ConnectorError, ConnectorRefused
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 SCOPE = "https://graph.microsoft.com/.default"
 
 
 def graph_user(entity, stack: Stack | None = None) -> str:
-    """The exact Entra identity for an account entity. No searching: object id, a full UPN,
-    a UPN our own stack file records for this account, or name + UPN suffix."""
+    """The exact identity to put in the URL for an account entity. No searching."""
     i = entity.identifiers
-    if i.get("AadUserId"):
-        return i["AadUserId"]
+    if i.get("AadUserId") or i.get("ObjectGuid"):
+        return i.get("AadUserId") or i["ObjectGuid"]
     if i.get("FullName") and "@" in i["FullName"]:
         return i["FullName"]
     if stack is not None and stack.lookup(entity).upn:
@@ -36,16 +48,62 @@ def graph_user(entity, stack: Stack | None = None) -> str:
     raise ConnectorError(f"account {entity.label} has no Entra identity (no object id or UPN) to act on")
 
 
+def _entity_upns(entity) -> set[str]:
+    i = entity.identifiers
+    out = set()
+    if "@" in i.get("FullName", ""):
+        out.add(i["FullName"].lower())
+    if i.get("Name") and i.get("UPNSuffix"):
+        out.add(f"{i['Name']}@{i['UPNSuffix']}".lower())
+    return out
+
+
 class EntraConnector(Connector):
     name = "entra"
 
-    def __init__(self, cfg, log, env, transport=None, stack: Stack | None = None):
+    def __init__(self, cfg, log, env, transport=None, stack: Stack | None = None, directory: dict | None = None):
         super().__init__(cfg, log, env, transport)
-        self.stack = stack
+        self.stack = stack or Stack()
+        self.directory = {k.lower(): v for k, v in (directory or {}).items()}   # dry-run resolution fixture
+
+    def _resolve(self, ctx: ActionContext) -> str:
+        """The user id to put in the URL, after guards have judged the resolved account."""
+        entity = ctx.target.entity
+        i = entity.identifiers
+        oid = i.get("AadUserId") or i.get("ObjectGuid")
+        if not oid:
+            user = graph_user(entity, self.stack)
+            reason = check_resolved(self.stack.lookup(entity), ctx.target.label, auto=ctx.auto,
+                                    approvers=ctx.approvers, top_tier=ctx.top_tier)
+            if reason:
+                raise ConnectorRefused(reason)
+            return user
+        url = f"{GRAPH}/users/{urllib.parse.quote(oid, safe='')}?$select=id,userPrincipalName"
+        resp = self.call("GET", url, key=ctx.key, scope=SCOPE)
+        if self.mode == "dry_run":
+            upn = self.directory.get(oid.lower()) or self.stack.upn_for_object_id(oid)
+            acted_id = oid
+        else:
+            upn = resp.body.get("userPrincipalName")
+            acted_id = resp.body.get("id") or ""
+            if acted_id.lower() != oid.lower() and "@" not in oid:
+                raise ConnectorRefused(f"Graph resolved {oid} to a different object id")
+        if not upn:
+            raise ConnectorRefused(f"could not resolve object id {oid} to a user principal name")
+        mine = _entity_upns(entity)
+        if mine and upn.lower() not in mine:
+            raise ConnectorRefused(f"object id {oid} resolves to a different user than the incident entity")
+        forms = {upn.lower(), oid.lower()} | self.stack.entity_forms(entity)
+        info = self.stack.lookup_forms("Account", forms)
+        reason = check_resolved(info, f"{upn} ({oid})", auto=ctx.auto, approvers=ctx.approvers, top_tier=ctx.top_tier)
+        if reason:
+            raise ConnectorRefused(reason)
+        if ctx.auto and not info.known:
+            raise ConnectorRefused(f"{upn} has unknown criticality (not in the stack file): needs a human decision")
+        return acted_id
 
     def _user_url(self, ctx: ActionContext, suffix: str = "") -> str:
-        user = graph_user(ctx.target.entity, self.stack)
-        return f"{GRAPH}/users/{urllib.parse.quote(user, safe='@')}{suffix}"
+        return f"{GRAPH}/users/{urllib.parse.quote(self._resolve(ctx), safe='@')}{suffix}"
 
     def revoke_sessions(self, ctx: ActionContext) -> str:
         self.call("POST", self._user_url(ctx, "/revokeSignInSessions"), key=ctx.key, scope=SCOPE)

@@ -76,6 +76,8 @@ def assess_plan(plan: list[dict], *, stack: Stack, policy: Policy, store: StateS
             required = 2
             if auto:
                 reasons.append(f"{s['target_label']} is criticality {CRITICAL}: needs two human approvers")
+        if auto and oid_only_unknown(Entity.from_dict(s["entity"]), info):
+            reasons.append(f"{s['target_label']} is known only by object id and is not in the stack file: needs a human")
     recent = store.containments_since(now - RATE_WINDOW)
     if steps and recent + len(steps) > policy.max_containment_per_hour:
         reasons.append(f"rate limit: {recent} containment actions in the last hour, "
@@ -87,18 +89,41 @@ def assess_plan(plan: list[dict], *, stack: Stack, policy: Policy, store: StateS
     return Verdict("ok", [], False, required)
 
 
+def check_resolved(info, label: str, *, auto: bool, approvers: int, top_tier: bool) -> str | None:
+    """The per-object rules, applied to whatever object the API call will really act on.
+
+    Called by the engine for the entity the incident names, and again by a connector for the
+    object it RESOLVED that entity to (the machine a lookup found, the user a Graph call returned)."""
+    if info.protected and (auto or not top_tier):
+        return f"{label} is protected and was not approved by the top tier"
+    if info.criticality >= CRITICAL:
+        if auto:
+            return f"{label} is criticality {CRITICAL}: not for automation"
+        if approvers < 2:
+            return f"{label} is criticality {CRITICAL} and lacks two distinct approvers"
+    return None
+
+
+def oid_only_unknown(entity: Entity, info) -> bool:
+    """An account known only by object id and absent from the stack: its criticality is unknown."""
+    i = entity.identifiers
+    only_oid = (i.get("AadUserId") or i.get("ObjectGuid")) and not (i.get("Name") or "@" in i.get("FullName", ""))
+    return bool(entity.type == "Account" and only_oid and not info.known)
+
+
 def check_step(step: dict, run: Run, *, stack: Stack, policy: Policy, store: StateStore, now: datetime) -> str | None:
     """Last check before a containment action runs. Returns a refusal reason, or None."""
     if step["kind"] != CONTAINMENT:
         return None
     if step.get("entity"):
-        info = stack.lookup(Entity.from_dict(step["entity"]))
-        if info.protected and (run.auto or not run.top_tier_approved):
-            return f"{step['target_label']} is protected and was not approved by the top tier"
-        if info.criticality >= CRITICAL and not run.auto and len({a["approver"] for a in run.approvals}) < 2:
-            return f"{step['target_label']} is criticality {CRITICAL} and lacks two distinct approvers"
-        if info.criticality >= CRITICAL and run.auto:
-            return f"{step['target_label']} is criticality {CRITICAL}: not for automation"
+        entity = Entity.from_dict(step["entity"])
+        info = stack.lookup(entity)
+        reason = check_resolved(info, step["target_label"], auto=run.auto,
+                                approvers=len({a["approver"] for a in run.approvals}), top_tier=run.top_tier_approved)
+        if reason:
+            return reason
+        if run.auto and oid_only_unknown(entity, info):
+            return f"{step['target_label']} is known only by object id and is not in the stack file: needs a human"
     if store.containments_since(now - RATE_WINDOW) >= policy.max_containment_per_hour:
         return f"rate limit of {policy.max_containment_per_hour} containment actions per hour reached"
     return None

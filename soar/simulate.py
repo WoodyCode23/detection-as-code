@@ -150,7 +150,7 @@ def _play(engine: Engine, incident_id: str, ev: dict) -> Outcome:
         # Nobody reachable holds a role the tiers accept: mint it for tier 1 so the ENGINE rejects it and audits why.
         first = engine.playbooks[engine.store.load(incident_id).playbook_id].tiers[0]["name"]
         token = engine.mint_token(incident_id, ev["decision"], ev["approver"], first)
-    return engine.decide(token, ev.get("params"), authenticated_as=ev.get("authenticated_as", ev["approver"]))
+    return engine.decide(token, ev.get("authenticated_as", ev["approver"]), ev.get("params"))
 
 
 # --------------------------------------------------------------------- timeline

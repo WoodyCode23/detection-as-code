@@ -126,6 +126,28 @@ class NotifyConnector(Connector):
             sent.append(channel)
         return sent
 
+    def deliver_private(self, approver: str, env_name: str | None, make_links: Callable[[], list], count: int,
+                        ev: NotifyEvent, key: str = "") -> bool:
+        """Send one approver their own decision links over a private route (the approver's own
+        webhook or mailbox, named by an environment variable).
+
+        The shared channel never gets tokens: a token is a bearer credential for ONE approver,
+        and posting it where others can read it would let them approve as that person. In
+        dry-run nothing is minted or sent and the log says only how many links would go where.
+        """
+        if not env_name:
+            return False
+        note = {"to": approver, "note": f"would deliver {count} decision links privately to {approver}"}
+        if self.mode != "live":
+            self.call("POST", f"env:{env_name}", note, key=f"{key}:{approver}")
+            return True
+        ev.links = make_links()
+        url = self.require_env(env_name)
+        self.call("POST", f"env:{env_name}", payload_webhook(ev), key=f"{key}:{approver}", live_url=url,
+                  log_body={"to": approver, "note": f"delivered {count} decision links privately to {approver}"})
+        ev.links = []
+        return True
+
     def send(self, ctx: ActionContext) -> str:
         ev = NotifyEvent("info", f"Incident {ctx.incident.number}: {ctx.incident.title}", ctx.params.get("text", ""),
                          ctx.incident.severity, ctx.incident.number)

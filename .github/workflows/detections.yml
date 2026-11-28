@@ -64,3 +64,32 @@ jobs:
           name: detection-test-results
           path: results/
           if-no-files-found: ignore
+
+  e2e:
+    name: Response pipeline end to end (Kusto emulator)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      kusto:
+        # Same pinned emulator build as the test job.
+        image: mcr.microsoft.com/azuredataexplorer/kustainer-linux:2026.11.12.1918-2645-e11b617-weeklyproduction
+        env:
+          ACCEPT_EULA: "Y"
+        ports:
+          - 8080:8080
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Rule sample to incident to playbook (simulation)
+        env:
+          DAC_KUSTO_URL: http://localhost:8080
+          # Throwaway value for this job only; it signs tokens that exist for seconds in a simulation.
+          SOAR_SIGNING_KEY: ci-throwaway-signing-key-not-a-secret-0123456789
+        run: python -m pytest -q tests/e2e

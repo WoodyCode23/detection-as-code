@@ -28,6 +28,7 @@ from __future__ import annotations
 import urllib.parse
 
 from ..config import Stack
+from ..guards import check_resolved
 from ..model import Entity
 from .base import ActionContext, Connector, ConnectorRefused
 
@@ -63,7 +64,7 @@ class DefenderConnector(Connector):
     def filter_for(self, entity: Entity) -> str:
         return " or ".join(f"computerDnsName eq {odata_quote(n)}" for n in self.candidate_names(entity))
 
-    def _machine_id(self, entity: Entity, key: str) -> tuple[str, dict]:
+    def _machine_id(self, entity: Entity, key: str, ctx: ActionContext | None = None) -> tuple[str, dict]:
         flt = self.filter_for(entity)
         url = f"{API}/api/machines?$filter={flt}&$select=id,computerDnsName"
         live_url = f"{API}/api/machines?" + urllib.parse.urlencode({"$filter": flt, "$select": "id,computerDnsName"})
@@ -77,14 +78,18 @@ class DefenderConnector(Connector):
         resolved = str(found[0].get("computerDnsName", ""))
         if first_label(resolved) != first_label(host):
             raise ConnectorRefused(f"lookup for {host} resolved to a different machine ({resolved})")
-        for name in {resolved, first_label(resolved)}:
-            if self.stack.lookup(Entity("Host", {"HostName": name})).protected:
-                raise ConnectorRefused(f"resolved machine {resolved} is a protected asset")
+        # Guards must judge the machine the API will act on: its names AND the entity's names, most restrictive wins.
+        forms = Stack.host_forms(resolved) | self.stack.entity_forms(entity)
+        info = self.stack.lookup_forms("Host", forms)
+        reason = check_resolved(info, f"resolved machine {resolved}", auto=bool(ctx and ctx.auto),
+                                approvers=ctx.approvers if ctx else 0, top_tier=bool(ctx and ctx.top_tier))
+        if reason:
+            raise ConnectorRefused(reason)
         return found[0]["id"], {}
 
     def isolate_machine(self, ctx: ActionContext) -> str:
         entity = ctx.target.entity
-        machine, vars_ = self._machine_id(entity, ctx.key)
+        machine, vars_ = self._machine_id(entity, ctx.key, ctx)
         body = {"Comment": f"SOAR incident {ctx.incident.number}: {ctx.key}",
                 "IsolationType": ctx.params.get("isolation_type", "Full")}
         self.call("POST", f"{API}/api/machines/{machine}/isolate", body, key=ctx.key, scope=SCOPE, vars=vars_)
@@ -92,7 +97,7 @@ class DefenderConnector(Connector):
 
     def release_machine(self, ctx: ActionContext) -> str:
         entity = ctx.target.entity
-        machine, vars_ = self._machine_id(entity, ctx.key)
+        machine, vars_ = self._machine_id(entity, ctx.key, ctx)
         body = {"Comment": f"SOAR incident {ctx.incident.number}: release {ctx.key}"}
         self.call("POST", f"{API}/api/machines/{machine}/unisolate", body, key=ctx.key, scope=SCOPE, vars=vars_)
         return f"release {entity.identifiers['HostName']}"

@@ -170,13 +170,14 @@ class Connector:
     # the one place requests go out --------------------------------------
     def call(self, method: str, url: str, body: dict | None = None, *, key: str = "", scope: str | None = None,
              vars: dict | None = None, live_url: str | None = None, headers: dict | None = None,
-             token: str | None = None) -> Response:
+             token: str | None = None, log_body: dict | None = None) -> Response:
         """Record the request; send it only in live mode.
 
         `url` is what gets logged (a template, or `env:NAME` for secret webhook URLs).
         `live_url` is what is actually requested when it differs from `url`.
+        `log_body` is logged instead of `body` when the real body holds credentials (decision tokens).
         """
-        self.log.record(PlannedRequest(self.name, method, url, body, self.mode, key, vars or {}))
+        self.log.record(PlannedRequest(self.name, method, url, body if log_body is None else log_body, self.mode, key, vars or {}))
         if self.mode == DRY_RUN:
             return Response(200, {"dry_run": True})
         hdrs = {"Content-Type": "application/json", "Accept": "application/json", **(headers or {})}
@@ -195,3 +196,6 @@ class ActionContext:
     key: str                     # idempotency key of this step
     now: "object"                # datetime
     note: str = ""               # free text the engine wants in the comment/audit field of the API call
+    auto: bool = False           # an automatic (no human) containment
+    approvers: int = 0           # distinct authenticated approvers behind this containment
+    top_tier: bool = False       # approved by the playbook's top tier

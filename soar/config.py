@@ -87,16 +87,32 @@ class AssetInfo:
 
 
 class Stack:
-    """Asset criticality, `protected` tags and intel watchlists, from response/stack.yaml."""
+    """Asset criticality, `protected` tags and intel watchlists, from response/stack.yaml.
+
+    Guards must evaluate the exact object an API call will act on, whatever form the
+    incident, the stack file and the API use for it. So every identity is expanded to
+    a set of canonical forms (lower-case):
+
+        Host     the host name as given, its first DNS label, HostName.DnsDomain
+        Account  UPN (FullName / Name@UPNSuffix), DOMAIN-backslash-name, Name, AadUserId / ObjectGuid
+        IP       the address in canonical spelling
+
+    and the same expansion is applied to each stack entry (its key, plus the `upn` and
+    `object_id` it records, plus the first label of a host key). An entity matches an
+    entry if ANY form matches, and when several entries match the MOST restrictive
+    reading wins: protected if any is protected, the highest criticality, all tags.
+    Ambiguity therefore only ever tightens a guard.
+    """
 
     def __init__(self, doc: dict | None = None, default_criticality: int = 2):
         doc = doc or {}
         self.default = default_criticality
-        self._assets = {
-            "Host": {k.lower(): v for k, v in (doc.get("hosts") or {}).items()},
-            "Account": {k.lower(): v for k, v in (doc.get("accounts") or {}).items()},
-            "IP": {self._canon_ip(k): v for k, v in (doc.get("ips") or {}).items()},
-        }
+        self._index: dict[str, dict[str, list[dict]]] = {"Host": {}, "Account": {}, "IP": {}}
+        for etype, section in (("Host", "hosts"), ("Account", "accounts"), ("IP", "ips")):
+            for key, spec in (doc.get(section) or {}).items():
+                spec = spec or {}
+                for form in self._entry_forms(etype, str(key), spec):
+                    self._index[etype].setdefault(form, []).append(spec)
         self.watchlists = {name: [str(x).lower() for x in vals] for name, vals in (doc.get("watchlists") or {}).items()}
 
     @staticmethod
@@ -114,30 +130,63 @@ class Stack:
             return cls({}, default_criticality)
         return cls(yaml.safe_load(Path(path).read_text(encoding="utf-8")), default_criticality)
 
-    def _names(self, entity: Entity) -> list[str]:
+    # identity forms -------------------------------------------------------
+    @classmethod
+    def host_forms(cls, name: str, dns_domain: str = "") -> set[str]:
+        name = name.strip().lower().rstrip(".")
+        if not name:
+            return set()
+        forms = {name, name.split(".")[0]}
+        if dns_domain and "." not in name:
+            forms.add(f"{name}.{dns_domain.strip().lower().strip('.')}")
+        return forms
+
+    @classmethod
+    def _entry_forms(cls, etype: str, key: str, spec: dict) -> set[str]:
+        if etype == "Host":
+            return cls.host_forms(key)
+        if etype == "IP":
+            return {cls._canon_ip(key)}
+        forms = {key.lower()}
+        for extra in ("upn", "object_id"):
+            if spec.get(extra):
+                forms.add(str(spec[extra]).lower())
+        return forms
+
+    def entity_forms(self, entity: Entity) -> set[str]:
         i = entity.identifiers
         if entity.type == "Host":
-            return [i.get("HostName", "")]
+            return self.host_forms(i.get("HostName", ""), i.get("DnsDomain", ""))
         if entity.type == "IP":
-            return [self._canon_ip(i.get("Address", ""))]
+            return {self._canon_ip(i["Address"])} if i.get("Address") else set()
         if entity.type == "Account":
-            names = [i.get("FullName", ""), i.get("Name", ""), i.get("AadUserId", "")]
+            forms = {i.get(k, "").lower() for k in ("FullName", "Name", "AadUserId", "ObjectGuid")}
             if i.get("NTDomain") and i.get("Name"):
-                names.append(f"{i['NTDomain']}\\{i['Name']}")
+                forms.add((i["NTDomain"] + chr(92) + i["Name"]).lower())
             if i.get("UPNSuffix") and i.get("Name"):
-                names.append(f"{i['Name']}@{i['UPNSuffix']}")
-            return names
-        return []
+                forms.add(f"{i['Name']}@{i['UPNSuffix']}".lower())
+            return forms - {""}
+        return set()
+
+    # lookups ----------------------------------------------------------------
+    def lookup_forms(self, etype: str, forms) -> AssetInfo:
+        table = self._index.get(etype, {})
+        matched: list[dict] = []
+        for f in forms:
+            for spec in table.get(f.lower() if etype != "IP" else self._canon_ip(f), []):
+                if not any(spec is m for m in matched):
+                    matched.append(spec)
+        if not matched:
+            return AssetInfo(self.default, False, (), False)
+        tags = tuple(sorted({t for m in matched for t in (m.get("tags") or ())}))
+        return AssetInfo(max(int(m.get("criticality", self.default)) for m in matched), "protected" in tags, tags, True,
+                         next((m["upn"] for m in matched if m.get("upn")), None))
 
     def lookup(self, entity: Entity) -> AssetInfo:
-        table = self._assets.get(entity.type, {})
-        best = None
-        for n in self._names(entity):
-            spec = table.get(n.lower()) if n else None
-            if spec is not None:
-                tags = tuple(spec.get("tags") or ())
-                info = AssetInfo(int(spec.get("criticality", self.default)), "protected" in tags, tags, True, spec.get("upn"))
-                # An account can match under several names; keep the most restrictive reading.
-                if best is None or info.protected or info.criticality > best.criticality:
-                    best = AssetInfo(info.criticality, info.protected, info.tags, True, info.upn or (best.upn if best else None))
-        return best or AssetInfo(self.default, False, (), False)
+        return self.lookup_forms(entity.type, self.entity_forms(entity))
+
+    def upn_for_object_id(self, object_id: str) -> str | None:
+        for specs in self._index["Account"].get(object_id.lower(), []):
+            if specs.get("upn"):
+                return specs["upn"]
+        return None
