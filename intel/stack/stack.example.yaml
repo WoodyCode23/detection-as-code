@@ -1,0 +1,52 @@
+# Example stack: a fictional home lab. Everything here is made up except the
+# public product names. Copy to stack.yaml (git-ignored) and replace with the
+# real thing, or generate it with `python -m intel map <inventory.json>`.
+#
+# asset.exposure: internet (reachable from outside), lan, or isolated.
+# asset.criticality: 1 (disposable) to 5 (losing it hurts).
+# software: vendor/product/version, plus either a cpe (for NVD) or an
+#   ecosystem+package (npm, PyPI, ... for OSV). Leave the version out only if you
+#   accept a product-level match without version checking.
+assets:
+  - name: lab-win11
+    kind: workstation
+    os: Windows 11 23H2
+    exposure: lan
+    criticality: 3
+    software:
+      - {vendor: microsoft, product: windows_11_23h2, version: "10.0.22631", cpe: "cpe:2.3:o:microsoft:windows_11_23h2:-:*:*:*:*:*:*:*"}
+      - {vendor: igor_pavlov, product: 7-zip, version: "23.01", cpe: "cpe:2.3:a:7-zip:7-zip:*:*:*:*:*:*:*:*"}
+      - {vendor: bitwarden, product: Bitwarden Desktop, version: "2024.1.0", cpe: "cpe:2.3:a:bitwarden:bitwarden:*:*:*:*:*:*:*:*"}
+      - {vendor: nodejs, product: Node.js, version: "18.19.0", cpe: "cpe:2.3:a:nodejs:node.js:*:*:*:*:*:*:*:*"}
+      - {vendor: anthropic, product: Claude Code CLI, version: "1.0.20", ecosystem: npm, package: "@anthropic-ai/claude-code"}
+      - {vendor: anthropic, product: Filesystem MCP server, version: "2025.1.14", ecosystem: npm, package: "@modelcontextprotocol/server-filesystem"}
+      - {vendor: anthropic, product: MCP Inspector, version: "0.14.0", ecosystem: npm, package: "@modelcontextprotocol/inspector"}
+      - {vendor: geelen, product: mcp-remote, version: "0.1.15", ecosystem: npm, package: "mcp-remote"}
+
+  - name: lab-web01
+    kind: server
+    os: Ubuntu Server 22.04
+    exposure: internet
+    criticality: 4
+    software:
+      - {vendor: openbsd, product: OpenSSH, version: "9.1", cpe: "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*"}
+      - {vendor: f5, product: nginx, version: "1.18.0", cpe: "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"}
+      - {vendor: docker, product: Docker Engine, version: "24.0.7", cpe: "cpe:2.3:a:docker:docker:*:*:*:*:*:*:*:*"}
+      - {vendor: python, product: Python, version: "3.10.12", cpe: "cpe:2.3:a:python:python:*:*:*:*:*:*:*:*"}
+
+  - name: lab-pve01
+    kind: hypervisor
+    os: Debian 12
+    exposure: lan
+    criticality: 5
+    software:
+      - {vendor: proxmox, product: Proxmox VE, version: "8.1.4", cpe: "cpe:2.3:a:proxmox:virtual_environment:*:*:*:*:*:*:*:*"}
+      - {vendor: openbsd, product: OpenSSH, version: "9.2", cpe: "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*"}
+
+  - name: lab-nas
+    kind: storage
+    os: Synology DSM 7.2
+    exposure: lan
+    criticality: 4
+    software:
+      - {vendor: synology, product: DiskStation Manager, version: "7.2", cpe: "cpe:2.3:o:synology:diskstation_manager:*:*:*:*:*:*:*:*"}

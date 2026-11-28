@@ -1,0 +1,88 @@
+name: intel
+
+on:
+  push:
+    paths:
+      - "intel/**"
+      - "tests/intel/**"
+      - "tests/fixtures/intel/**"
+      - ".github/workflows/intel.yml"
+  pull_request:
+    paths:
+      - "intel/**"
+      - "tests/intel/**"
+      - "tests/fixtures/intel/**"
+      - ".github/workflows/intel.yml"
+  schedule:
+    # Mondays 06:17 UTC. Runs against the EXAMPLE stack only.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Intel unit tests (no network)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Intel tests
+        run: python -m pytest tests/intel -q
+      - name: Example stack and vendors validate
+        run: python -m intel check
+
+  report:
+    name: Weekly report on the example stack
+    # Only on the weekly schedule or a manual run. Never on push or pull request:
+    # it calls public APIs (NVD is rate limited) and takes a few minutes.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run against the example stack only
+        env:
+          # Optional. Without SEC_USER_AGENT the SEC source is skipped and the report says so.
+          # Without NVD_API_KEY the run is slower (5 requests per 30 seconds).
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        # --stack/--vendors are explicit so a real file can never be picked up here.
+        run: >
+          python -m intel run
+          --stack intel/stack/stack.example.yaml
+          --vendors intel/stack/vendors.example.yaml
+          --out intel-out
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f intel-out/report.md ]; then head -c 60000 intel-out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-out
+          path: |
+            intel-out/
+            !intel-out/cache/
+          if-no-files-found: ignore
+          retention-days: 30

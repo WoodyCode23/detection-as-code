@@ -1,0 +1,48 @@
+# Editable alias table used by `python -m intel map` and by vendor matching.
+#
+# vendors: canonical vendor key (used as the CPE vendor) -> other spellings seen
+#   in the wild (registry publishers, SEC filers, KEV vendorProject). Matching
+#   is exact on the normalised form, so add a spelling here when a vendor is
+#   missed. Add subsidiaries here too, deliberately.
+#
+# products: the first rule whose regex matches the normalised product or package
+#   name wins. It gives the CPE vendor:product, or an OSV ecosystem for packages.
+vendors:
+  microsoft: [microsoft corporation, microsoft corp]
+  openbsd: [openbsd project, the openbsd project]
+  f5: [f5 networks, f5 inc, nginx inc]
+  docker: [docker inc]
+  nodejs: [node.js foundation, openjs foundation, node js]
+  python: [python software foundation]
+  proxmox: [proxmox server solutions gmbh]
+  canonical: [canonical ltd]
+  mozilla: [mozilla foundation, mozilla corporation]
+  google: [google llc, google inc]
+  oracle: [oracle corporation]
+  vmware: [vmware inc, broadcom]
+  igor_pavlov: [igor pavlov]
+  videolan: [videolan project]
+  git-scm: [the git development community, git development community]
+
+products:
+  - {match: "^openssh", vendor: openbsd, product: openssh}
+  - {match: "^nginx", vendor: f5, product: nginx}
+  - {match: "^docker( ce| engine)?$|^docker\\.io|^docker ce", vendor: docker, product: docker}
+  - {match: "^docker desktop", vendor: docker, product: desktop}
+  - {match: "^node ?js|^nodejs", vendor: nodejs, product: node.js}
+  - {match: "^python 3|^python3? ", vendor: python, product: python}
+  - {match: "^python3\\.", vendor: python, product: python}
+  - {match: "^proxmox", vendor: proxmox, product: virtual_environment}
+  - {match: "^openssl|^libssl", vendor: openssl, product: openssl}
+  - {match: "^curl$|^libcurl", vendor: haxx, product: curl}
+  - {match: "^7 zip", vendor: 7-zip, product: 7-zip}
+  - {match: "^git$|^git for windows", vendor: git-scm, product: git}
+  - {match: "^sudo$", vendor: sudo_project, product: sudo}
+  - {match: "^bash$", vendor: gnu, product: bash}
+  - {match: "^glibc|^libc6$", vendor: gnu, product: glibc}
+  - {match: "^linux image|^linux kernel", vendor: linux, product: linux_kernel}
+  - {match: "^vlc", vendor: videolan, product: vlc_media_player}
+  - {match: "^mozilla firefox|^firefox", vendor: mozilla, product: firefox}
+  - {match: "^google chrome", vendor: google, product: chrome}
+  - {match: "^bitwarden", vendor: bitwarden, product: bitwarden}
+  - {match: "^(microsoft )?visual studio code|^vscode", vendor: microsoft, product: visual_studio_code}

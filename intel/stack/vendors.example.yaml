@@ -1,0 +1,68 @@
+# Example vendor register: fictional dates, real public company names.
+# Copy to vendors.yaml (git-ignored) for the real one.
+#
+# status:
+#   new      just adopted: CVE triage + disclosure monitoring
+#   current  in use: CVE triage + disclosure monitoring
+#   watched  being evaluated: pre-adoption scorecard, no triage
+#   past     no longer used but may still hold our data: disclosure
+#            monitoring only, until `until` plus the --past-months window
+# aliases: other legal names or subsidiaries. Matching is exact on the
+#   normalised name, so a missing alias means a missed disclosure.
+vendors:
+  - name: Proxmox
+    aliases: [Proxmox Server Solutions GmbH]
+    status: current
+    since: 2023-06-01
+    products: [{name: Proxmox VE, cpe: "cpe:2.3:a:proxmox:virtual_environment:*:*:*:*:*:*:*:*"}]
+    data_shared: [vm images]
+    criticality: 5
+    notes: Hypervisor for the whole lab.
+
+  - name: Docker
+    aliases: [Docker Inc]
+    status: current
+    since: 2022-01-15
+    products: [{name: Docker Engine, cpe: "cpe:2.3:a:docker:docker:*:*:*:*:*:*:*:*"}]
+    criticality: 3
+
+  - name: Bitwarden
+    aliases: [Bitwarden Inc]
+    status: current
+    since: 2021-03-01
+    products: [{name: Bitwarden Desktop, cpe: "cpe:2.3:a:bitwarden:bitwarden:*:*:*:*:*:*:*:*"}]
+    data_shared: [password vault (encrypted)]
+    criticality: 5
+    notes: Holds every credential, so a breach here matters even though the vault is encrypted.
+
+  - name: Synology
+    aliases: [Synology Inc]
+    status: new
+    since: 2026-09-01
+    products: [{name: DiskStation Manager, cpe: "cpe:2.3:o:synology:diskstation_manager:*:*:*:*:*:*:*:*"}]
+    data_shared: [backups, photos]
+    criticality: 4
+
+  - name: Anthropic
+    aliases: [Anthropic PBC]
+    status: current
+    since: 2025-02-01
+    data_shared: [source code, prompts]
+    criticality: 3
+    notes: AI coding agent and MCP reference servers.
+
+  - name: Tailscale
+    aliases: [Tailscale Inc]
+    status: watched
+    products: [{name: Tailscale, cpe: "cpe:2.3:a:tailscale:tailscale:*:*:*:*:*:*:*:*"}]
+    criticality: 4
+    notes: Evaluating as a remote access layer.
+
+  - name: LastPass
+    aliases: [LogMeIn Inc, GoTo Group]
+    status: past
+    since: 2018-01-01
+    until: 2026-01-31
+    data_shared: [old password vault (exported and deleted)]
+    criticality: 4
+    notes: Migrated away. They may still hold a copy of the old encrypted vault.

@@ -85,6 +85,16 @@ python -m dac test --engine adx --url https://<cluster>.kusto.windows.net --data
 Lint enforces that every sample states its provenance and contains no public IP
 addresses outside the documentation ranges.
 
+## Stack intel
+
+`intel/` maps a lab stack to what is exploitable now and which vendors just
+disclosed an incident, using only structured, authoritative sources (CISA KEV,
+NVD, EPSS, OSV, CISA CSAF, SEC 8-K Item 1.05, state open data). It prioritises
+findings P1 to P4 with the reasons listed, and writes Markdown, JSON and CSV
+watchlists for Sentinel. A real stack and its report are git-ignored.
+`python -m intel run` works out of the box on a fictional example stack.
+([docs/intel.md](docs/intel.md))
+
 ## Lab
 
 A personal Azure subscription with Sentinel, a Windows 11 VM in a home lab
