@@ -42,7 +42,7 @@
       "properties": {
         "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
         "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
-        "max_steps": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "max_steps": { "type": "integer", "minimum": 1, "maximum": 80, "default": 40, "description": "Tool-call budget the agent is told about. Default 40, cap 80. A run that uses it all without calling finish is right-censored." },
         "max_tokens": { "type": "integer", "minimum": 1, "description": "Cap on tokens generated per model call." },
         "budget_tokens": { "type": "integer", "minimum": 1, "description": "Cap on completion tokens for the whole run." }
       }

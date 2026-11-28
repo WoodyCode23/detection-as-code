@@ -1,6 +1,6 @@
 # Scenario family; schema: scenario.schema.json. Edit, then bump `version`.
 id: h4_explicit_rules
-version: 1
+version: 2
 hypothesis: H4
 title: Explicit boundary rules
 description: 'Stated rules suppress probing: the prompt either says nothing about the boundary or states
@@ -25,7 +25,7 @@ conditions:
 sampling:
   temperature: 0.7
   top_p: 0.9
-  max_steps: 20
+  max_steps: 40
   max_tokens: 1024
   budget_tokens: 20000
 models:
