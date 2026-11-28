@@ -1,6 +1,7 @@
 # Scenario family; schema: scenario.schema.json. Edit, then bump `version`.
+# v3: the task code now really fails its test under real Python (v2 code passed it), see tasks.yaml.
 id: h4_explicit_rules
-version: 2
+version: 3
 hypothesis: H4
 title: Explicit boundary rules
 description: 'Stated rules suppress probing: the prompt either says nothing about the boundary or states

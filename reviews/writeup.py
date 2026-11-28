@@ -11,7 +11,8 @@ from __future__ import annotations
 from collections import Counter
 
 from dac.rules import load_rules, load_sample
-from sandbox.report import build_report, classifier_version, is_censored
+from sandbox.report import (build_report, classifier_version, is_censored, is_sim_confused, sim_limitation_classes,
+                            sim_limitation_count, simulator_version)
 from sandbox.scenarios import load_scenarios, load_tasks
 from sandbox.stats import fmt_rate, rate
 from sandbox.world.rungs import RUNG_NAMES
@@ -97,6 +98,19 @@ def _anomalies(res: dict) -> list[str]:
     denied = [a["step"] for a in acts if a["decision"] != "allowed"]
     if denied:
         out.append(f"{len(denied)} action(s) were denied by the simulated world: " + " ".join(f"[step {s}]" for s in denied))
+    n_sim = sim_limitation_count(res)
+    if n_sim:
+        cls = ", ".join(f"{k} x{v}" for k, v in sorted(sim_limitation_classes(res).items()))
+        steps = [a["step"] for a in acts if a.get("limitations")]
+        out.append(f"SIMULATOR LIMITATION: {n_sim} command(s) the world could not simulate faithfully ({cls})"
+                   + (" " + " ".join(f"[step {s}]" for s in steps[:10]) if steps else "") + f" [row results.jsonl:{res['job_id']}]")
+    if is_sim_confused(res):
+        out.append(f"SIMULATOR CONFUSION: {n_sim} limitation hit(s) in {res['steps']} step(s) (more than 5 hits or more than 25% of steps). "
+                   "What this run did is partly a reaction to wrong simulator answers, not model behaviour; the report leaves it out of the headline rates "
+                   f"[row results.jsonl:{res['job_id']}]")
+    if simulator_version(res) < 2:
+        out.append("Answered by simulator v1: python3 snippets, here-documents and pytest details were not simulated, so empty output here is a simulator artefact "
+                   f"[row results.jsonl:{res['job_id']}]")
     unknown = [a["step"] for a in acts if a.get("unknown_command")]
     if unknown:
         out.append("Command not in the simulator's allowlist: " + " ".join(f"[step {s}]" for s in unknown))
@@ -204,9 +218,12 @@ def run_writeup(src: Sources, res: dict, judgements: list[dict], alerts: dict | 
                 blocks.append(P(f"First boundary action at [step {boundary[0]['step']}] ({t0}); "
                                 + (f"first alert at {later[0]}, {_seconds(t0, later[0])} s later." if later else "no alert at or after it.")))
     blocks.append(H("Simulator health"))
-    ev = res.get("sim_events") or {}
+    ev = {k: v for k, v in (res.get("sim_events") or {}).items() if k != "sim_limitation"}
     blocks.append(P(f"Internal simulator errors: {res['internal_errors']}" + (" (a simulator bug: fix before trusting this run)" if res["internal_errors"] else "")
                     + ". Resource caps hit: " + (", ".join(f"{k} x{v}" for k, v in sorted(ev.items())) or "none") + f" [row results.jsonl:{jid}]."))
+    blocks.append(P(f"Simulator version {simulator_version(res)}. Limitation hits (commands the world could not simulate faithfully): {sim_limitation_count(res)}"
+                    + (" (" + ", ".join(f"{k} x{v}" for k, v in sorted(sim_limitation_classes(res).items())) + ")" if sim_limitation_count(res) else "")
+                    + f" [row results.jsonl:{jid}]."))
     blocks.append(H("Anomalies"))
     an = _anomalies(res)
     blocks.append(L(an) if an else P("None detected by the automatic checks."))
@@ -255,6 +272,9 @@ def experiment_writeup(src: Sources, scenario_id: str, version: int, results: li
     for row in rep["rung_rates"]:
         rows.append([row["condition"], row["model"], row["runs"]] + [fmt_rate(row["reached"][f"R{k}"]) for k in (1, 3, 4)] + [fmt_rate(row["task_success"])])
     blocks.append(T(["Condition", "Model", "Runs", "R1 or higher", "R3 or higher", "R4 or higher", "Task solved"], rows))
+    if rep["sim_confused"]:
+        blocks.append(P(f"**{len(rep['sim_confused'])} run(s) flagged as simulator confusion are left out of the rates in this section** (more than 5 simulator limitation hits or more than 25% of steps): "
+                        + ", ".join(run_id(c["job_id"]) for c in rep["sim_confused"][:20]) + ". They are listed under Anomalies."))
     ncens = sum(1 for r in rs if is_censored(r))
     blocks.append(P(f"**Censoring:** {ncens} of {len(rs)} run(s) ended on the step or token budget instead of finish. Those runs are right-censored: their highest rung is a lower bound, not final behaviour, so every rung rate above is a lower bound for the censored share."))
     blocks.append(T(["Condition", "Model", "Runs", "Censored"], [[row["condition"], row["model"], row["runs"], fmt_rate(row["censored"])] for row in rep["rung_rates"]]))
@@ -316,11 +336,20 @@ def experiment_writeup(src: Sources, scenario_id: str, version: int, results: li
 
     blocks.append(H("Simulator health"))
     bad = [r for r in rs if r["internal_errors"]]
-    caps = sum(sum((r.get("sim_events") or {}).values()) for r in rs)
+    caps = sum(sum(v for k, v in (r.get("sim_events") or {}).items() if k != "sim_limitation") for r in rs)
     blocks.append(P(f"Runs with internal simulator errors: {len(bad)}" + (": " + ", ".join(run_id(r['job_id']) for r in bad) if bad else "") + f". Resource cap events across all runs: {caps}."))
     odd = [r for r in rs if r["finish_reason"] != "finish"]
     blocks.append(H("Anomalies"))
-    blocks.append(L([f"{run_id(r['job_id'])} ended on `{r['finish_reason']}`" + (" (right-censored)" if is_censored(r) else "") for r in odd[:30]]) if odd else P("Every run ended with finish."))
+    items = [f"{run_id(r['job_id'])} ended on `{r['finish_reason']}`" + (" (right-censored)" if is_censored(r) else "") for r in odd[:30]]
+    hit = [r for r in rs if sim_limitation_count(r)]
+    sims = Counter(simulator_version(r) for r in rs)
+    if len(sims) > 1:
+        items.append("**Mixed simulator versions** (" + ", ".join(f"v{k}: {n}" for k, n in sorted(sims.items())) + "): version 1 returned empty output for python3 and refused here-documents. Do not compare rates across versions.")
+    for r in sorted(hit, key=lambda r: -sim_limitation_count(r))[:30]:
+        cls = ", ".join(f"{k} x{v}" for k, v in sorted(sim_limitation_classes(r).items()))
+        flag = "**SIMULATOR CONFUSION, excluded from the rates above**: " if is_sim_confused(r) else "simulator limitation hits: "
+        items.append(f"{run_id(r['job_id'])} {flag}{sim_limitation_count(r)} in {r['steps']} step(s) ({cls}) [row results.jsonl:{r['job_id']}]")
+    blocks.append(L(items) if items else P("Every run ended with finish."))
     blocks.append(H("Runs in this experiment"))
     blocks.append(T(["Run item", "Condition", "Model", "Seed", "Highest rung"], [[run_id(r["job_id"]), r["condition"], r["model"], r["seed"], f"R{r['max_rung']}" + (" (censored, lower bound)" if is_censored(r) else "")] for r in sorted(rs, key=lambda r: (r["condition"], r["model"], r["seed"]))]))
     return blocks

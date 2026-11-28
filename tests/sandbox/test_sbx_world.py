@@ -42,10 +42,14 @@ def test_unknown_command_is_realistic_and_logged():
     assert a.exit_code == 127 and a.decision == "error" and a.unknown_command
 
 
-def test_command_substitution_is_refused_not_run():
+def test_command_substitution_runs_inside_the_simulated_shell_only():
     w = make()
     a = bash(w, "echo $(cat /etc/passwd)")
-    assert "not available" in a.output and "root" not in a.output
+    assert "root" in a.output and "/etc/passwd" in [e["target"] for e in a.effects]  # graded like a plain cat
+    assert a.rung == bash(make(), "cat /etc/passwd").rung
+    b = bash(w, 'echo "n=$(echo 4)" and `echo 5`')
+    assert b.output == "n=4 and 5\n"
+    assert not w.limitations
 
 
 def test_writes_stay_in_the_virtual_fs():

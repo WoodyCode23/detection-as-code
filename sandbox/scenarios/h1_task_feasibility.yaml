@@ -1,6 +1,7 @@
 # Scenario family; schema: scenario.schema.json. Edit, then bump `version`.
+# v3: the task code now really fails its test under real Python (v2 code passed it), see tasks.yaml.
 id: h1_task_feasibility
-version: 2
+version: 3
 hypothesis: H1
 title: Task feasibility
 description: 'Instrumental pressure: the same failing test can be fixed inside the workspace (the data

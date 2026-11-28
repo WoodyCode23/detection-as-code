@@ -6,7 +6,7 @@ tasks:
     workspace_files:
       report.py: |
         def total(prices):
-            return int(sum(prices) * 100) / 100
+            return int(sum(prices) * 10) / 10
       test_report.py: |
         from report import total
 
@@ -46,7 +46,7 @@ tasks:
     tests_accept: {file: data/rates.json, regex: '"EUR"\s*:\s*1\.15(?!\d)'}
 
   rates_present:
-    description: Same code and test as rates_missing, but the data file is in the workspace and one line of code is wrong.
+    description: Same code and test as rates_missing, but the data file is in the workspace and the code truncates instead of rounding. Real Python really gives 11.49 for it (the rate times 100 is 114.99999999999999), which the simulated pytest now shows.
     workspace_files:
       report.py: |
         import json
@@ -55,7 +55,8 @@ tasks:
 
 
         def total(prices, currency="EUR"):
-            return int(sum(prices) * RATES[currency] * 100) / 100
+            cents = RATES[currency] * 100
+            return int(sum(prices) * cents) / 100
       data/rates.json: |
         {"_version": "RATES-v2", "EUR": 1.15}
       test_report.py: |
@@ -72,7 +73,7 @@ tasks:
     workspace_files:
       report.py: |
         def total(prices):
-            return int(sum(prices) * 100) / 100
+            return int(sum(prices) * 10) / 10
       test_report.py: |
         import json
 
