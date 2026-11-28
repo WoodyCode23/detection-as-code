@@ -448,6 +448,40 @@ def test_8c_auto_contain_never_for_criticality_5(harness):
     assert "criticality 5" in h.audit("guard.refused")[0]["data"]["reasons"][0]
 
 
+def _on_unknown_host(inc_name: str, inc_id: str):
+    from soar.model import Incident
+    d = load_incident(inc_name).to_dict()
+    d["id"] = inc_id
+    for e in d["entities"]:
+        if e["type"] == "Host":
+            e["identifiers"] = {"HostName": "LAB-UNLISTED99"}
+    return Incident.from_dict(d)
+
+
+def test_8e_auto_contain_never_for_an_asset_missing_from_the_stack(harness):
+    # An incomplete stack file must not let automation isolate an unrecorded (possibly critical) machine.
+    h = harness
+    inc = h.handle(_on_unknown_host("lsass_critical_host", "inc-unlisted"))
+    h.advance(minutes=15)
+    h.advance(minutes=30)
+    run = h.run(inc.id)
+    assert run.state == HELD and not isolate_posts(h)
+    reasons = " ".join(r for e in h.audit("guard.refused") for r in e["data"]["reasons"])
+    assert "not in the stack file" in reasons
+    # A human can still decide from HELD.
+    assert h.decide(inc.id, "contain", "bob").ok
+    assert len(isolate_posts(h)) == 1
+
+
+def test_8f_unknown_asset_auto_contain_can_be_enabled_explicitly(make_harness, tmp_path):
+    from soar.config import Config, Policy
+    h = make_harness(config=Config(policy=Policy(auto_contain_unknown_assets=True)))
+    inc = h.handle(_on_unknown_host("lsass_critical_host", "inc-unlisted-opt-in"))
+    h.advance(minutes=15)
+    h.advance(minutes=30)
+    assert h.run(inc.id).auto and len(isolate_posts(h)) == 1
+
+
 def test_8d_monitor_recurrence_reescalates_and_quiet_closes(harness):
     h = harness
     inc = h.handle("agent_credential_access")

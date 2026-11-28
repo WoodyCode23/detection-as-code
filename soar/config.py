@@ -28,6 +28,9 @@ class Policy:
     token_ttl: timedelta = timedelta(hours=4)
     decision_base_url: str = "https://soar.lab.test/decide"
     default_criticality: int = 2
+    # Automatic (no-human) containment of an asset that is not in the stack file. Off by default:
+    # an incomplete stack file must never let automation isolate an unrecorded critical server.
+    auto_contain_unknown_assets: bool = False
 
 
 @dataclass
@@ -56,6 +59,7 @@ def load_config(path: Path | str | None = None) -> Config:
         token_ttl=parse_duration(pol.get("token_ttl", "PT4H")),
         decision_base_url=pol.get("decision_base_url", Policy.decision_base_url),
         default_criticality=int(pol.get("default_criticality", 2)),
+        auto_contain_unknown_assets=pol.get("auto_contain_unknown_assets", False) is True,
     )
     if cfg.policy.max_containment_per_hour < 1:
         raise ConfigError("policy.max_containment_per_hour must be at least 1")

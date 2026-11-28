@@ -180,8 +180,10 @@ Nothing changes in the engine; connectors switch from dry-run to live one at a t
    connector with missing credentials is an error, not a silent dry-run. `SOAR_FORCE_DRY_RUN=1` forces
    everything back to dry-run.
 5. Add every asset the lab cares about to `response/stack.yaml` (criticality, `protected`, `upn` and
-   `object_id` for accounts). Unknown assets get criticality 2 and are not contained automatically if they
-   are accounts known only by object id.
+   `object_id` for accounts). Assets missing from the file get criticality 2 and are never contained
+   automatically: a human must decide, so an incomplete stack file cannot let automation isolate an
+   unrecorded critical machine. Set `policy.auto_contain_unknown_assets: true` only once the file is
+   complete (accounts known only by object id stay human-only either way).
 6. Wire Sentinel to the engine: an automation rule on incident creation calls a Logic App that posts the
    incident to the Function running `python -m soar handle`. The decision endpoint must authenticate the
    caller and pass that identity as `authenticated_as`; use `python -m soar token` for manual lab use.

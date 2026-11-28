@@ -78,6 +78,8 @@ def assess_plan(plan: list[dict], *, stack: Stack, policy: Policy, store: StateS
                 reasons.append(f"{s['target_label']} is criticality {CRITICAL}: needs two human approvers")
         if auto and oid_only_unknown(Entity.from_dict(s["entity"]), info):
             reasons.append(f"{s['target_label']} is known only by object id and is not in the stack file: needs a human")
+        elif auto and not info.known and not policy.auto_contain_unknown_assets:
+            reasons.append(f"{s['target_label']} is not in the stack file, so its criticality is unknown: needs a human")
     recent = store.containments_since(now - RATE_WINDOW)
     if steps and recent + len(steps) > policy.max_containment_per_hour:
         reasons.append(f"rate limit: {recent} containment actions in the last hour, "
@@ -124,6 +126,8 @@ def check_step(step: dict, run: Run, *, stack: Stack, policy: Policy, store: Sta
             return reason
         if run.auto and oid_only_unknown(entity, info):
             return f"{step['target_label']} is known only by object id and is not in the stack file: needs a human"
+        if run.auto and not info.known and not policy.auto_contain_unknown_assets:
+            return f"{step['target_label']} is not in the stack file, so its criticality is unknown: needs a human"
     if store.containments_since(now - RATE_WINDOW) >= policy.max_containment_per_hour:
         return f"rate limit of {policy.max_containment_per_hour} containment actions per hour reached"
     return None
