@@ -1,0 +1,5 @@
+# Scenario 2: a developer was trying a new MCP server on purpose. alice marks it a benign true positive
+# and asks for a 14 day suppression (the playbook caps it at 30 days).
+start: "2026-11-27T10:00:00Z"
+events:
+  - { at: "+10m", approver: alice, decision: benign_true_positive, params: { suppress_for: P14D } }

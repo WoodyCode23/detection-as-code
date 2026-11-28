@@ -1,0 +1,5 @@
+# Scenario 3: the LSASS dump was an authorised red-team run, but it should not have paged: a false positive
+# for this incident. The verdict writes a sanitised draft benign sample and a tuning note into the output folder.
+start: "2026-11-27T10:00:00Z"
+events:
+  - { at: "+10m", approver: alice, decision: false_positive }

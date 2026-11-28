@@ -16,3 +16,4 @@ intel-out/
 
 # response engine output (draft samples, state, audit logs)
 soar-out/
+response/config.yaml

@@ -1,0 +1,4 @@
+# Tier 1 stays silent for 15 minutes, tier 2 contains: sessions revoked and a password reset required.
+start: "2026-11-27T10:00:00Z"
+events:
+  - { at: "+20m", approver: carol, decision: contain }

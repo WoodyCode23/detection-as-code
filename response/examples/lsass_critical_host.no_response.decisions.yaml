@@ -1,0 +1,4 @@
+# Scenario 8: nobody answers. This is a High severity playbook with on_timeout: contain, so after tier 2's
+# SLA runs out (15m + 30m) the engine contains automatically and records "auto: no human response".
+start: "2026-11-27T10:00:00Z"
+events: []

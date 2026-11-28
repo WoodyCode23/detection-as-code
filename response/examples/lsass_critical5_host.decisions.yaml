@@ -1,0 +1,7 @@
+# Scenario 5: criticality 5 (not protected). One approval is not enough; a second, different person completes it.
+# bob approving twice does nothing, which the third event shows.
+start: "2026-11-27T10:00:00Z"
+events:
+  - { at: "+20m", approver: bob,   decision: contain }
+  - { at: "+21m", approver: bob,   decision: contain }
+  - { at: "+25m", approver: carol, decision: contain }

@@ -1,0 +1,55 @@
+{
+  "id": "inc-1049",
+  "number": 1049,
+  "title": "Owner role assigned at subscription scope (illustrative: rule not yet in the repo)",
+  "severity": "High",
+  "status": "New",
+  "rule_ids": [
+    "7c0a5f5e-1b2d-4e3f-8a4b-000000000002"
+  ],
+  "tactics": [
+    "Persistence",
+    "PrivilegeEscalation"
+  ],
+  "tables": [
+    "AzureActivity"
+  ],
+  "entities": [
+    {
+      "type": "Account",
+      "identifiers": {
+        "FullName": "labadmin@lab.test",
+        "Name": "labadmin",
+        "UPNSuffix": "lab.test"
+      }
+    },
+    {
+      "type": "IP",
+      "identifiers": {
+        "Address": "198.51.100.23"
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "rule_id": "7c0a5f5e-1b2d-4e3f-8a4b-000000000002",
+      "rule_name": "Privileged role assigned",
+      "table": "AzureActivity",
+      "time": "2026-11-24T09:41:07Z",
+      "rows": [
+        {
+          "TimeGenerated": "2026-11-24T09:41:07Z",
+          "Caller": "labadmin@lab.test",
+          "CallerIpAddress": "198.51.100.23",
+          "OperationNameValue": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+          "ActivityStatusValue": "Succeeded",
+          "_ResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/lab-rg/providers/Microsoft.Authorization/roleAssignments/11111111-2222-3333-4444-555555555555",
+          "Properties_d": {
+            "roleDefinition": "Owner",
+            "principal": "labuser2@lab.test"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+# alice approves blocking the source address on the VPS firewall.
+start: "2026-11-27T10:00:00Z"
+events:
+  - { at: "+10m", approver: alice, decision: contain }

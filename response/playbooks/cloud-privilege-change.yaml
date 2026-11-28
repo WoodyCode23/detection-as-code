@@ -1,0 +1,32 @@
+id: cloud-privilege-change
+description: >
+  A persistence or privilege-escalation alert from Azure activity (a new role
+  assignment, an elevated caller). Containment removes the role assignment named in
+  the alert evidence, nothing else.
+match:
+  tactics: [Persistence, PrivilegeEscalation]
+  tables: [AzureActivity]
+automated:
+  - enrich.asset_context
+  - sentinel.comment: { template: triage_summary }
+  - sentinel.tag: { tags: [cloud, privilege-change, auto-triaged] }
+escalation:
+  tiers:
+    - { name: tier1, approvers: [analyst], sla: PT30M, notify: [discord] }
+    - { name: tier2, approvers: [lead], sla: PT1H, notify: [discord] }
+  on_timeout: hold
+decisions:
+  contain:
+    actions:
+      - azure.remove_role_assignment
+    verify: { rerun_rule_after: PT1H, expect: no_new_alerts }
+    close_as: TruePositive
+  monitor:
+    recheck_after: P1D
+  false_positive:
+    close_as: FalsePositive
+    feedback: draft_benign_sample
+  benign_true_positive:
+    close_as: BenignPositive
+    feedback: draft_suppression
+    suppression_max: P14D

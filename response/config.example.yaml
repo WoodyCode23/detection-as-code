@@ -1,0 +1,36 @@
+# Copy to response/config.yaml (gitignored) and pass with --config.
+# Everything defaults to dry_run. A connector goes live only when its mode says
+# `live` HERE and its credentials are in the environment (docs/response.md).
+# No secrets and no URLs belong in this file: webhook URLs and tokens are read from
+# the environment variables named below.
+policy:
+  max_containment_per_hour: 10
+  token_ttl: PT4H
+  decision_base_url: https://soar.lab.test/decide
+  default_criticality: 2
+
+connectors:
+  sentinel:
+    mode: dry_run              # live needs SOAR_TOKEN_SENTINEL or AZURE_TENANT_ID/CLIENT_ID/CLIENT_SECRET
+    subscription_id: 00000000-0000-0000-0000-000000000000
+    resource_group: lab-sentinel-rg
+    workspace: lab-sentinel-ws
+  defender:
+    mode: dry_run              # live: SOAR_TOKEN_DEFENDER or the AZURE_* app credentials
+    dns_suffixes: [lab.test]   # short host names are looked up as <name> and <name>.<suffix>, exact matches only
+  entra:
+    mode: dry_run              # live: SOAR_TOKEN_ENTRA or the AZURE_* app credentials
+  azure:
+    mode: dry_run              # live: SOAR_TOKEN_AZURE or the AZURE_* app credentials
+  firewall:
+    mode: dry_run              # live: SOAR_FIREWALL_URL and SOAR_FIREWALL_TOKEN
+  enrich:
+    mode: dry_run
+    workspace_id: 00000000-0000-0000-0000-000000000000
+  notify:
+    mode: dry_run              # live: the webhook URL variables below
+    channels:                  # names of environment variables, never URLs
+      webhook: { env: SOAR_NOTIFY_WEBHOOK_URL }
+      discord: { env: SOAR_NOTIFY_DISCORD_URL }
+      slack:   { env: SOAR_NOTIFY_SLACK_URL }
+      teams:   { env: SOAR_NOTIFY_TEAMS_URL }

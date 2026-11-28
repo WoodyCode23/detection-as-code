@@ -1,0 +1,32 @@
+id: linux-ssh-bruteforce
+description: >
+  Repeated failed SSH logins from one address, seen in the VPS syslog. Containment
+  blocks the source address on the VPS firewall for a day; the block expires by itself.
+match:
+  tactics: [CredentialAccess]
+  tables: [Syslog]
+  entity_types: [IP]
+automated:
+  - enrich.watchlist_match
+  - sentinel.comment: { template: triage_summary }
+  - sentinel.tag: { tags: [ssh, bruteforce, auto-triaged] }
+escalation:
+  tiers:
+    - { name: tier1, approvers: [analyst], sla: PT30M, notify: [discord] }
+    - { name: tier2, approvers: [lead], sla: PT2H, notify: [discord] }
+  on_timeout: hold
+decisions:
+  contain:
+    actions:
+      - firewall.block_ip: { entity: IP, ttl: PT24H }
+    verify: { rerun_rule_after: PT1H, expect: no_new_alerts }
+    close_as: TruePositive
+  monitor:
+    recheck_after: PT12H
+  false_positive:
+    close_as: FalsePositive
+    feedback: draft_benign_sample
+  benign_true_positive:
+    close_as: BenignPositive
+    feedback: draft_suppression
+    suppression_max: P30D
