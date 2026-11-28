@@ -135,6 +135,9 @@ python -m reviews export     # reviews-out/open-items.md
 
 Security model, phone setup over `tailscale serve`, and the review workflow: [docs/console.md](docs/console.md).
 
+Overnight mode (`python -m nightops serve`) turns one PC into a model-testing rig for the night from a console
+button, a Home Assistant helper or a schedule, and restores everything in the morning: [docs/overnight.md](docs/overnight.md).
+
 ## Where the sample data comes from
 
 | Source | Used for |

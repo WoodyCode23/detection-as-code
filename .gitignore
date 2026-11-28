@@ -25,3 +25,10 @@ sandbox/workers.yaml
 reviews-out/
 console-out/
 console/config.yaml
+
+# overnight mode: real config, real plans, tokens, controller output
+overnight/config.yaml
+overnight/plans/local/
+overnight/*.token
+overnight/token*
+nightops-out/

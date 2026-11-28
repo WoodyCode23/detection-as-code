@@ -85,5 +85,17 @@ class TimeWindow:
         return (target - when).total_seconds()
 
 
+def next_time_of_day(when: datetime, text: str) -> datetime:
+    """The next local occurrence of HH:MM strictly after `when` (used by `worker --until`)."""
+    try:
+        h, m = (int(x) for x in text.split(":"))
+        target = when.replace(hour=h, minute=m, second=0, microsecond=0)
+    except ValueError:
+        raise ValueError(f"bad time {text!r}; expected HH:MM") from None
+    if target <= when:
+        target += timedelta(days=1)
+    return target
+
+
 def parse_windows(items: list[str] | None) -> list[TimeWindow]:
     return [TimeWindow.parse(i) for i in (items or [])]

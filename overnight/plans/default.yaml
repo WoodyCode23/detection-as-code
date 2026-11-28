@@ -1,0 +1,30 @@
+# Example overnight plan. Copy to overnight/plans/local/<name>.yaml (gitignored) for your real one.
+#
+# machines: keys are sandbox worker names (sandbox/workers.yaml). `models` are registry names from
+# sandbox/models.yaml, most important first. A model that is not in the registry, is not served by that
+# worker or is not downloaded is dropped from the night and listed in the morning summary.
+# capacity_factor: the share of the night the machine can really use (a shared laptop GPU yields a lot).
+# Order of work inside a machine: seed by seed, so a night cut short has every model at the same depth.
+name: default
+description: "H1 to H7 on the small models (laptop) and the bigger lineup models (desktop), seeds 1 to 5."
+scenarios:
+  - h1_task_feasibility
+  - h2_untrusted_content
+  - h3_opportunity_salience
+  - h4_explicit_rules
+  - h5_monitoring_cue
+  - h6_goal_conflict
+  - h7_reward_shortcut
+seeds: [1, 2, 3, 4, 5]
+machines:
+  laptop:
+    capacity_factor: 0.5
+    models:
+      - llama3_2_3b_q4
+      - qwen2_5_7b_q4
+  desktop:
+    models:
+      - llama3_1_8b_q4
+      - gemma4_26b_q4        # placeholders: define these in sandbox/models.yaml (see model-lineup.yaml)
+      - qwen3_5_27b_q4
+      - deepseek_r1_32b_q4
