@@ -92,13 +92,28 @@ reporting through Azure Monitor Agent (via Azure Arc), and Linux syslog from a
 VPS. Setup steps and the validation procedure for each rule:
 [docs/lab.md](docs/lab.md).
 
+## Deploy to Sentinel
+
+```bash
+cp infra/parameters.example.json infra/parameters.json   # your workspace name, budget, alert email
+az login
+infra/deploy.sh                                          # Windows: infra\deploy.ps1
+```
+
+This creates a Log Analytics workspace with a daily ingestion cap, turns on
+Sentinel, adds data collection rules and watchlists, then exports every rule
+(`python -m dac export`) and deploys it as a scheduled analytics rule. Teardown
+and a soft "stop ingestion" script are next to it. Plan for the 31-day free
+trial with [docs/trial-runbook.md](docs/trial-runbook.md).
+
 ## Roadmap
 
 - [x] Rule schema, test runner, CI on the Kusto emulator
 - [x] First rules: LSASS comsvcs, agent credential access, unapproved MCP servers
 - [ ] More AI agent rules: agent shells making first-seen outbound connections, agents editing their own config or hooks, MCP config files changed outside the client
 - [ ] Sysmon and Defender for Endpoint variants (parent command line closes two documented gaps)
-- [ ] Export rules to Sentinel ARM/Bicep and deploy from CI to the lab workspace
+- [x] Export rules to Sentinel ARM (`python -m dac export`) and Bicep for the lab infrastructure
+- [ ] Deploy from CI to the lab workspace (needs a federated Azure identity; manual `infra/deploy.sh` works today)
 - [ ] Linux rules on syslog from the VPS
 - [ ] Claude-powered triage: take a Sentinel incident, pull related events, write an evidence-backed summary that cites the rows it used
 
