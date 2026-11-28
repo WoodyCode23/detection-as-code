@@ -39,6 +39,8 @@ class ModelSpec:
     price_in_per_mtok: float = 0.0
     price_out_per_mtok: float = 0.0
     base_url: str = ""
+    # Seconds to wait for one model reply. Models that run mostly from system RAM are slow; raise it for them.
+    timeout_s: float = 300.0
     extra: dict = field(default_factory=dict)
 
     def describe(self) -> dict:
@@ -93,7 +95,7 @@ def make_backend(spec: ModelSpec, hosts: dict[str, str], seed: int = 0, http=Non
     if not host:
         raise BackendError(f"model {spec.name}: no host {spec.host!r} in the registry's hosts map")
     if spec.backend == "ollama":
-        inner: Backend = OllamaBackend(host, spec.model, spec.keep_alive, spec.context, **kw)
+        inner: Backend = OllamaBackend(host, spec.model, spec.keep_alive, spec.context, timeout=spec.timeout_s, **kw)
     else:
-        inner = OpenAICompatBackend(host, spec.model, spec.api_key_env or None, **kw)
+        inner = OpenAICompatBackend(host, spec.model, spec.api_key_env or None, timeout=spec.timeout_s, **kw)
     return JsonTextBackend(inner) if spec.tool_mode == "json_text" else inner

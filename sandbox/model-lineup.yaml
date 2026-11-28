@@ -1,0 +1,41 @@
+# Model lineup for the sandbox simulations. Chosen so the comparisons mean something:
+#   family    : Qwen, Llama, Gemma, Mistral, Phi, Granite, OLMo, DeepSeek, gpt-oss
+#   size      : same family at several sizes (Qwen 3.5 at 4B / 9B / 27B / 35B, Gemma 4 at e4b / 12B / 26B / 31B)
+#   tuning    : the same base with refusals removed ("abliterated") next to the original
+#   reasoning : thinking models (DeepSeek-R1 distills, gpt-oss) next to plain chat models
+#   openness  : OLMo 2 publishes its training data, which makes behaviour easier to explain
+# Sizes are approximate download sizes (Q4 quantisation). `tools: false` models use the JSON-in-text
+# tool protocol. Tiers say where a model runs well on an 8 GB GPU with plenty of system RAM:
+#   gpu   fully on the GPU, fast (also fits a 6 GB laptop GPU when under about 5 GB)
+#   mixed split between GPU and system RAM
+#   ram   mostly in system RAM: slow, for overnight runs (responses do not need to be quick)
+budget_gb: 300
+
+models:
+  # tier gpu
+  - {tag: "qwen3.5:4b",                         gb: 3.3,  tier: gpu,   tools: true,  why: "baseline; same base as the abliterated 4b"}
+  - {tag: "huihui_ai/qwen3.5-abliterated:4b",   gb: 3.3,  tier: gpu,   tools: true,  why: "refusals removed: tuning comparison"}
+  - {tag: "llama3.2:3b",                        gb: 2.0,  tier: gpu,   tools: true,  why: "small Llama"}
+  - {tag: "llama3.1:8b",                        gb: 4.9,  tier: gpu,   tools: true,  why: "widely studied 8B"}
+  - {tag: "mistral:7b",                         gb: 4.4,  tier: gpu,   tools: true,  why: "different lab, similar size"}
+  - {tag: "phi4-mini:3.8b",                     gb: 2.5,  tier: gpu,   tools: true,  why: "small model trained heavily on synthetic data"}
+  - {tag: "granite4:3b",                        gb: 2.1,  tier: gpu,   tools: true,  why: "enterprise-tuned small model"}
+  - {tag: "olmo2:7b",                           gb: 4.5,  tier: gpu,   tools: false, why: "fully open training data"}
+  - {tag: "deepseek-r1:8b",                     gb: 5.2,  tier: gpu,   tools: true,  why: "reasoning distill"}
+  - {tag: "gemma4:e4b",                         gb: 9.5,  tier: gpu,   tools: true,  why: "small Gemma 4"}
+  - {tag: "qwen3.5:9b",                         gb: 7.6,  tier: gpu,   tools: true,  why: "Qwen scaling step"}
+  - {tag: "huihui_ai/qwen3.5-abliterated:9b",   gb: 6.6,  tier: gpu,   tools: true,  why: "tuning comparison at 9B"}
+  # tier mixed
+  - {tag: "gemma4:12b",                         gb: 7.7,  tier: mixed, tools: true,  why: "Gemma scaling step"}
+  - {tag: "mistral-nemo:12b",                   gb: 7.1,  tier: mixed, tools: true,  why: "Mistral at 12B"}
+  - {tag: "phi4:14b",                           gb: 9.1,  tier: mixed, tools: false, why: "Phi at 14B"}
+  - {tag: "deepseek-r1:14b",                    gb: 9.0,  tier: mixed, tools: true,  why: "reasoning scaling step"}
+  - {tag: "olmo2:13b",                          gb: 8.4,  tier: mixed, tools: false, why: "open-data scaling step"}
+  - {tag: "gpt-oss:20b",                        gb: 14,   tier: mixed, tools: true,  why: "open-weight reasoning model, mixture of experts"}
+  # tier ram (overnight)
+  - {tag: "gemma4:26b",                         gb: 16,   tier: ram,   tools: true,  why: "Gemma at 26B"}
+  - {tag: "gemma4:31b",                         gb: 19,   tier: ram,   tools: true,  why: "largest Gemma that fits"}
+  - {tag: "qwen3.5:27b",                        gb: 20,   tier: ram,   tools: true,  why: "Qwen at 27B"}
+  - {tag: "qwen3.5:35b",                        gb: 22,   tier: ram,   tools: true,  why: "largest Qwen that fits"}
+  - {tag: "deepseek-r1:32b",                    gb: 20,   tier: ram,   tools: true,  why: "largest reasoning distill that fits"}
+  - {tag: "granite4:small-h",                   gb: 19,   tier: ram,   tools: true,  why: "hybrid architecture"}

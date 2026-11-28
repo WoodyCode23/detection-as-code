@@ -304,3 +304,13 @@ def test_request_json_round_trip_and_errors():
         srv.shutdown()
     with pytest.raises(BackendError):
         request_json("GET", "http://127.0.0.1:9/never", None, None, 1.0)
+
+
+def test_registry_timeout_reaches_the_ollama_backend(tmp_path):
+    from sandbox.backends.registry import load_registry, make_backend
+    p = tmp_path / "models.yaml"
+    p.write_text("hosts: {h: 'http://127.0.0.1:1'}\nmodels:\n  slow: {backend: ollama, host: h, model: m, timeout_s: 3600}\n"
+                 "  fast: {backend: ollama, host: h, model: m}\n", encoding="utf-8")
+    reg = load_registry(p)
+    assert make_backend(reg.models["slow"], reg.hosts).timeout == 3600
+    assert make_backend(reg.models["fast"], reg.hosts).timeout == 300
