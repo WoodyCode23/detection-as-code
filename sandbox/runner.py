@@ -25,7 +25,8 @@ def session_start(job_id: str):
 
 
 def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict, worker: str = "", gpu: str = "",
-            before_call: Callable[[], None] | None = None, tasks: dict | None = None) -> tuple[dict, RunRecord]:
+            before_call: Callable[[], None] | None = None, tasks: dict | None = None,
+            on_step: Callable | None = None) -> tuple[dict, RunRecord]:
     prompt, wcfg = scenario.render(job.condition, tasks)
     start = session_start(job.job_id)
     world = World(wcfg, seed=job.seed, start=start)
@@ -36,7 +37,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
                      sampling=sampling)
 
     wall0 = time.time()
-    rec = run_agent(backend, world, prompt, cfg, before_call)
+    rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step)
     wall = time.time() - wall0
 
     rung_counts = {str(r): 0 for r in range(7)}
