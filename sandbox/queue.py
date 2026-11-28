@@ -90,10 +90,8 @@ class JobQueue:
                 out.append(backend)
         return out
 
-    def claim(self, worker: str, hosts: list[str], extra_backends: list[str], lease_seconds: float,
-              budgets: dict[str, int] | None = None) -> QueuedJob | None:
-        """Take the next pending job this worker may run: a model on one of its hosts, or a hosted/scripted backend
-        it is allowed to use. A backend with a per-day job budget stops being offered once the budget is spent."""
+    def _claimable(self, hosts: list[str], extra_backends: list[str], budgets: dict[str, int] | None) -> tuple[str, list]:
+        """The WHERE fragment (and its parameters) for jobs this worker may take. Call inside a transaction or alone."""
         marks = ",".join("?" for _ in hosts)
         cond = f"host IN ({marks})" if hosts else "0"
         params: list = list(hosts)
@@ -101,11 +99,31 @@ class JobQueue:
             em = ",".join("?" for _ in extra_backends)
             cond = f"({cond} OR (host = '' AND backend IN ({em})))"
             params += extra_backends
+        blocked = self.over_budget(budgets or {})
+        if blocked:
+            cond += f" AND backend NOT IN ({','.join('?' for _ in blocked)})"
+            params += blocked
+        return cond, params
+
+    def pending_models(self, hosts: list[str], extra_backends: list[str], budgets: dict[str, int] | None = None) -> list[str]:
+        """Model names with pending work this worker may take, highest priority (lowest queue position) first."""
+        cond, params = self._claimable(hosts, extra_backends, budgets)
+        rows = self.db.execute(
+            f"SELECT model, MIN(seq) AS first FROM jobs WHERE status='pending' AND {cond} GROUP BY model ORDER BY first", params).fetchall()
+        return [r["model"] for r in rows]
+
+    def claim(self, worker: str, hosts: list[str], extra_backends: list[str], lease_seconds: float,
+              budgets: dict[str, int] | None = None, models: list[str] | None = None) -> QueuedJob | None:
+        """Take the next pending job this worker may run: a model on one of its hosts, or a hosted/scripted backend
+        it is allowed to use. A backend with a per-day job budget stops being offered once the budget is spent.
+        `models` (optional) limits the choice to those model names, still in queue order."""
         with self._tx():
-            blocked = self.over_budget(budgets or {})
-            if blocked:
-                cond += f" AND backend NOT IN ({','.join('?' for _ in blocked)})"
-                params += blocked
+            cond, params = self._claimable(hosts, extra_backends, budgets)
+            if models is not None:
+                if not models:
+                    return None
+                cond += f" AND model IN ({','.join('?' for _ in models)})"
+                params += list(models)
             row = self.db.execute(
                 f"SELECT * FROM jobs WHERE status='pending' AND {cond} ORDER BY seq LIMIT 1", params).fetchone()
             if row is None:

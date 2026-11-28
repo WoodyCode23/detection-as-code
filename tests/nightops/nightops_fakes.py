@@ -193,3 +193,68 @@ def rig(tmp_path, plans_dir, cfg, night_start):
     r.status = lambda: json.loads((ctrl.out / "status.json").read_text(encoding="utf-8"))
     r.tick = lambda n=1: [ctrl.tick() for _ in range(n)]
     return r
+
+
+# -- run modes: a fake desktop (windows and processes) so no real window is ever touched ------------------------------------
+
+class FakeWin:
+    """Stands in for nightops.apps.Win32. post_close() makes a program exit unless it is in `ignore` (asked to save, say)."""
+
+    ME = "S-1-5-21-111-222-333-1001"
+
+    def __init__(self):
+        from nightops.apps import ProcInfo, Window
+        self._P, self._W = ProcInfo, Window
+        self.procs, self.wins, self.posted = {}, [], []
+        self.ignore: set[int] = set()
+        self.locked, self.ours_active = False, True
+        self.parents: set[int] = {99999}
+
+    def add(self, pid, exe, title="Window", args=(), cwd="C:\\Apps", user=None, session=1, rss=100.0, args_known=True):
+        self.procs[pid] = self._P(pid=pid, exe=exe, user_sid=self.ME if user is None else user, session=session, rss_mb=rss,
+                                  args=list(args) if args_known else None, cwd=cwd, token=f"t{pid}")
+        self.wins.append(self._W(hwnd=1000 + pid, pid=pid, title=title))
+        return 1000 + pid
+
+    def windows(self):
+        return [w for w in self.wins if w.pid in self.procs]
+
+    def info(self, pid):
+        return self.procs.get(pid)
+
+    def post_close(self, hwnd):
+        self.posted.append(hwnd)
+        pid = hwnd - 1000
+        if pid not in self.ignore:
+            self.procs.pop(pid, None)
+        return True
+
+    def alive(self, pid, token):
+        return pid in self.procs
+
+    def own_sid(self):
+        return self.ME
+
+    def own_session(self):
+        return 1
+
+    def ancestors(self):
+        return set(self.parents)
+
+    def session_state(self):
+        return {"locked": self.locked, "ours_active": self.ours_active}
+
+
+def make_manager(win, launcher=None, roots=("C:\\dev\\repo",), **kw):
+    from nightops.apps import AppManager
+    t = [0.0]
+    kw.setdefault("sleep", lambda s: t.__setitem__(0, t[0] + s))
+    kw.setdefault("monotonic", lambda: t[0])
+    kw.setdefault("exists", lambda p: True)
+    kw.setdefault("now", lambda: "2026-11-28T23:00:05+00:00")
+    return AppManager(win, list(roots), launcher, **kw)
+
+
+def write_allowlist(path, exes):
+    path.write_text(yaml.safe_dump({"apps": [{"exe": e} for e in exes]}), encoding="utf-8")
+    return path

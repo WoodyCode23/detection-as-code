@@ -136,6 +136,35 @@ class DemoNightops:
     def read_status(self):
         return self.status
 
+    def request_mode(self, mode, source, by, plan="", until=""):
+        self.calls.append(("mode", mode, plan, source, by))
+        if mode == "off":
+            self.status = {**self.status, "state": "wrapping_up", "mode": "off", "workers": {"desktop": "finishing its current job"}}
+        elif mode == "spare":
+            self.status = {**self.status, "state": "running", "mode": "spare", "plan": plan or "quick-scripted", "source": source, "until": "", "jobs": {"planned": 40, "done": 6, "failed": 0},
+                           "workers": {"desktop": "yielding: free RAM is 3.1 GB, under the 4.0 GB floor"}, "power": {"keep_awake": False, "plan_switched": False},
+                           "reason": "yielding: free RAM is 3.1 GB, under the 4.0 GB floor"}
+        else:
+            self.request_start(plan or "quick-scripted", source, by)
+            self.status = {**self.status, "mode": "away", "apps": {"closed": [{"name": "browser.exe"}], "still_running": [{"name": "editor.exe", "reason": "still running (did not close)"}],
+                                                                  "refused": [], "relaunched": [], "relaunch_failed": [], "relaunch_refused": [], "pending_relaunch": 0, "note": ""}}
+
+    def running_apps(self):
+        return {"apps": [{"exe": "C:\\Program Files\\Demo\\browser.exe", "name": "browser", "title": "Demo browser", "ram_mb": 1840.0, "windows": 3, "protected": "", "ticked": "browser" in self.allowed},
+                         {"exe": "C:\\Program Files\\Demo\\editor.exe", "name": "editor", "title": "Demo editor", "ram_mb": 420.0, "windows": 1, "protected": "", "ticked": False},
+                         {"exe": "C:\\Windows\\explorer.exe", "name": "explorer", "title": "File Explorer", "ram_mb": 150.0, "windows": 2, "protected": "explorer is on the never-close list", "ticked": False}],
+                "age_s": 4.0, "stale": False}
+
+    allowed: list = []
+
+    def read_apps(self):
+        return [{"exe": "C:\\Program Files\\Demo\\browser.exe", "name": "browser"}] if "browser" in self.allowed else []
+
+    def save_apps(self, exes):
+        self.calls.append(("save_apps", list(exes)))
+        self.allowed = ["browser"] if any("browser" in e for e in exes) else []
+        return self.read_apps()
+
     def request_start(self, plan, source, by):
         self.calls.append(("start", plan, source, by))
         self.status = {**self.status, "state": "running", "plan": plan, "source": source, "until": "2026-11-28T11:00:00Z", "jobs": {"planned": 84, "done": 31, "failed": 1},

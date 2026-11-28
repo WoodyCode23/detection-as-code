@@ -469,6 +469,37 @@ def overnight_stop(ctx: Context, req: Req) -> dict:
         raise ApiError(409, "Overnight controller not installed.") from None
 
 
+def overnight_mode(ctx: Context, req: Req) -> dict:
+    mode = body_str(req.body, "mode", 10)
+    need(mode in ("off", "spare", "away"), "mode must be off, spare or away")
+    need(mode == "off" or req.body.get("confirm") is True, "starting a run mode needs confirm: true")
+    plan = body_str(req.body, "plan", 100, required=False) or ""
+    try:
+        return overnight.set_mode(ctx, mode, plan, req.author)
+    except overnight.Absent:
+        raise ApiError(409, "Overnight controller not installed.") from None
+    except ValueError as exc:
+        raise ApiError(400, str(exc)) from None
+
+
+def overnight_apps_get(ctx: Context, req: Req) -> dict:
+    try:
+        return overnight.apps(ctx)
+    except overnight.Absent:
+        return {"supported": False, "apps": [], "allowed": [], "stale": True}
+
+
+def overnight_apps_save(ctx: Context, req: Req) -> dict:
+    exes = req.body.get("apps")
+    need(isinstance(exes, list) and all(isinstance(e, str) and len(e) <= 300 for e in exes) and len(exes) <= 100, "apps must be a list of exe paths")
+    try:
+        return overnight.save_apps(ctx, exes)
+    except overnight.Absent:
+        raise ApiError(409, "Overnight controller not installed.") from None
+    except ValueError as exc:
+        raise ApiError(400, str(exc)) from None
+
+
 def sandbox_ollama(ctx: Context, req: Req) -> dict:
     if ctx.demo_ollama:
         return {"demo": True, "hosts": [{"host": "workstation", "ok": True, "models": ["demo-model:7b"], "latency_ms": 12}, {"host": "laptop", "ok": True, "models": [], "latency_ms": 8}]}
@@ -693,6 +724,7 @@ GET = [
     (r"^/api/reviews/meta$", reviews_meta),
     (r"^/api/overnight$", overnight_get),
     (r"^/api/overnight/report$", overnight_report),
+    (r"^/api/overnight/apps$", overnight_apps_get),
     (r"^/api/models$", models_get),
     (r"^/api/monitor$", monitor_get),
     (r"^/api/deploy$", deploy_get),
@@ -716,6 +748,8 @@ POST = [
     (r"^/api/deploy/tick$", deploy_tick),
     (r"^/api/overnight/start$", overnight_start),
     (r"^/api/overnight/stop$", overnight_stop),
+    (r"^/api/overnight/mode$", overnight_mode),
+    (r"^/api/overnight/apps$", overnight_apps_save),
 ]
 GET = [(re.compile(p), f) for p, f in GET]
 POST = [(re.compile(p), f) for p, f in POST]

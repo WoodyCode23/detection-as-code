@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from console import headroom, sysstats
+from console import headroom
+from hoststats import sysinfo as sysstats
 
 GIB = 1024**3
 

@@ -19,11 +19,12 @@ from .agent.loop import Yield
 from .backends.registry import Registry, make_backend
 from .clock import SystemClock, TimeWindow
 from .config import Settings, WorkerConfig
-from .polite import PoliteConfig, PoliteGuest
+from .polite import LoadStore, PoliteConfig, PoliteGuest, keepalive_seconds
 from .queue import JobQueue
 from .results import JsonlStore
 from .runner import run_job
 from .scenarios import Scenario, load_tasks
+from .spare import SpareGate
 
 
 @dataclass
@@ -39,7 +40,7 @@ class Worker:
     def __init__(self, cfg: WorkerConfig, settings: Settings, registry: Registry, scenarios: dict[str, Scenario],
                  queue: JobQueue, results: JsonlStore, clock=None, http: Callable | None = None,
                  backend_factory: Callable | None = None, log: Callable[[str], None] = print,
-                 until: datetime | None = None, stop_file: Path | None = None):
+                 until: datetime | None = None, stop_file: Path | None = None, spare: SpareGate | None = None):
         self.cfg = cfg
         self.settings = settings
         self.registry = registry
@@ -54,6 +55,9 @@ class Worker:
         # Overnight override: with `until` set the worker's window is ignored; it claims jobs until that moment,
         # then finishes the job it is on and exits. A stop file does the same, at any time.
         self.until = until
+        # Spare capacity mode (see spare.py): no window and no end, only claims jobs that fit the headroom now, and
+        # yields whenever the owner needs the machine. The desktop is then a polite guest like the shared laptop.
+        self.spare = spare
         self.stop_file = Path(stop_file) if stop_file else None
         self.polite_cfg = PoliteConfig.from_dict(cfg.polite)
         self._guards: dict[str, PoliteGuest] = {}
@@ -63,20 +67,44 @@ class Worker:
         self.out_dir = Path(settings.results).parent
         self.beat = live.Beat(self.out_dir, cfg.name)
         self._state = ""
+        if self.spare is not None:
+            self.spare.resident = self._ollama_resident
 
     # -- helpers ----------------------------------------------------------
     def guard_for(self, host_key: str) -> PoliteGuest | None:
-        if self.cfg.kind != "shared_ollama" or not host_key:
+        if (self.cfg.kind != "shared_ollama" and self.spare is None) or not host_key:
             return None
         if host_key not in self._guards:
             kw = {"http": self.http} if self.http else {}
-            self._guards[host_key] = PoliteGuest(self.registry.hosts[host_key], self.polite_cfg, clock=self.clock, **kw)
+            # The loads this worker made itself survive a restart, so its own model is not mistaken for another client's.
+            store = LoadStore(live.loads_path(self.out_dir, self.cfg.name))
+            self._guards[host_key] = PoliteGuest(self.registry.hosts[host_key], self.polite_cfg, clock=self.clock, store=store, **kw)
         return self._guards[host_key]
 
     def stop_requested(self) -> bool:
         return self.stop_file is not None and self.stop_file.exists()
 
+    def _ollama_resident(self) -> tuple[float, float]:
+        """(VRAM GB, RAM GB) held by the models loaded on this worker's hosts, from /api/ps (read-only)."""
+        from .backends.http import request_json
+        vram = ram = 0.0
+        for hk in self.cfg.hosts:
+            url = self.registry.hosts.get(hk)
+            if not url:
+                continue
+            try:
+                data = (self.http or request_json)("GET", f"{url.rstrip('/')}/api/ps", None, None, 10.0)
+            except BackendError:
+                continue
+            for m in data.get("models", []):
+                size, in_vram = float(m.get("size", 0)), float(m.get("size_vram", 0))
+                vram += in_vram / 1024**3
+                ram += max(size - in_vram, 0.0) / 1024**3
+        return vram, ram
+
     def inside_window(self) -> bool:
+        if self.spare is not None:
+            return True
         if self.until is not None:
             return self.clock.now() < self.until
         return self.window is None or self.window.contains(self.clock.now())
@@ -87,7 +115,7 @@ class Worker:
         return self._info[spec.name]
 
     def _cooldown(self) -> float:
-        return self.polite_cfg.cooldown_seconds if self.cfg.kind == "shared_ollama" else self.cfg.cooldown_seconds
+        return self.polite_cfg.cooldown_seconds if (self.cfg.kind == "shared_ollama" or self.spare is not None) else self.cfg.cooldown_seconds
 
     # -- the live heartbeat and events (read by the console; never affect a run) --------------------------
     def _event(self, kind: str, **kw) -> None:
@@ -110,7 +138,7 @@ class Worker:
     # -- the loop ---------------------------------------------------------
     def run(self, follow: bool = False, max_jobs: int | None = None) -> Summary:
         s = Summary()
-        poll = self.polite_cfg.poll_seconds if self.cfg.kind == "shared_ollama" else 30
+        poll = self.polite_cfg.poll_seconds if (self.cfg.kind == "shared_ollama" or self.spare is not None) else 30
         while max_jobs is None or s.ran + s.failed < max_jobs:
             if self.stop_requested():
                 s.stopped = "stop file"
@@ -126,8 +154,23 @@ class Worker:
                 self._sleep("outside_window", f"outside its window ({self.cfg.window})" if self.cfg.window else "outside its time window",
                             min(self.window.seconds_until_start(self.clock.now()), 300))
                 continue
-            job = self.queue.claim(self.cfg.name, self.cfg.hosts, (["scripted"] if self.cfg.scripted else []) + list(self.cfg.backends),
-                                   self.settings.lease_seconds, self.settings.budgets)
+            extra = (["scripted"] if self.cfg.scripted else []) + list(self.cfg.backends)
+            models = None
+            if self.spare is not None:
+                why = self.spare.blocker()
+                if not why:
+                    names = self.queue.pending_models(self.cfg.hosts, extra, self.settings.budgets)
+                    pick, skipped = self.spare.choose(names)
+                    if names and pick is None:
+                        why = "nothing waiting fits the free memory now (" + skipped[0] + ")"
+                    models = [pick] if pick else None
+                if why:
+                    if not follow:
+                        s.stopped = f"yielding: {why}"
+                        break
+                    self._sleep("yielding", f"yielding: {why}", self.spare.cfg.poll_seconds)
+                    continue
+            job = self.queue.claim(self.cfg.name, self.cfg.hosts, extra, self.settings.lease_seconds, self.settings.budgets, models=models)
             if job is None:
                 if not follow:
                     s.stopped = "queue empty for this worker"
@@ -163,7 +206,8 @@ class Worker:
         self.beat.set(job_id=job.spec.job_id, scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model,
                       seed=job.spec.seed, step=0, max_steps=0, last_tool="", last_command="", last_reason="", rung_so_far=0, started_at="")
         if guard:
-            turn = guard.wait_for_turn(spec.model, on_wait=lambda reason, secs: self._set_state("yielding", reason, secs, job=True))
+            turn = guard.wait_for_turn(spec.model, on_wait=lambda reason, secs: self._set_state("yielding", reason, secs, job=True),
+                                       should_stop=self.stop_requested)
             if not turn.ok:
                 self.queue.release(job.spec.job_id)
                 s.deferred += 1
@@ -190,16 +234,22 @@ class Worker:
                 top["rung"] = max(top["rung"], action.rung)
 
             def before_call() -> None:
+                if self.spare is not None:
+                    why = self.spare.blocker(during_job=True)
+                    if why:
+                        raise Yield(f"yielding: {why}")
                 if guard:
                     if calls["n"] == 1:  # our first call has returned: if it loaded the model, remember that it is ours
-                        guard.note_started(spec.model, resident_before)
+                        guard.note_started(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
                     guard.check_during(spec.model)
                 calls["n"] += 1
 
             result, rec = run_job(job.spec, self.scenarios[job.spec.scenario], backend, info,
                                   worker=self.cfg.name, gpu=self.cfg.gpu, before_call=before_call, tasks=self._tasks, on_step=on_step)
             if guard and calls["n"] <= 1:
-                guard.note_started(spec.model, resident_before)
+                guard.note_started(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
+            if guard:
+                guard.touch(spec.model)
         except Yield as y:
             self.queue.release(job.spec.job_id)
             s.yielded += 1

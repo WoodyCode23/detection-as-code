@@ -20,6 +20,15 @@ from the console, from a wall button through Home Assistant, or on a schedule.
 4. **Fail safe.** Any preflight failure means "do not start" with a clear
    reason in the status, never a half-started night.
 
+## Run modes
+
+The night routine described below is the `away` run mode. A second mode, `spare`, was added for a PC that is in use, and
+the console, Home Assistant and the command line pick between `off`, `spare` and `away`. They are described in
+[overnight.md](overnight.md); the design rules are the same (nothing listens, fixed argument lists, everything changed is
+restored, fail safe), plus these for closing apps: opt-in allowlist only, a never-close list enforced in code, polite
+`WM_CLOSE` only, no termination and no kill by name, nothing closed while the session is locked, and everything closed is
+remembered and relaunched through the one launcher module with an allowlisted argument template.
+
 ## Triggers (any of them)
 
 | Trigger | How |

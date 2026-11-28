@@ -1,0 +1,55 @@
+"""One flat, uncached reading of the host for decisions (run modes): free RAM, commit, VRAM, GPU use, input idle.
+
+Anything that cannot be read is None, never zero, and callers treat None as "no reason to pause" for that number.
+`reader` is injectable so tests never touch the real machine."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .sysinfo import GB, Reader
+
+
+@dataclass
+class HostSample:
+    ram_free_gb: float | None = None
+    ram_total_gb: float | None = None
+    commit_pct: float | None = None
+    vram_total_gb: float | None = None
+    vram_used_gb: float | None = None
+    gpu_util: float | None = None
+    idle_s: float | None = None
+
+    @property
+    def vram_free_gb(self) -> float | None:
+        if self.vram_total_gb is None or self.vram_used_gb is None:
+            return None
+        return max(self.vram_total_gb - self.vram_used_gb, 0.0)
+
+
+class HostProbe:
+    def __init__(self, reader: Reader | None = None):
+        self.reader = reader or Reader()
+
+    def sample(self) -> HostSample:
+        s = HostSample()
+        try:
+            m = self.reader.memory()
+            s.ram_free_gb, s.ram_total_gb = m["ram_free"] / GB, m["ram_total"] / GB
+            cl, cu = m.get("commit_limit"), m.get("commit_used")
+            if cl and cu is not None:
+                s.commit_pct = 100.0 * cu / cl
+        except Exception:
+            pass
+        try:
+            g = self.reader.gpu()
+        except Exception:
+            g = None
+        if g:
+            s.vram_total_gb, s.vram_used_gb = g["vram_total"] / GB, g["vram_used"] / GB
+            s.gpu_util = g.get("util")
+        try:
+            s.idle_s = self.reader.input_idle_seconds()
+        except Exception:
+            s.idle_s = None
+        return s

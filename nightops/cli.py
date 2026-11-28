@@ -1,4 +1,4 @@
-"""Command line: python -m nightops {serve,start,stop,status,plan}."""
+"""Command line: python -m nightops {serve,start,stop,mode,status,plan}."""
 
 from __future__ import annotations
 
@@ -70,6 +70,16 @@ def cmd_start(args) -> int:
     return 0
 
 
+def cmd_mode(args) -> int:
+    try:
+        api.request_mode(args.mode, "cli", getpass.getuser(), plan=args.plan or "", until=args.until or "")
+    except api.RequestError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(f"run mode {args.mode} requested; the controller (`python -m nightops serve`) picks it up")
+    return 0
+
+
 def cmd_stop(args) -> int:
     api.request_stop("cli", getpass.getuser())
     print("stop requested")
@@ -125,7 +135,12 @@ def main(argv=None) -> int:
     p = sub.add_parser("start", help="ask the controller to start a night")
     p.add_argument("--plan")
     p.set_defaults(func=cmd_start)
-    sub.add_parser("stop", help="ask the controller to stop the night").set_defaults(func=cmd_stop)
+    sub.add_parser("stop", help="ask the controller to stop the night (the same as: mode off)").set_defaults(func=cmd_stop)
+    p = sub.add_parser("mode", help="ask for a run mode: off, spare (spare capacity, until switched off) or away (apps closed, full plan)")
+    p.add_argument("mode", choices=api.MODES)
+    p.add_argument("--plan")
+    p.add_argument("--until", metavar="HH:MM", help="away only: end time (default: end_time from the config)")
+    p.set_defaults(func=cmd_mode)
     sub.add_parser("status", help="print status.json").set_defaults(func=cmd_status)
     p = sub.add_parser("plan", help="show what a plan would run tonight")
     p.add_argument("name", nargs="?")

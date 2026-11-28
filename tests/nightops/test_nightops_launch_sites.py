@@ -80,12 +80,50 @@ def test_launch_calls_in_procs_are_list_argv_never_shell():
 ALLOWED_PROCS = ROOT / "nightops" / "procs.py"
 
 
-def test_only_procs_and_power_use_ctypes_inside_nightops():
+CTYPES_USERS = {"nightops/procs.py", "nightops/power.py", "nightops/apps.py", "hoststats/sysinfo.py"}
+
+
+def test_ctypes_is_used_by_exactly_these_files_repo_wide():
+    """procs (process identity), power (keep-awake), apps (window enumeration and WM_CLOSE), hoststats (host measurement)."""
     users = set()
-    for p in (ROOT / "nightops").glob("*.py"):
+    for p in source_files():
         if any(isinstance(n, (ast.Import, ast.ImportFrom)) and "ctypes" in ast.dump(n) for n in ast.walk(tree(p))):
-            users.add(p.name)
-    assert users == {"procs.py", "power.py"}
+            users.add(p.relative_to(ROOT).as_posix())
+    assert users == CTYPES_USERS
+
+
+def _code_words(p):
+    """Every identifier, attribute and string constant in a file except docstrings."""
+    t = tree(p)
+    doc_ids = set()
+    for n in ast.walk(t):
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body and isinstance(n.body[0], ast.Expr)                 and isinstance(getattr(n.body[0], "value", None), ast.Constant):
+            doc_ids.add(id(n.body[0].value))
+    words = set()
+    for n in ast.walk(t):
+        if isinstance(n, ast.Attribute):
+            words.add(n.attr.lower())
+        elif isinstance(n, ast.Name):
+            words.add(n.id.lower())
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in doc_ids:
+            words.add(n.value.lower())
+    return words
+
+
+def test_apps_module_closes_politely_and_never_kills():
+    p = ROOT / "nightops" / "apps.py"
+    words = _code_words(p)
+    assert {"postmessagew", "wm_close", "enumwindows"} <= words
+    banned = {"terminateprocess", "taskkill", "wmic", "win32_process", "powershell", "subprocess", "kill", "terminate", "system",
+              "popen", "shellexecutew", "createprocessw", "winexec", "startfile"}
+    assert not words & banned
+
+
+def test_hoststats_only_reads():
+    names = {n.attr for n in ast.walk(tree(ROOT / "hoststats" / "sysinfo.py")) if isinstance(n, ast.Attribute)}
+    assert names >= {"GlobalMemoryStatusEx", "GetSystemTimes", "GetLastInputInfo"}
+    assert not names & {"CreateProcessW", "ShellExecuteW", "WinExec", "TerminateProcess", "PostMessageW", "SendMessageW", "LoadLibraryW", "VirtualAlloc", "CreateRemoteThread"}
+    assert "nvidia-smi" not in (ROOT / "hoststats" / "sysinfo.py").read_text(encoding="utf-8")
 
 
 def test_the_sandbox_package_still_launches_nothing_except_claude_code():
@@ -145,5 +183,5 @@ def test_example_config_loads_and_unknown_keys_are_rejected(tmp_path):
 
 def test_local_files_are_gitignored():
     ig = (ROOT / ".gitignore").read_text(encoding="utf-8")
-    for line in ("overnight/config.yaml", "overnight/plans/local/", "nightops-out/"):
+    for line in ("overnight/config.yaml", "overnight/apps.yaml", "overnight/plans/local/", "nightops-out/"):
         assert line in ig

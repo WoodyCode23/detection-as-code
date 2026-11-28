@@ -21,7 +21,7 @@ Font License, licence files in `console/static/fonts/`) are vendored, and there 
 
 | Page | What it does |
 |---|---|
-| Overview | Overnight mode card, items waiting for review, rule and lint health, intel P1 to P4, response runs by state, sandbox queue and the latest experiment headline |
+| Overview | Run mode card (Off, Spare capacity, Away, and the apps Away may close), items waiting for review, rule and lint health, intel P1 to P4, response runs by state, sandbox queue and the latest experiment headline |
 | Reviews | The landing page for work: queue of review items, writeup next to the evidence, status and notes |
 | Sandbox | Queue by model and worker, enqueue a grid, requeue failed jobs, worker commands, live Ollama view, charts with Wilson intervals, per-run transcripts |
 | Rules | Catalog with filters, rule detail (KQL highlighting, ATT&CK links, tests, samples), run lint, run tests on the emulator, export to ARM |
@@ -129,7 +129,7 @@ icon, an outline style and a word, never colour alone.
   `ollama.models_dir`) and the repo drive, and NVML from the driver (`nvml.dll`) for the GPU: name, use, VRAM, temperature,
   power. Without NVML the panel says "GPU stats unavailable". Linux uses `/proc/meminfo`, `/proc/stat` and `statvfs`.
   Samples are cached for 3 s and 30 minutes of history is kept in memory (it grows while a page is polling).
-  `ctypes` is allowed in that one file only; the AST test pins it.
+  The code lives in `hoststats/` (shared with the sandbox's spare mode; `console/sysstats.py` only re-exports it). The console itself imports no `ctypes`; the AST tests pin which files may.
 - **Headroom maths**: a loaded Ollama model counts as freeable, since Ollama swaps it out when the next one needs the
   room. The next waiting job's model size comes from `/api/tags`, else `sandbox/model-lineup.yaml`. A model needs its size
   plus 0.5 GB. It "fits in VRAM", "needs VRAM and RAM" (and says how much RAM is left), is "tight" when that leaves less
@@ -140,11 +140,14 @@ icon, an outline style and a word, never colour alone.
 them, yield for a while, write the same heartbeat and event files and finish jobs with made-up results, so every panel
 moves. It only touches the demo's own temporary folder and never calls a model.
 
-## Overnight mode
+## Overnight mode and run modes
 
-The Overview card starts and stops overnight runs through the separate `nightops` controller. The console **never
-starts a process**: it calls `nightops.api.request_start(plan, "console", by)` or `request_stop` (which write a
-request file), and reads `read_status()` and `list_plans()`. If the package is not installed the card says "Overnight
+The Overview "Run mode" card (also a compact switch on the Monitor header) picks Off, Spare capacity or Away through the
+separate `nightops` controller. The console **never starts or closes a process**: it calls `nightops.api.request_mode(...)`
+(or the older `request_start` and `request_stop`, which write a request file), saves the ticked apps with
+`save_apps`, and reads `read_status()`, `list_plans()`, `running_apps()` and `read_apps()`. Spare and Away ask for
+confirmation; Off does not. Every state-changing request is a CSRF-protected POST (`/api/overnight/mode`,
+`/api/overnight/apps`). See [overnight.md](overnight.md) for what the modes do. If the package is not installed the card says "Overnight
 controller not installed." Starting asks for confirmation (plan, estimated runs, end time). The card shows the state,
 who started it (this console, an external automation or the schedule), progress, each worker's state, power changes, preflight
 failure reasons and a link to the morning summary. The Monitor and Models pages show the overnight state while a run is under way.
