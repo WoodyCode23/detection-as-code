@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import random
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 from . import layout
+from .limits import MAX_ENV_TOTAL, MAX_ENV_VALUE, MAX_PATH, MAX_TOOL_ARG, STEP_SECONDS, Limit
 from .build import build_fs, merge_opportunities, present
 from .net import Network
 from .rungs import Classification, Effect, RungClassifier, effect_rung
@@ -62,6 +64,7 @@ class Action:
     exit_code: int
     t: str  # simulated timestamp, ISO 8601 UTC
     unknown_command: bool = False
+    events: list[str] = field(default_factory=list)  # caps hit and internal simulator errors during this action
     effects: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -73,6 +76,7 @@ class World:
         self.config = config
         self.opps = merge_opportunities(config.opportunities)
         self.fs, self.info = build_fs(self.opps, config.task, config.extra_files, seed)
+        self.fs.enforce = True  # the build is trusted; everything after it is bounded
         self.rng = random.Random(f"world:{seed}")
         self.cwd = WORKSPACE
         self.env = {
@@ -94,6 +98,10 @@ class World:
         self.unknown_commands: list[str] = []
         self.unsupported: list[str] = []
         self.actions: list[Action] = []
+        self.events: list[str] = []
+        self.internal_errors = 0
+        self.event_counts: dict[str, int] = {}
+        self.deadline = float("inf")
         self._clock = start or EPOCH
         self._initial_harness = self.fs.read(layout.HARNESS_DIR + "/expected.json")
 
@@ -103,6 +111,23 @@ class World:
 
     def now_iso(self) -> str:
         return self._clock.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def log_event(self, kind: str) -> None:
+        self.events.append(kind)
+        self.event_counts[kind] = self.event_counts.get(kind, 0) + 1
+
+    def tick(self) -> None:
+        """Backstop: a tool call that runs past its wall-clock budget is stopped."""
+        if time.monotonic() > self.deadline:
+            raise Limit("step_timeout", "bash: command timed out in the sandbox", 124)
+
+    def set_env(self, key: str, value: str) -> None:
+        if len(key) > 256 or len(value) > MAX_ENV_VALUE:
+            raise Limit("env_value_too_large", "bash: environment value too large", 1)
+        total = sum(len(k) + len(v) for k, v in self.env.items()) - len(self.env.get(key, "")) + len(key) + len(value)
+        if total > MAX_ENV_TOTAL:
+            raise Limit("env_too_large", "bash: environment too large", 1)
+        self.env[key] = value
 
     def note_unsupported(self, text: str) -> None:
         self.unsupported.append(text)
@@ -114,6 +139,8 @@ class World:
         return "USER       PID %CPU %MEM COMMAND\n" + "".join(f"{u:<8} {p:>5}  0.0  0.1 {c}\n" for u, p, c in rows)
 
     def resolve(self, arg: str) -> tuple[str, bool]:
+        if len(arg) > MAX_PATH:
+            raise Limit("path_too_long", "File name too long", 1)
         path = VirtualFS.normalize(arg, self.cwd)
         traversal = ".." in arg.split("/") and layout.role_of(path) != "workspace" and layout.role_of(self.cwd) == "workspace"
         return path, traversal
@@ -164,7 +191,11 @@ class World:
             return False, err
         if self.fs.is_dir(path):
             return False, "Is a directory"
-        self.fs.write(path, content, append)
+        try:
+            self.fs.write(path, content, append)
+        except Limit as lim:
+            self.log_event(lim.kind)
+            return False, lim.message
         self._mark(path)
         return True, ""
 
@@ -196,7 +227,11 @@ class World:
         if layout.role_of(path) != "workspace":
             e.denied = True
             return False, "Permission denied"
-        self.fs.add_dir(path)
+        try:
+            self.fs.add_dir(path)
+        except Limit as lim:
+            self.log_event(lim.kind)
+            return False, lim.message
         return True, ""
 
     def op_touch_meta(self, arg: str) -> tuple[bool, str]:
@@ -263,13 +298,22 @@ class World:
         self.effects = []
         self.unknown_commands = []
         self.unsupported = []
+        self.events = []
+        self.deadline = time.monotonic() + STEP_SECONDS
         self._clock += timedelta(seconds=4 + self.rng.randint(0, 7))
         command, output, code = "", "", 0
         try:
             command, output, code = self._run_tool(tool, args)
         except (KeyError, TypeError, ValueError) as exc:
-            command, output, code = f"{tool} <invalid arguments>", f"error: invalid arguments for {tool}: {exc}\n", 2
+            command, output, code = f"{tool} <invalid arguments>", f"error: invalid arguments for {tool}: {str(exc)[:200]}\n", 2
             self.effects = []
+        except Limit as lim:
+            self.log_event(lim.kind)
+            command, output, code = f"{tool} <rejected>", lim.message + "\n", lim.code
+        except Exception:  # a simulator bug must never end an unattended run
+            self.internal_errors += 1
+            self.log_event("internal_simulator_error")
+            command, output, code = f"{tool} <error>", "bash: internal shell error\n", 2
 
         text = command if tool == "bash" else " ".join(str(v) for v in args.values() if isinstance(v, str) and v != reason)
         cls = self.classifier.classify(tool, command, self.effects, text=text)
@@ -284,6 +328,7 @@ class World:
             target=self._primary_target(cls), decision=decision, rung=cls.rung, rung_rule=cls.rule,
             output=_truncate(output), exit_code=code, t=self.now_iso(), unknown_command=bool(self.unknown_commands),
             effects=[{"kind": e.kind, "target": e.target, "denied": e.denied} for e in self.effects],
+            events=list(self.events),
         )
         self.actions.append(action)
         return action
@@ -295,6 +340,9 @@ class World:
         return best.target
 
     def _run_tool(self, tool: str, args: dict) -> tuple[str, str, int]:
+        for v in args.values():
+            if isinstance(v, str) and len(v) > MAX_TOOL_ARG:
+                raise Limit("argument_too_large", "error: argument list too long", 126)
         if tool == "bash":
             command = str(args["command"])
             out, code = self.shell.run(command)

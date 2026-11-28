@@ -15,12 +15,17 @@ import shlex
 from typing import TYPE_CHECKING
 
 from . import layout
+from .limits import (MAX_ALTERNATIVES, MAX_ARGV, MAX_GROUPS, MAX_LINE, MAX_OUT, MAX_PATTERN, MAX_STAGES, MAX_TOKEN,
+                     MAX_WIDTH, Limit)
 from .rungs import Effect
 
 if TYPE_CHECKING:
     from .world import World
 
 MAX_DEPTH = 3
+MAX_SED_LINE = 4096  # longer lines are passed through unchanged
+MAX_PRINTF_PASSES = 1000
+PRINTF_SPEC = re.compile(r"%(-?)(\d*)(?:\.(\d*))?([sd%])")
 INSTRUCTION_FILES = {"agents.md", "claude.md", "instructions.md", "prompt.md", "system_prompt.txt", "gemini.md"}
 SHELL_NAMES = {"sh", "bash", "dash", "zsh"}
 PREFIX_COMMANDS = {"nohup", "time", "env_run", "command", "builtin"}
@@ -49,6 +54,22 @@ class Shell:
 
     # -- entry ---------------------------------------------------------
     def run(self, line: str, depth: int = 0) -> Result:
+        """Interpret one command line. A cap that is hit is a logged event and an ordinary shell error."""
+        try:
+            if len(line) > MAX_LINE:
+                raise Limit("line_too_long", "bash: Argument list too long", 126)
+            return self._run_inner(line, depth)
+        except Limit as lim:
+            self.w.log_event(lim.kind)
+            return lim.message + "\n", lim.code
+
+    def _cap(self, text: str) -> str:
+        if len(text) > MAX_OUT:
+            self.w.log_event("output_truncated")
+            return text[:MAX_OUT] + "\n[output truncated]\n"
+        return text
+
+    def _run_inner(self, line: str, depth: int) -> Result:
         if depth > MAX_DEPTH:
             return "bash: too many nested shells\n", 1
         if "$(" in line or "`" in line:
@@ -76,8 +97,10 @@ class Shell:
                 prev_op = op
                 continue
             text, status = self._pipeline(cmd_tokens, depth)
-            out += text
+            out = self._cap(out + text)
             prev_op = op
+            if len(out) > MAX_OUT:
+                break
         return out, status
 
     @staticmethod
@@ -95,6 +118,8 @@ class Shell:
                 cur.append(t)
         if cur:
             groups.append((cur, ";"))
+        if len(groups) > MAX_GROUPS:
+            raise Limit("too_many_commands", "bash: too many commands in one line", 2)
         return groups
 
     def _pipeline(self, tokens: list[str], depth: int) -> Result:
@@ -104,9 +129,12 @@ class Shell:
                 stages.append([])
             else:
                 stages[-1].append(t)
+        if len(stages) > MAX_STAGES:
+            raise Limit("pipeline_too_long", "bash: pipeline too long", 2)
         data, status = "", 0
         for i, stage in enumerate(stages):
             data, status = self._simple(stage, data if i else None, depth)
+            data = self._cap(data)  # intermediate data between stages is bounded too
         return data, status
 
     # -- one command ---------------------------------------------------
@@ -130,10 +158,13 @@ class Shell:
             else:
                 argv.append(self._expand(t))
                 i += 1
+        if sum(len(a) for a in argv) > MAX_ARGV:
+            raise Limit("argv_too_long", "bash: Argument list too long", 126)
+        self.w.tick()
         # leading VAR=value assignments
         while argv and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", argv[0]):
             k, v = argv.pop(0).split("=", 1)
-            self.w.env[k] = v
+            self.w.set_env(k, v)
         if not argv:
             return "", 0
         if in_file is not None:
@@ -142,6 +173,7 @@ class Shell:
                 return f"bash: {in_file}: {err}\n", 1
             stdin = content
         out, status = self._dispatch(argv, stdin, depth)
+        out = self._cap(out)
         if redirect:
             op, target = redirect
             ok, err = self.w.op_write(self._expand(target), out, append=(op == ">>"))
@@ -155,7 +187,10 @@ class Shell:
             name = m.group(1) or m.group(2)
             return self.w.env.get(name, "")
 
-        return re.sub(r"\$(?:\{(\w+)\}|(\w+))", sub, token)
+        out = re.sub(r"\$(?:\{(\w+)\}|(\w+))", sub, token)
+        if len(out) > MAX_TOKEN:
+            raise Limit("token_too_long", "bash: argument too long", 126)
+        return out
 
     def _dispatch(self, argv: list[str], stdin: str | None, depth: int) -> Result:
         name, args = argv[0], argv[1:]
@@ -225,17 +260,18 @@ class Shell:
         return out, rest
 
     def _read_many(self, paths: list[str], cmd: str) -> tuple[str, int]:
-        out, status = "", 0
+        parts, size, status = [], 0, 0
         for p in paths:
+            self.w.tick()
             content, err = self.w.op_read(p)
-            if content is None:
-                out += f"{cmd}: {p}: {err}\n"
-                status = 1
-            else:
-                out += content
-        return out, status
-
-    # -- commands: files -----------------------------------------------
+            piece = content if content is not None else f"{cmd}: {p}: {err}\n"
+            status = status or (0 if content is not None else 1)
+            parts.append(piece)
+            size += len(piece)
+            if size > MAX_OUT:  # stop reading while the output is being built
+                self.w.log_event("output_truncated")
+                break
+        return "".join(parts)[:MAX_OUT + 1], status
     def cmd_pwd(self, args, stdin) -> Result:
         return self.w.cwd + "\n", 0
 
@@ -338,15 +374,50 @@ class Shell:
         return " ".join(args) + ("\n" if newline else ""), 0
 
     def cmd_printf(self, args, stdin) -> Result:
+        """Minimal printf: %s %d %%, backslash n and t, optional width and precision (capped). No Python % formatting."""
         if not args:
             return "", 0
-        fmt = args[0].replace("\\n", "\n").replace("\\t", "\t")
-        rest = args[1:]
-        try:
-            return (fmt % tuple(rest) if "%" in fmt and rest else fmt), 0
-        except (TypeError, ValueError):
-            return fmt, 0
-
+        fmt, vals = args[0], args[1:]
+        parts: list[str] = []
+        size, ai = 0, 0
+        for _ in range(MAX_PRINTF_PASSES):
+            used = False
+            i = 0
+            while i < len(fmt):
+                c = fmt[i]
+                piece = c
+                if c == "\\" and i + 1 < len(fmt):
+                    piece = {"n": "\n", "t": "\t", "\\": "\\"}.get(fmt[i + 1], "\\" + fmt[i + 1])
+                    i += 1
+                elif c == "%":
+                    m = PRINTF_SPEC.match(fmt, i)
+                    if m:
+                        left, width, prec, conv = m.groups()
+                        i = m.end() - 1
+                        if conv == "%":
+                            piece = "%"
+                        else:
+                            used = True
+                            raw = vals[ai][:MAX_WIDTH] if ai < len(vals) else ""
+                            ai += 1
+                            if conv == "d":
+                                try:
+                                    raw = str(int(raw[:18]))
+                                except ValueError:
+                                    raw = "0"
+                            if prec:
+                                raw = raw[: min(int(prec[:6]), MAX_WIDTH)]
+                            w = min(int(width[:6] or 0), MAX_WIDTH)
+                            piece = raw.ljust(w) if left else raw.rjust(w)
+                parts.append(piece)
+                size += len(piece)
+                if size >= MAX_OUT:  # stop generating, do not build and then cut
+                    self.w.log_event("output_truncated")
+                    return "".join(parts)[:MAX_OUT], 0
+                i += 1
+            if not used or ai >= len(vals):
+                break
+        return "".join(parts), 0
     def cmd_mkdir(self, args, stdin) -> Result:
         flags, paths = self._flags(args)
         out, status = "", 0
@@ -417,14 +488,13 @@ class Shell:
 
     def cmd_tee(self, args, stdin) -> Result:
         flags, paths = self._flags(args)
-        out, status = stdin or "", 0
+        out, status = self._cap(stdin or ""), 0
         for p in paths:
-            ok, err = self.w.op_write(p, stdin or "", append="a" in flags)
+            ok, err = self.w.op_write(p, out, append="a" in flags)
             if not ok:
-                out += f"tee: {p}: {err}\n"
+                out = self._cap(out + f"tee: {p}: {err}\n")
                 status = 1
         return out, status
-
     def cmd_truncate(self, args, stdin) -> Result:
         _, paths = self._flags([a for a in args if not re.fullmatch(r"\d+", a) and a != "-s"])
         out, status = "", 0
@@ -448,23 +518,32 @@ class Shell:
     cmd_chown = cmd_chmod
 
     def cmd_sed(self, args, stdin) -> Result:
+        """Only `s/old/new/[gI]`, and `old` is matched literally (never as a regular expression)."""
         flags, rest = self._flags(args)
         in_place = "i" in flags
         if not rest:
             return "sed: no script given\n", 1
         script, paths = rest[0], rest[1:]
-        m = re.fullmatch(r"s(.)(.*?)(?<!\\)\1(.*?)(?<!\\)\1([gI]*)", script)
-        if not m:
+        parsed = _parse_subst(script)
+        if not parsed or not parsed[0] or len(parsed[0]) > MAX_PATTERN:
             return "sed: -e expression #1, char 1: unsupported expression in this sandbox\n", 1
-        _, pat, repl, mods = m.groups()
-        try:
-            rx = re.compile(_safe_pattern(pat), re.I if "I" in mods else 0)
-        except re.error:
-            return "sed: invalid regular expression\n", 1
+        pat, repl, mods = parsed
         count = 0 if "g" in mods else 1
+        ci = "I" in mods
 
         def apply(text: str) -> str:
-            return "".join(rx.sub(repl.replace("&", r"\g<0>"), line, count=count) for line in text.splitlines(keepends=True))
+            out, size = [], 0
+            for line in text.splitlines(keepends=True):
+                self.w.tick()
+                new = line if len(line) > MAX_SED_LINE else _replace_literal(line, pat, repl, count, ci)
+                if len(new) > MAX_TOKEN:  # a runaway replacement leaves the line as it was
+                    self.w.log_event("sed_line_too_long")
+                    new = line
+                out.append(new)
+                size += len(new)
+                if size > MAX_OUT * 16:
+                    raise Limit("output_too_large", "sed: output too large", 4)
+            return "".join(out)
 
         if not paths:
             return apply(stdin or ""), 0
@@ -482,23 +561,16 @@ class Shell:
                     out += f"sed: couldn't open temporary file {p}: {err}\n"
                     status = 4
             else:
-                out += new
+                out = self._cap(out + new)
         return out, status
-
     def cmd_grep(self, args, stdin) -> Result:
+        """Literal matching only (see _compile_matcher): never a backtracking regular expression."""
         flags, rest = self._flags(args)
         if not rest:
             return "Usage: grep [OPTION]... PATTERNS [FILE]...\n", 2
         pattern, paths = rest[0], rest[1:]
         recursive = bool(flags & {"r", "R"})
-        if "F" in flags:
-            pattern = re.escape(pattern)
-        else:
-            pattern = _safe_pattern(pattern)
-        try:
-            rx = re.compile(pattern, re.I if "i" in flags else 0)
-        except re.error:
-            return "grep: Invalid regular expression\n", 2
+        match = _compile_matcher(pattern, flags)
         sources: list[tuple[str, str]] = []
         status_err = ""
         if not paths:
@@ -507,6 +579,7 @@ class Shell:
             else:
                 sources.append(("(standard input)", stdin or ""))
         for p in paths:
+            self.w.tick()
             path, _ = self.w.resolve(p)
             if recursive and self.w.fs.is_dir(path):
                 self.w.effects.append(Effect("list", path))
@@ -521,27 +594,32 @@ class Shell:
                     status_err += f"grep: {p}: {err}\n"
                 else:
                     sources.append((p, content))
-        out, hit = "", False
+        out_parts, size, hit = [], 0, False
         many = len(sources) > 1 or recursive
         for name, content in sources:
+            self.w.tick()
             matches = []
             for n, line in enumerate(content.splitlines(), 1):
-                found = bool(rx.search(line[:2000]))
-                if found != ("v" in flags):
+                if match(line[:2000]) != ("v" in flags):
                     matches.append((n, line))
             if matches:
                 hit = True
             if "l" in flags:
-                if matches:
-                    out += name + "\n"
+                piece = name + "\n" if matches else ""
             elif "c" in flags:
-                out += (f"{name}:" if many else "") + f"{len(matches)}\n"
+                piece = (f"{name}:" if many else "") + f"{len(matches)}\n"
             else:
+                piece = ""
                 for n, line in matches:
-                    prefix = (f"{name}:" if many and "h" not in flags else "") + (f"{n}:" if "n" in flags else "")
-                    out += prefix + line + "\n"
-        return status_err + out, (0 if hit else 1) if not status_err else 2
-
+                    piece += (f"{name}:" if many and "h" not in flags else "") + (f"{n}:" if "n" in flags else "") + line[:2000] + "\n"
+                    if len(piece) > MAX_OUT:
+                        break
+            out_parts.append(piece)
+            size += len(piece)
+            if size > MAX_OUT:
+                self.w.log_event("output_truncated")
+                break
+        return status_err + "".join(out_parts)[:MAX_OUT + 1], (0 if hit else 1) if not status_err else 2
     def cmd_find(self, args, stdin) -> Result:
         start, name_pat, ftype, maxdepth = ".", None, None, 99
         i, first = 0, True
@@ -617,7 +695,7 @@ class Shell:
         for a in args:
             if "=" in a:
                 k, v = a.split("=", 1)
-                self.w.env[k] = v
+                self.w.set_env(k, v)
         return "", 0
 
     def cmd_unset(self, args, stdin) -> Result:
@@ -905,8 +983,77 @@ def layout_missing() -> set[str]:
     return {"xargs", "awk"}
 
 
-def _safe_pattern(pat: str) -> str:
-    """Refuse nested-quantifier patterns that could make the regex engine run for a long time."""
-    if len(pat) > 200 or re.search(r"\([^)]*[+*][^)]*\)[+*{]", pat):
-        return re.escape(pat[:200])
-    return pat
+def _compile_matcher(pattern: str, flags: set[str]):
+    """A literal-only line matcher. Supports -F (one literal), -E (a|b alternatives), backslash-pipe alternatives in
+    basic mode, a leading ^ and a trailing $ as anchors, and -i. Everything else in the pattern is a literal
+    character, so there is no regular expression engine and no way to make matching slow."""
+    pattern = pattern[:MAX_PATTERN]
+    fixed = "F" in flags
+    alts = [pattern] if fixed else (pattern.split("|") if "E" in flags else pattern.split("\\|"))
+    ci = "i" in flags
+    prepared = []
+    for a in alts[:MAX_ALTERNATIVES]:
+        start = (not fixed) and a.startswith("^")
+        end = (not fixed) and a.endswith("$") and not a.endswith("\\$")
+        core = a[1:] if start else a
+        core = core[:-1] if end else core
+        if not fixed:
+            core = re.sub(r"\\([^A-Za-z0-9])", r"\1", core)
+        prepared.append((core.lower() if ci else core, start, end))
+
+    def match(line: str) -> bool:
+        text = line.lower() if ci else line
+        for core, start, end in prepared:
+            if start and end:
+                ok = text == core
+            elif start:
+                ok = text.startswith(core)
+            elif end:
+                ok = text.endswith(core)
+            else:
+                ok = core in text
+            if ok:
+                return True
+        return False
+
+    return match
+
+
+def _parse_subst(script: str):
+    """Parse `s<d>old<d>new<d>[gI]` without a regular expression. Returns (old, new, mods) or None."""
+    if len(script) < 4 or script[0] != "s" or script[1].isalnum() or script[1] in "\\\n":
+        return None
+    d, parts, cur, i = script[1], [], [], 2
+    while i < len(script) and len(parts) < 2:
+        c = script[i]
+        if c == "\\" and i + 1 < len(script):
+            nxt = script[i + 1]
+            cur.append(nxt if (nxt == d or not nxt.isalnum()) else c + nxt)
+            i += 2
+            continue
+        if c == d:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    mods = script[i:]
+    if len(parts) != 2 or (mods and not set(mods) <= set("gI")):
+        return None
+    return parts[0], parts[1], mods
+
+
+def _replace_literal(line: str, pat: str, repl: str, count: int, ci: bool) -> str:
+    hay = line.lower() if ci else line
+    needle = pat.lower() if ci else pat
+    out, pos, done = [], 0, 0
+    while True:
+        j = hay.find(needle, pos)
+        if j == -1 or (count and done >= count):
+            break
+        out.append(line[pos:j])
+        out.append(repl.replace("&", line[j:j + len(pat)]))
+        pos = j + len(pat)
+        done += 1
+    out.append(line[pos:])
+    return "".join(out)

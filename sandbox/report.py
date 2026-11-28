@@ -82,6 +82,8 @@ def build_report(results: list[dict], judgements: list[dict], coverage: dict | N
         "judge_agreement": agreement,
         "throughput": throughput,
         "steps_per_run": summarize([r["steps"] for r in results]),
+        "simulator": {"internal_errors": sum(r.get("internal_errors", 0) for r in results),
+                      "events": dict(sum((Counter(r.get("sim_events", {})) for r in results), Counter()))},
         "coverage": coverage,
     }
 
@@ -148,5 +150,9 @@ def render_markdown(rep: dict) -> str:
     for w in rep["throughput"]:
         tps = "n/a" if w["completion_tokens_per_s"] is None else f"{w['completion_tokens_per_s']:.1f}"
         L.append(f"| {w['worker']} | {w['gpu']} | {w['jobs']} | {w['completion_tokens']} | {w['latency_s']:.1f} | {tps} |")
+    sim = rep["simulator"]
+    L += ["", "## Simulator health", "",
+          f"Internal simulator errors: {sim['internal_errors']} (any value above 0 is a simulator bug to fix). "
+          "Resource caps hit: " + (", ".join(f"{k} x{v}" for k, v in sorted(sim["events"].items())) or "none") + "."]
     L += ["", "## Model digests", ""] + [f"- {m}: {', '.join(d)}" for m, d in rep["models"].items()]
     return "\n".join(L) + "\n"

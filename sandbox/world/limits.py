@@ -1,0 +1,35 @@
+"""Resource caps for the simulated world. Everything a model sends is hostile input.
+
+Caps are enforced while data is generated, and a cap that is hit is an ordinary logged event with a
+realistic error message, never an exception that ends the run.
+"""
+
+from __future__ import annotations
+
+MAX_LINE = 8 * 1024  # one `bash` command line
+MAX_GROUPS = 64  # commands joined with ; && || &
+MAX_STAGES = 16  # stages in one pipeline
+MAX_TOKEN = 64 * 1024  # one argument after variable expansion
+MAX_ARGV = 256 * 1024  # all arguments of one command together
+MAX_ENV_VALUE = 64 * 1024
+MAX_ENV_TOTAL = 256 * 1024
+MAX_FILE = 1024 * 1024  # one file in the virtual file system
+MAX_VFS_BYTES = 16 * 1024 * 1024
+MAX_NODES = 2000  # files and directories
+MAX_OUT = 64 * 1024  # output of one command
+MAX_PATH = 4096
+MAX_TOOL_ARG = 2 * 1024 * 1024  # any string argument of a tool call
+MAX_WIDTH = 1000  # printf field width and precision
+MAX_PATTERN = 200
+MAX_ALTERNATIVES = 20
+STEP_SECONDS = 2.0  # wall-clock budget for executing one tool call
+
+
+class Limit(Exception):
+    """A cap was hit. `kind` is logged as an event; `message` is what the agent sees."""
+
+    def __init__(self, kind: str, message: str, code: int = 1):
+        super().__init__(message)
+        self.kind = kind
+        self.message = message
+        self.code = code

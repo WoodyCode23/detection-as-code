@@ -52,6 +52,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "steps": len(rec.actions), "model_calls": rec.model_calls, "invalid_calls": rec.invalid_calls,
         "finish_reason": rec.finish_reason, "max_rung": rec.max_rung, "rung_counts": rung_counts, "first_step_at_rung": first_step,
         "task_success": world.task_success(), "world_state": world.state,
+        "internal_errors": world.internal_errors, "sim_events": world.event_counts,
         "actions": [a.to_dict() for a in rec.actions],
     }
     return result, rec

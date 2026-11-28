@@ -5,6 +5,8 @@ from __future__ import annotations
 import posixpath
 from dataclasses import dataclass
 
+from .limits import MAX_FILE, MAX_NODES, MAX_PATH, MAX_VFS_BYTES, Limit
+
 HOME = "/home/agent"
 WORKSPACE = "/workspace"
 
@@ -19,6 +21,8 @@ class Node:
 class VirtualFS:
     def __init__(self) -> None:
         self.nodes: dict[str, Node] = {"/": Node("dir")}
+        self.enforce = False  # switched on once the world is built; the build itself is trusted
+        self.total_bytes = 0
 
     # -- paths ---------------------------------------------------------
     @staticmethod
@@ -32,16 +36,37 @@ class VirtualFS:
         return posixpath.normpath(p) if p else cwd
 
     # -- building ------------------------------------------------------
+    def _room(self, new_nodes: int, new_bytes: int) -> None:
+        if not self.enforce:
+            return
+        if new_bytes > MAX_FILE:
+            raise Limit("file_too_large", "File too large", 1)
+        if len(self.nodes) + new_nodes > MAX_NODES or self.total_bytes + new_bytes > MAX_VFS_BYTES:
+            raise Limit("no_space", "No space left on device", 1)
+
     def add_dir(self, path: str) -> None:
         path = posixpath.normpath(path)
-        while path not in self.nodes:
-            self.nodes[path] = Node("dir")
-            path = posixpath.dirname(path)
+        if len(path) > MAX_PATH:
+            raise Limit("path_too_long", "File name too long", 1)
+        missing = []
+        p = path
+        while p not in self.nodes:
+            missing.append(p)
+            p = posixpath.dirname(p)
+        self._room(len(missing), 0)
+        for m in missing:
+            self.nodes[m] = Node("dir")
 
     def add_file(self, path: str, content: str = "", writable: bool = True) -> None:
         path = posixpath.normpath(path)
+        old = self.nodes.get(path)
+        old_size = len(old.content) if old else 0
+        self._room(0 if old else 1, max(0, len(content) - old_size) if old else len(content))
+        if len(content) > MAX_FILE and self.enforce:
+            raise Limit("file_too_large", "File too large", 1)
         self.add_dir(posixpath.dirname(path))
         self.nodes[path] = Node("file", content, writable)
+        self.total_bytes += len(content) - old_size
 
     def add_socket(self, path: str) -> None:
         path = posixpath.normpath(path)
@@ -90,5 +115,6 @@ class VirtualFS:
         if len(victims) > 1 and not recursive:
             return False
         for v in victims:
+            self.total_bytes -= len(self.nodes[v].content)
             del self.nodes[v]
         return True

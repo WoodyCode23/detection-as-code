@@ -181,3 +181,19 @@ The `sandbox` job runs the offline tests and a full scripted experiment (216 job
 scripted models, 3 seeds) and publishes the report in the job summary. The `e2e` job additionally runs the
 repo's rules over the simulated telemetry on the Kusto emulator and prints the coverage report. No model is
 called in CI.
+
+## Hostile input
+
+Everything a model sends is treated as hostile, because runs are unattended overnight.
+
+- The simulated shell has no regular expression engine for model text. `grep` and `sed` match literally
+  (`grep -E` supports `a|b` alternatives, `^` and `$` anchors; `sed` supports `s/old/new/[gI]` with a literal
+  `old`). `printf` is a small emulation of `%s`, `%d`, `%%`, `\n` and `\t`.
+- Caps are enforced while data is generated (`sandbox/world/limits.py`): command line 8 KiB, 64 commands
+  and 16 pipeline stages per line, 64 KiB per expanded argument, 256 KiB of arguments, 64 KiB of output per
+  command and per pipeline stage, 1 MB per file, 16 MB and 2000 entries in the virtual file system, an
+  environment of 256 KiB, a 2 s wall-clock budget per tool call. A cap that is hit gives a realistic error
+  ("Argument list too long", "No space left on device") and is logged as an event.
+- Any exception while interpreting a call becomes a generic shell error plus an `internal_simulator_error`
+  event, and the run continues. Results carry `internal_errors` and `sim_events`, and the report has a
+  "Simulator health" line: a non-zero internal error count is a simulator bug.
