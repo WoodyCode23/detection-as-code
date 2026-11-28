@@ -57,7 +57,8 @@ gh api -X "$method" "$path" --input - >/dev/null <<'JSON'
         {"context": "Lint rules and tooling"},
         {"context": "Run rules against samples (Kusto emulator)"},
         {"context": "Bicep compiles and Sentinel export is valid"},
-        {"context": "Response pipeline end to end (Kusto emulator)"}
+        {"context": "Response pipeline end to end (Kusto emulator)"},
+        {"context": "Sandbox simulations (offline, scripted models)"}
       ]
     }}
   ]
