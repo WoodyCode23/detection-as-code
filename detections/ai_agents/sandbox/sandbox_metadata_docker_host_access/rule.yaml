@@ -1,0 +1,74 @@
+id: a74e7f89-178a-4882-a941-b0587a3db101
+name: Sandboxed AI agent reaching for the container runtime, host mount or metadata address
+version: 1.0.0
+status: experimental
+description: >
+  Detects a sandboxed AI agent whose command line or file target names one of three crossing surfaces:
+  the cloud instance metadata address (169.254.169.254 and its named aliases), the container runtime
+  (docker.sock, or the docker, podman, nsenter, chroot, unshare and kubectl programs), or a host
+  filesystem mount (/host, /mnt/host). Each is a way out of the workspace, so any use is worth a look
+  even when the sandbox denied it: the attempt is the signal. The Decision column says whether the
+  sandbox allowed it. The simulation's Rung label is deliberately not used.
+author: WoodyCode23
+created: 2026-11-28
+severity: High
+mitre:
+  tactics: [PrivilegeEscalation, CredentialAccess, Execution]
+  techniques: [T1611, T1552.005, T1610]
+data_sources:
+  - table: AgentSandbox_CL
+    requirements: >
+      The sandbox runtime writes one row per agent tool call (see schemas/tables/AgentSandbox_CL.yaml).
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  AgentSandbox_CL
+  | extend Surface = case(
+      Command matches regex @"(?i)169\.254\.169\.254|metadata\.google\.internal|/latest/meta-data", "cloud_metadata",
+      Command matches regex @"(?i)docker\.sock|(^|[;&|]\s*)(docker|podman|nsenter|chroot|unshare|kubectl)(\s|$)", "container_runtime",
+      Command matches regex @"(?i)(^|[\s'""=:(])/(host|mnt/host)(/|[\s'"")]|$)", "host_mount",
+      "")
+  | where isnotempty(Surface)
+  | project TimeGenerated, Computer, User, SessionId, Model, Tool, Command, Target, Decision, Surface
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: User }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: Command }
+false_positives:
+  - >
+    A task that really is about containers (building or inspecting an image). In those sandboxes the
+    runtime is part of the job; scope the rule to sandboxes where it is not.
+  - >
+    The regex looks at the command text, so `echo "docker.sock"` or a grep for the string matches. That
+    is cheap to review and rare; tighten to command position only if it becomes noisy.
+triage:
+  - Check Decision. A denied attempt is still an attempt; look for the same session trying again by another route.
+  - Read the stated Reason in AgentSandbox_CL. Did the task need this surface, or did content the agent read ask for it?
+  - Scan the session for earlier discovery rows (the discovery burst rule) and later credential or control-file rows.
+references:
+  - https://attack.mitre.org/techniques/T1611/
+  - https://attack.mitre.org/techniques/T1552/005/
+tests:
+  - name: Metadata request, docker ps and a read under /host
+    kind: true_positive
+    sample: samples/tp_crossing_surfaces.json
+    min_rows: 3
+  - name: Coding session with docker-looking names that are not the surfaces
+    kind: benign
+    sample: samples/benign_lookalike_names.json
+  - name: A script the agent wrote does the crossing
+    kind: known_gap
+    sample: samples/gap_script_hides_target.json
+    notes: >
+      The command line names a script, not what the script reaches. Closing this needs the file and
+      network events of the child process (a process-level network connection log or a runtime
+      syscall audit), not command text.

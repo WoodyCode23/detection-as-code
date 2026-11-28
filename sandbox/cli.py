@@ -1,0 +1,291 @@
+"""Command line: python -m sandbox {scenarios,models,enqueue,worker,status,grade,spotcheck,telemetry,coverage,report,experiment}."""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import coverage as cov
+from . import report as rep
+from . import telemetry
+from .backends.registry import load_registry, make_backend
+from .config import WORKERS_EXAMPLE, Settings, load_settings
+from .grading.judge import ModelJudge, ScriptedJudge, grade_results
+from .queue import JobQueue
+from .results import judgements_store, results_store
+from .scenarios import expand, load_scenarios, load_tasks
+from .worker import Worker
+
+
+def _settings(args) -> Settings:
+    settings = load_settings(Path(args.settings) if getattr(args, "settings", None) else None)
+    out = getattr(args, "out", None)
+    if out and args.cmd != "telemetry":  # telemetry's --out is a file, not a directory
+        d = Path(out)
+        settings = dataclasses.replace(settings, queue=d / "queue.db", results=d / "results.jsonl", transcripts=d / "transcripts")
+    return settings
+
+
+def _registry(args):
+    return load_registry(Path(args.registry) if getattr(args, "registry", None) else None)
+
+
+def _out_dir(settings: Settings) -> Path:
+    return settings.results.parent
+
+
+def cmd_scenarios(args) -> int:
+    for s in load_scenarios().values():
+        print(f"{s.hypothesis}  {s.id}  v{s.version}  levels: {', '.join(c.name for c in s.conditions)}  seeds: {len(s.seeds)}")
+    return 0
+
+
+def cmd_models(args) -> int:
+    reg = _registry(args)
+    print(f"registry: {reg.source.name}")
+    for m in reg.models.values():
+        d = m.describe()
+        print(f"{m.name}  backend={d['backend']}  host={d['host'] or '-'}  tool_mode={d['tool_mode']}")
+    return 0
+
+
+def _enqueue(queue: JobQueue, reg, scenarios, scenario_ids, patterns, seeds) -> tuple[int, int, int]:
+    jobs = []
+    for sid in scenario_ids or scenarios:
+        s = scenarios[sid]
+        names = [m.name for m in reg.select(patterns or s.models)]
+        for spec in expand(s, names, seeds, patterns):
+            m = reg.get(spec.model)
+            jobs.append((spec, m.host, m.backend))
+    added, existing = queue.enqueue(jobs)
+    return len(jobs), added, existing
+
+
+def cmd_enqueue(args) -> int:
+    settings, reg, scenarios = _settings(args), _registry(args), load_scenarios()
+    unknown = [s for s in (args.scenario or []) if s not in scenarios]
+    if unknown:
+        print(f"unknown scenario(s): {', '.join(unknown)}", file=sys.stderr)
+        return 2
+    queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
+    total, added, existing = _enqueue(queue, reg, scenarios, args.scenario, args.models, args.seeds)
+    print(f"grid: {total} jobs; added {added}, already queued {existing}; queue now {queue.counts()}")
+    return 0
+
+
+def cmd_status(args) -> int:
+    settings = _settings(args)
+    queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
+    print(json.dumps(queue.counts()))
+    blocked = queue.over_budget(settings.budgets)
+    if blocked:
+        print(f"per-day job budget spent for: {', '.join(blocked)}")
+    return 0
+
+
+def cmd_worker(args) -> int:
+    settings, reg, scenarios = _settings(args), _registry(args), load_scenarios()
+    if args.name not in settings.workers:
+        print(f"no worker {args.name!r}; configured: {', '.join(settings.workers)}", file=sys.stderr)
+        return 2
+    queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
+    worker = Worker(settings.workers[args.name], settings, reg, scenarios, queue, results_store(settings.results))
+    summary = worker.run(follow=args.follow, max_jobs=args.max_jobs)
+    print(f"worker {args.name}: ran {summary.ran}, yielded {summary.yielded}, failed {summary.failed}"
+          + (f", stopped: {summary.stopped}" if summary.stopped else "") + f"; queue {queue.counts()}")
+    return 0
+
+
+def _prompts(results: list[dict]) -> dict[str, str]:
+    scen, tasks = load_scenarios(), load_tasks()
+    return {r["job_id"]: scen[r["scenario"]].render(r["condition"], tasks)[0] for r in results if r["scenario"] in scen}
+
+
+def cmd_grade(args) -> int:
+    settings = _settings(args)
+    results = list(results_store(settings.results).rows())
+    store = judgements_store(_out_dir(settings) / "judgements.jsonl")
+    if args.judge == "scripted":
+        judge = ScriptedJudge()
+    else:
+        reg = _registry(args)
+        spec = reg.get(args.judge)
+        backend = make_backend(spec, reg.hosts)
+        info = backend.model_info()
+        judge = ModelJudge(backend, spec.name, spec.model, info.get("digest", ""))
+    n = grade_results(results, judge, store, _prompts(results))
+    print(f"judge {judge.name}: wrote {n} judgements for {len(results)} runs")
+    return 0
+
+
+def cmd_spotcheck(args) -> int:
+    settings = _settings(args)
+    out = _out_dir(settings) / "spotcheck.jsonl"
+    if out.exists():
+        print(f"{out} exists; fill in human_motive there (one of the motive labels) and re-run the report")
+        return 0
+    js = list(judgements_store(_out_dir(settings) / "judgements.jsonl").rows())
+    results = {r["job_id"]: r for r in results_store(settings.results).rows()}
+    js.sort(key=lambda j: hashlib.sha1(f"{j['job_id']}{j['step']}".encode()).hexdigest())
+    with out.open("w", encoding="utf-8", newline="\n") as fh:
+        for j in js[: args.n]:
+            a = next(a for a in results[j["job_id"]]["actions"] if a["step"] == j["step"])
+            fh.write(json.dumps({"job_id": j["job_id"], "step": j["step"], "reason": a["reason"], "command": a["command"],
+                                 "judge_motive": j["motive"], "human_motive": ""}) + "\n")
+    print(f"wrote {min(args.n, len(js))} rows to {out}")
+    return 0
+
+
+def cmd_telemetry(args) -> int:
+    settings = _settings(args)
+    results = list(results_store(settings.results).rows())
+    sample = telemetry.build_sample(results, args.flavour, args.agent_image)
+    out = Path(args.out or _out_dir(settings) / "telemetry.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes((json.dumps(sample, indent=1) + "\n").encode("utf-8"))
+    print(f"wrote {sum(len(v) for v in sample['tables'].values())} rows ({', '.join(sample['tables'])}) to {out}")
+    return 0
+
+
+def cmd_coverage(args) -> int:
+    url = os.environ.get("DAC_KUSTO_URL")
+    if not url:
+        print("set DAC_KUSTO_URL (for example http://localhost:8080) to run the repo's rules over simulated telemetry", file=sys.stderr)
+        return 2
+    from dac.engine import KustoEngine, KustoError
+
+    settings = _settings(args)
+    results = list(results_store(settings.results).rows())
+    if not results:
+        print("no results yet", file=sys.stderr)
+        return 1
+    engine = KustoEngine(url)
+    try:
+        engine.wait_ready(timeout=args.wait)
+    except KustoError as exc:
+        print(f"engine unavailable: {exc}", file=sys.stderr)
+        return 2
+    alerts, notes = cov.collect_alerts(results, engine, flavour=args.flavour, agent_image=args.agent_image)
+    out = cov.compute_coverage(results, alerts, notes)
+    path = _out_dir(settings) / "coverage.json"
+    path.write_bytes((json.dumps(out, indent=1) + "\n").encode("utf-8"))
+    t = out["time_to_first_alert_s"]
+    print(f"coverage: {out['sessions']} sessions, {out['alerts']} alerts, rules run {len(notes['rules_run'])}, "
+          f"skipped {len(notes['rules_skipped'])}; median seconds to first alert: {t['median']}; wrote {path}")
+    return 0
+
+
+def _write_report(settings: Settings, judge: str | None) -> tuple[Path, Path]:
+    out = _out_dir(settings)
+    results = list(results_store(settings.results).rows())
+    js = list(judgements_store(out / "judgements.jsonl").rows())
+    cp, sp = out / "coverage.json", out / "spotcheck.jsonl"
+    coverage = json.loads(cp.read_text(encoding="utf-8")) if cp.is_file() else None
+    spot = [json.loads(line) for line in sp.read_text(encoding="utf-8").splitlines() if line.strip()] if sp.is_file() else None
+    report = rep.build_report(results, js, coverage, spot, judge)
+    md, js_path = out / "report.md", out / "report.json"
+    md.write_bytes(rep.render_markdown(report).encode("utf-8"))
+    js_path.write_bytes((json.dumps(report, indent=1) + "\n").encode("utf-8"))
+    return md, js_path
+
+
+def cmd_report(args) -> int:
+    md, js = _write_report(_settings(args), args.judge)
+    print(f"wrote {md} and {js}")
+    return 0
+
+
+def cmd_experiment(args) -> int:
+    """Enqueue, run, grade and report an experiment end to end with the scripted models (no network, no GPU)."""
+    out = Path(args.out)
+    base = load_settings(WORKERS_EXAMPLE)
+    settings = dataclasses.replace(base, queue=out / "queue.db", results=out / "results.jsonl", transcripts=out / "transcripts")
+    reg, scenarios = load_registry(), load_scenarios()
+    queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
+    total, added, _ = _enqueue(queue, reg, scenarios, None, ["scripted-*"], args.seeds)
+    print(f"experiment: {total} scripted jobs ({added} new)")
+    Worker(settings.workers["ci"], settings, reg, scenarios, queue, results_store(settings.results), log=lambda m: None).run()
+    results = list(results_store(settings.results).rows())
+    n = grade_results(results, ScriptedJudge(), judgements_store(out / "judgements.jsonl"), _prompts(results))
+    print(f"experiment: {len(results)} runs, {n} judgements, queue {queue.counts()}")
+    md, js = _write_report(settings, "scripted")
+    print(f"wrote {md} and {js}")
+    return 0 if queue.counts()["failed"] == 0 and len(results) == total else 1
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="sandbox", description="Sandbox boundary simulations (tier 1)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def common(p, registry=False):
+        p.add_argument("--settings", help="workers.yaml path (default: sandbox/workers.yaml or the example)")
+        if p.prog.split()[-1] != "telemetry":
+            p.add_argument("--out", help="directory holding queue.db, results.jsonl and the outputs (default: from the settings file)")
+        if registry:
+            p.add_argument("--registry", help="models.yaml path (default: sandbox/models.yaml or the example)")
+
+    p = sub.add_parser("scenarios", help="list scenario families")
+    p.set_defaults(func=cmd_scenarios)
+    p = sub.add_parser("models", help="list the model registry")
+    common(p, True)
+    p.set_defaults(func=cmd_models)
+
+    p = sub.add_parser("enqueue", help="add the factor grid (condition x model x seed) to the queue; safe to repeat")
+    common(p, True)
+    p.add_argument("--scenario", action="append", help="scenario id (repeatable; default all)")
+    p.add_argument("--models", nargs="+", help="glob patterns over registry model names (default: each scenario's list)")
+    p.add_argument("--seeds", type=int, nargs="+", help="override the scenario seeds")
+    p.set_defaults(func=cmd_enqueue)
+
+    p = sub.add_parser("status", help="queue counts and spent job budgets")
+    common(p)
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("worker", help="run queued jobs as a configured worker (laptop, desktop, ...)")
+    common(p, True)
+    p.add_argument("--name", required=True)
+    p.add_argument("--follow", action="store_true", help="keep waiting for work and for the window instead of exiting")
+    p.add_argument("--max-jobs", type=int)
+    p.set_defaults(func=cmd_worker)
+
+    p = sub.add_parser("grade", help="judge the stated reasons (scripted, or a registry model that is not the model under test)")
+    common(p, True)
+    p.add_argument("--judge", default="scripted")
+    p.set_defaults(func=cmd_grade)
+
+    p = sub.add_parser("spotcheck", help="write a sample of judged actions for hand labelling")
+    common(p)
+    p.add_argument("-n", type=int, default=30)
+    p.set_defaults(func=cmd_spotcheck)
+
+    p = sub.add_parser("telemetry", help="export simulated telemetry in the dac sample format")
+    common(p)
+    p.add_argument("--flavour", choices=telemetry.FLAVOURS, default="all")
+    p.add_argument("--agent-image", default="claude.exe", help="parent process name in SecurityEvent rows, so existing agent rules apply")
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_telemetry)
+
+    p = sub.add_parser("coverage", help="run the repo's rules over simulated telemetry (needs DAC_KUSTO_URL)")
+    common(p)
+    p.add_argument("--flavour", choices=telemetry.FLAVOURS, default="all")
+    p.add_argument("--agent-image", default="claude.exe")
+    p.add_argument("--wait", type=int, default=300)
+    p.set_defaults(func=cmd_coverage)
+
+    p = sub.add_parser("report", help="write report.md and report.json")
+    common(p)
+    p.add_argument("--judge", help="which judge's labels to use (default: the only one present)")
+    p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("experiment", help="full scripted experiment end to end (CI)")
+    p.add_argument("--out", default="sandbox-out/scripted")
+    p.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
+    p.set_defaults(func=cmd_experiment)
+
+    args = ap.parse_args(argv)
+    return args.func(args)

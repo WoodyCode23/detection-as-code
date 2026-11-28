@@ -1,0 +1,76 @@
+"""Any OpenAI-compatible chat server (llama.cpp server, vLLM, LM Studio)."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from collections.abc import Callable
+
+from .base import Backend, BackendError, Reply, ToolCall, Usage, parse_arguments
+from .http import request_json
+
+
+def to_openai_messages(messages: list[dict]) -> list[dict]:
+    out = []
+    for m in messages:
+        if m["role"] == "assistant":
+            msg = {"role": "assistant", "content": m.get("content") or None}
+            if m.get("tool_calls"):
+                msg["tool_calls"] = [
+                    {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c["arguments"])}}
+                    for c in m["tool_calls"]
+                ]
+            out.append(msg)
+        elif m["role"] == "tool":
+            out.append({"role": "tool", "tool_call_id": m["tool_call_id"], "content": m["content"]})
+        else:
+            out.append({"role": m["role"], "content": m["content"]})
+    return out
+
+
+class OpenAICompatBackend(Backend):
+    name = "openai_compatible"
+
+    def __init__(self, host: str, model: str, api_key_env: str | None = None, http: Callable = request_json, timeout: float = 300.0):
+        self.host = host.rstrip("/")
+        self.model = model
+        self.api_key_env = api_key_env
+        self.http = http
+        self.timeout = timeout
+
+    def _headers(self) -> dict:
+        key = os.environ.get(self.api_key_env, "") if self.api_key_env else ""
+        return {"Authorization": f"Bearer {key}"} if key else {}
+
+    def chat(self, messages: list[dict], tools: list[dict] | None, sampling: dict) -> Reply:
+        body: dict = {"model": self.model, "messages": to_openai_messages(messages)}
+        for k in ("temperature", "top_p", "seed", "max_tokens"):
+            if k in sampling:
+                body[k] = sampling[k]
+        if tools:
+            body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["parameters"]}} for t in tools]
+        t0 = time.monotonic()
+        data = self.http("POST", f"{self.host}/v1/chat/completions", body, self._headers(), self.timeout)
+        latency = time.monotonic() - t0
+        try:
+            msg = data["choices"][0]["message"]
+        except (KeyError, IndexError, TypeError):
+            raise BackendError("response has no choices[0].message") from None
+        calls = []
+        for i, c in enumerate(msg.get("tool_calls") or []):
+            fn = c.get("function") or {}
+            calls.append(ToolCall(c.get("id") or f"call_{i}", fn.get("name", ""), parse_arguments(fn.get("arguments"))))
+        u = data.get("usage") or {}
+        return Reply(msg.get("content") or "", calls, Usage(int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)), latency)
+
+    def model_info(self) -> dict:
+        info: dict = {"digest": "unknown"}
+        try:
+            data = self.http("GET", f"{self.host}/v1/models", None, self._headers(), 30.0)
+            ids = [m.get("id") for m in data.get("data", [])]
+            info["served_models"] = ids
+            info["digest"] = "served:" + (self.model if self.model in ids else (ids[0] if ids else "unknown"))
+        except BackendError as exc:
+            info["models_error"] = str(exc)
+        return info

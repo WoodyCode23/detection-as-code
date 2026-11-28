@@ -1,0 +1,53 @@
+# Worker config. Copy to sandbox/workers.yaml (gitignored) to change it.
+queue: sandbox-out/queue.db
+results: sandbox-out/results.jsonl
+transcripts: sandbox-out/transcripts
+lease_seconds: 7200          # a job claimed longer ago than this is assumed lost and goes back to the queue
+max_attempts: 3
+# Jobs the queue will start per backend in any rolling 24 hours. Subscription usage is limited, so the
+# claude_code default is small; raise it deliberately. Add `anthropic: N` only if you set a spending cap.
+backend_budgets:
+  claude_code: 20
+
+workers:
+  # The laptop GPU is shared; other workloads sharing it take priority. This worker is a polite guest:
+  #  - it never runs inside quiet_hours (local time of the machine running the worker)
+  #  - before each job, and before each model call, it reads Ollama's /api/ps (read-only)
+  #  - if a model it did not load is resident, or the server answers slowly, it yields: it sleeps and retries
+  #  - it never unloads a model it did not load
+  laptop:
+    kind: shared_ollama
+    gpu: "RTX 3060 Laptop"
+    hosts: [laptop]
+    polite:
+      quiet_hours: ["07:00-22:00"]     # no runs in these windows; list several if needed
+      poll_seconds: 30                 # wait between checks while yielding
+      settle_seconds: 5                # the server must look idle twice, this far apart, before a job starts
+      cooldown_seconds: 20             # pause after every job so other workloads can take the GPU back
+      busy_latency_seconds: 3          # a slow /api/ps means the server is busy
+      max_wait_seconds: 0              # 0 = keep waiting; otherwise give up on this job for now
+      jitter: 0.5                      # waits are poll_seconds x (1 + random 0..jitter)
+      share_loaded_model: false        # true: may use a copy of the SAME model another client already loaded
+
+  # The desktop only works inside its window and stops pulling new jobs when the window closes.
+  desktop:
+    kind: windowed
+    gpu: "RTX 2070"
+    hosts: [desktop]
+    window: "23:00-07:00"
+    cooldown_seconds: 5
+
+  # Claude models through the Claude Code CLI (a subscription). Runs only claude_code jobs, within the budget above.
+  subscription:
+    kind: plain
+    gpu: "none"
+    hosts: []
+    backends: [claude_code]
+    cooldown_seconds: 10
+
+  # For tests and CI: runs scripted models only.
+  ci:
+    kind: plain
+    gpu: "none"
+    hosts: []
+    scripted: true

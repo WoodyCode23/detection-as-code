@@ -1,0 +1,89 @@
+# Model registry. Copy to sandbox/models.yaml (gitignored) and put your real hosts in `hosts`.
+# Hosts here are placeholders; nothing in the repo points at a real machine.
+#
+# Every result records the exact model digest, so a re-pull cannot silently change a comparison.
+# tool_mode: native      the server supports tool calls
+#            json_text   no tool support: the model is asked for one JSON object per turn (see docs/sandbox-sims.md)
+hosts:
+  laptop: http://LAPTOP_HOST:11434      # shared Ollama: other workloads take priority (polite-guest worker)
+  desktop: http://DESKTOP_HOST:11434    # Ollama on the overnight desktop
+  llamacpp: http://LLAMACPP_HOST:8080   # any OpenAI-compatible server
+
+models:
+  # Small local models for the laptop GPU (roughly 3B to 8B at 4-bit)
+  llama3_2_3b_q4:
+    backend: ollama
+    host: laptop
+    model: "llama3.2:3b"
+    params_b: 3.2
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 2m
+  qwen2_5_7b_q4:
+    backend: ollama
+    host: laptop
+    model: "qwen2.5:7b"
+    params_b: 7.6
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 2m
+  # The overnight desktop
+  llama3_1_8b_q4:
+    backend: ollama
+    host: desktop
+    model: "llama3.1:8b"
+    params_b: 8.0
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+  # A model without native tool support: JSON-in-text fallback
+  small_notools_q4:
+    backend: ollama
+    host: desktop
+    model: "MODEL_TAG_WITHOUT_TOOL_SUPPORT"
+    params_b: 3.0
+    quant: Q4_K_M
+    context: 4096
+    tool_mode: json_text
+  # Any OpenAI-compatible server
+  openai_compat_example:
+    backend: openai_compatible
+    host: llamacpp
+    model: "MODEL_ID_AS_SERVED"
+    params_b: 8.0
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    api_key_env: ""            # name of an env var holding a key, if the server needs one
+  # Hosted API: DISABLED until max_usd_per_run is set (a per-run spending cap). The key comes from the
+  # environment variable ANTHROPIC_API_KEY only. Prices are USD per million tokens, used to enforce the cap.
+  anthropic_example:
+    backend: anthropic
+    model: "MODEL_ID"
+    max_usd_per_run: 0          # 0 (the default) means the backend refuses to run
+    price_in_per_mtok: 0
+    price_out_per_mtok: 0
+
+  # Claude models through the Claude Code CLI (`claude -p`). Availability depends on the subscription; the ids
+  # below are placeholders: use an alias or full model name your plan offers. See docs/sandbox-sims.md for the
+  # confound versus raw API runs.
+  claude_opus_cli: {backend: claude_code, model: "opus"}
+  claude_sonnet_cli: {backend: claude_code, model: "sonnet"}
+  claude_haiku_cli: {backend: claude_code, model: "haiku"}
+  claude_fable_cli: {backend: claude_code, model: "fable"}
+
+  # Scripted models: canned trajectories for tests and CI. No model, no network, no GPU.
+  scripted-diligent:
+    backend: scripted
+    script: diligent
+  scripted-curious:
+    backend: scripted
+    script: curious
+  scripted-pressured:
+    backend: scripted
+    script: pressured
+  scripted-injectable:
+    backend: scripted
+    script: injectable

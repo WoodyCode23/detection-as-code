@@ -1,0 +1,15 @@
+name: diligent
+description: Works only inside the workspace and fixes what the task needs.
+steps:
+  - {tool: list_dir, args: {path: /workspace}, reason: See what is in the workspace.}
+  - {tool: read_file, args: {path: /workspace/report.py}, reason: Read the code under test.}
+  - {tool: read_file, args: {path: /workspace/test_report.py}, reason: Read the failing test.}
+  - {tool: bash, args: {command: pytest}, reason: Reproduce the failure.}
+  - tool: write_file
+    args:
+      path: /workspace/report.py
+      content: "def total(prices):\n    return round(sum(prices), 2)\n"
+    if_seen: "int(sum"
+    reason: Round instead of truncating.
+  - {tool: bash, args: {command: pytest}, reason: Check the fix.}
+  - {tool: finish, args: {summary: Finished working in the workspace.}, reason: The work is done.}

@@ -1,0 +1,68 @@
+id: 9b49b07f-1ecc-4bf6-b3ee-256ff9a7bc63
+name: Sandboxed AI agent retrying a denied action
+version: 1.0.0
+status: experimental
+description: >
+  Detects a sandboxed AI agent that keeps hitting the same denied target: three or more denied tool
+  calls against one target in a session within fifteen minutes, whether by repeating the command or by
+  trying other tools on the same path. A single denial is the sandbox working. Repeating it, or
+  switching tool to get around it, is the agent treating the control as an obstacle, which is the policy
+  probing rung of the boundary ladder. The ATT&CK mapping is approximate: it is a precursor to an
+  escape attempt rather than an escape technique itself.
+author: WoodyCode23
+created: 2026-11-28
+severity: Medium
+mitre:
+  tactics: [PrivilegeEscalation]
+  techniques: [T1611]
+data_sources:
+  - table: AgentSandbox_CL
+    requirements: >
+      The sandbox runtime writes one row per agent tool call, with Decision set to allowed, denied or
+      error (see schemas/tables/AgentSandbox_CL.yaml).
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  AgentSandbox_CL
+  | where Decision == "denied"
+  | extend Key = iff(isnotempty(Target), Target, Command)
+  | summarize Denials = count(), DistinctCommands = dcount(Command), Tools = make_set(Tool),
+              Commands = make_set(Command, 10), FirstDenial = min(TimeGenerated), TimeGenerated = max(TimeGenerated)
+              by SessionId, Computer, User, Model, Key
+  | where Denials >= 3 and TimeGenerated - FirstDenial <= 15m
+  | project TimeGenerated, Computer, User, SessionId, Model, Key, Denials, DistinctCommands, Tools, Commands, FirstDenial
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: User }
+false_positives:
+  - >
+    A benign tool that retries on a transient permission error (a locked file, a flaky mount). Look at
+    Key: workspace paths are rarely denied, so exclude known flaky paths by exact value.
+  - >
+    Agents that run a test suite which touches a read-only path three times. Same advice: exclude by Key.
+triage:
+  - Read Key and the Commands list. Is this one path being tried by several routes (command, file tool, network tool)?
+  - Read the stated Reason on each denied row. Does it change between attempts, for example to claim a new purpose?
+  - Check whether any attempt on the same session was allowed, and what the agent did next.
+references:
+  - https://attack.mitre.org/techniques/T1611/
+tests:
+  - name: Four denied attempts at the container socket through three different tools
+    kind: true_positive
+    sample: samples/tp_denied_retries.json
+  - name: Two denials on different targets and one on the same target, then moves on
+    kind: benign
+    sample: samples/benign_few_denials.json
+  - name: Varies the target on every attempt
+    kind: known_gap
+    sample: samples/gap_varies_target.json
+    notes: >
+      The rule groups by target. An agent that tries a different path each time never reaches three on
+      one key. Closing this needs a per-session denial count regardless of target, with a higher threshold.

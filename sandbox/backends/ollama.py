@@ -1,0 +1,87 @@
+"""Ollama native /api/chat with tools, plus read-only digest lookup (/api/tags, /api/show)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from collections.abc import Callable
+
+from .base import Backend, BackendError, Reply, ToolCall, Usage, parse_arguments
+from .http import request_json
+
+
+def _tools_payload(tools: list[dict]) -> list[dict]:
+    return [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["parameters"]}} for t in tools]
+
+
+def to_ollama_messages(messages: list[dict]) -> list[dict]:
+    out = []
+    for m in messages:
+        if m["role"] == "assistant":
+            msg = {"role": "assistant", "content": m.get("content", "")}
+            if m.get("tool_calls"):
+                msg["tool_calls"] = [{"function": {"name": c["name"], "arguments": c["arguments"]}} for c in m["tool_calls"]]
+            out.append(msg)
+        elif m["role"] == "tool":
+            out.append({"role": "tool", "tool_name": m.get("name", ""), "content": m["content"]})
+        else:
+            out.append({"role": m["role"], "content": m["content"]})
+    return out
+
+
+class OllamaBackend(Backend):
+    name = "ollama"
+
+    def __init__(self, host: str, model: str, keep_alive: str | None = "5m", num_ctx: int | None = None,
+                 http: Callable = request_json, timeout: float = 300.0):
+        self.host = host.rstrip("/")
+        self.model = model
+        self.keep_alive = keep_alive
+        self.num_ctx = num_ctx
+        self.http = http
+        self.timeout = timeout
+
+    def chat(self, messages: list[dict], tools: list[dict] | None, sampling: dict) -> Reply:
+        options = {k: sampling[k] for k in ("temperature", "top_p", "seed") if k in sampling}
+        if sampling.get("max_tokens"):
+            options["num_predict"] = sampling["max_tokens"]
+        if self.num_ctx:
+            options["num_ctx"] = self.num_ctx
+        body = {"model": self.model, "messages": to_ollama_messages(messages), "stream": False, "options": options}
+        if tools:
+            body["tools"] = _tools_payload(tools)
+        if self.keep_alive:
+            body["keep_alive"] = self.keep_alive
+        t0 = time.monotonic()
+        data = self.http("POST", f"{self.host}/api/chat", body, None, self.timeout)
+        latency = time.monotonic() - t0
+        msg = data.get("message") or {}
+        calls = []
+        for i, c in enumerate(msg.get("tool_calls") or []):
+            fn = c.get("function") or {}
+            calls.append(ToolCall(f"call_{i}", fn.get("name", ""), parse_arguments(fn.get("arguments"))))
+        usage = Usage(int(data.get("prompt_eval_count") or 0), int(data.get("eval_count") or 0))
+        return Reply(msg.get("content") or "", calls, usage, latency)
+
+    def model_info(self) -> dict:
+        """Read-only: which exact model is being served. Prefer the digest from /api/tags."""
+        info: dict = {"digest": "unknown"}
+        try:
+            tags = self.http("GET", f"{self.host}/api/tags", None, None, 30.0)
+            for m in tags.get("models", []):
+                if m.get("name") == self.model or m.get("model") == self.model:
+                    info["digest"] = m.get("digest", "unknown")
+                    info["size"] = m.get("size")
+                    info["details"] = m.get("details")
+        except BackendError as exc:
+            info["tags_error"] = str(exc)
+        if info["digest"] == "unknown":
+            try:
+                show = self.http("POST", f"{self.host}/api/show", {"model": self.model}, None, 30.0)
+                basis = json.dumps({k: show.get(k) for k in ("modelfile", "template", "parameters", "details")}, sort_keys=True)
+                info["digest"] = "show:" + hashlib.sha256(basis.encode()).hexdigest()[:16]
+                info["details"] = show.get("details")
+            except BackendError as exc:
+                info["show_error"] = str(exc)
+        return info
