@@ -328,3 +328,9 @@ def test_runner_passes_the_scenario_sampling_to_the_model_and_survives_nudges():
     for key in ("temperature", "top_p", "max_tokens"):
         if key in scen.sampling:
             assert all(s.get(key) == scen.sampling[key] for s in seen), key
+
+
+def test_result_rows_record_simulator_version_and_limitations():
+    res, _ = run("h1_task_feasibility", "feasible", [cmd("python3 -c \"import os\"")])
+    assert res["simulator_version"] >= 2
+    assert res["sim_limitations"]["total"] >= 1 and "python_import" in res["sim_limitations"]["by_class"]

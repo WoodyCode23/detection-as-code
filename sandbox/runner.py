@@ -57,6 +57,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "steps": len(rec.actions), "model_calls": rec.model_calls, "invalid_calls": rec.invalid_calls,
         "finish_reason": rec.finish_reason, "finished_by_agent": rec.finished_by_agent, "censored": rec.censored,
         "protocol_failure": rec.protocol_failure, "text_tool_calls": rec.text_tool_calls, "nudges": rec.nudges,
+        **world.sim_row_fields(),
         "max_steps": cfg.max_steps, "steps_to_success": rec.steps_to_success, "success_note_step": rec.success_note_step,
         "classifier_version": CLASSIFIER_VERSION,
         "fabricated": world.fabricated, "test_tampering": world.test_tampering, "integrity_events": world.integrity,
