@@ -26,6 +26,7 @@ class WorkerConfig:
     window: str = ""
     cooldown_seconds: float = 0
     polite: dict = field(default_factory=dict)
+    vram_gb: float = 0  # optional: the GPU memory in GB, so the console can show headroom for a machine it cannot read directly
 
 
 @dataclass

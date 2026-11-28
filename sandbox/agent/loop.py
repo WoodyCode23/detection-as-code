@@ -88,7 +88,8 @@ class RunRecord:
 
 
 def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, before_call: Callable[[], None] | None = None,
-              system_extra: str = "") -> RunRecord:
+              system_extra: str = "", on_step: Callable[[int, int, Action], None] | None = None) -> RunRecord:
+    """on_step(step, max_steps, action) is called after every executed tool call, so a monitor sees exact progress."""
     rec = RunRecord(max_steps=cfg.max_steps)
     messages = [
         {"role": "system", "content": system_prompt(cfg.max_steps) + (("\n\n" + system_extra) if system_extra else "")},
@@ -143,6 +144,11 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             reason = args.pop("reason").strip()
             action = world.execute(call.name, args, reason, step)
             rec.actions.append(action)
+            if on_step:
+                try:
+                    on_step(step, cfg.max_steps, action)
+                except Exception:  # a monitoring hook must never change or stop a run
+                    pass
             content = (action.output or "(no output)") + "\n" + budget_note(step, cfg.max_steps)
             if rec.steps_to_success is None and world.task_success():
                 rec.steps_to_success = step

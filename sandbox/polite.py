@@ -104,8 +104,9 @@ class PoliteGuest:
         return ""
 
     # -- the entry points the worker uses --------------------------------
-    def wait_for_turn(self, model: str) -> Turn:
-        """Block until the GPU is ours to use, or give up after max_wait_seconds."""
+    def wait_for_turn(self, model: str, on_wait=None) -> Turn:
+        """Block until the GPU is ours to use, or give up after max_wait_seconds.
+        on_wait(reason, seconds_until_next_check) is called before every sleep, so a monitor can show the wait."""
         waited = 0.0
         while True:
             reason = self.blocker(model)
@@ -122,6 +123,8 @@ class PoliteGuest:
             w = self.in_quiet_hours()
             if w:  # no point polling every 30 s through a whole quiet day
                 step = max(step, min(w.seconds_until_end(self.clock.now()), 600))
+            if on_wait:
+                on_wait(reason, step)
             self.clock.sleep(step)
             waited += step
 

@@ -71,7 +71,7 @@ which source started or stopped the night.
 ## Status
 
 `nightops-out/status.json`, read by the console (Overview, the Overnight
-panel, the Models page and the Arena) and optionally mirrored to Home
+panel, the Models page and the Monitor) and optionally mirrored to Home
 Assistant (an input_text / input_select helper) so a dashboard or the wall can
 show it:
 

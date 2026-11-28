@@ -11,6 +11,7 @@ function overnightCard() {
     try { d = await api("/api/overnight"); } catch (e) { return; }
     clear(box);
     box.appendChild(h("h2", {}, "Overnight mode"));
+    box.appendChild(h("p", { class: "sub" }, h("a", { href: "#/monitor" }, "Open the run monitor"), " to watch what is running, how far along it is and what needs attention."));
     if (!d.installed) { box.appendChild(h("p", { class: "muted" }, d.message || "Overnight controller not installed.")); return; }
     if (d.error) { box.appendChild(h("p", { class: "err" }, "The controller did not answer: " + d.error)); return; }
     const st = d.status || { state: "idle", jobs: {}, workers: {}, power: {} };

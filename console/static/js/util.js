@@ -131,7 +131,7 @@ export function kql(text) {
   return out;
 }
 
-// A one-line notice that an overnight run is under way (shown on Arena and Models). Null when nothing is running.
+// A one-line notice that an overnight run is under way (shown on Models). Null when nothing is running.
 export function overnightBanner(st) {
   if (!st || !["preflight", "running", "wrapping_up"].includes(st.state)) return null;
   const j = st.jobs || {};

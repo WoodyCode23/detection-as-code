@@ -43,7 +43,7 @@ from soar.clock import FakeClock
 from soar.model import Incident
 from soar.playbooks import load_playbooks
 
-from . import arena_data, models_view, overnight
+from . import models_view, monitor, overnight
 from .context import Context
 from .security import PathRefused, confine
 
@@ -439,8 +439,8 @@ def models_get(ctx: Context, req: Req) -> dict:
     return {**models_view.build(ctx), "overnight": overnight.status_only(ctx)}
 
 
-def arena_get(ctx: Context, req: Req) -> dict:
-    return {**arena_data.build(ctx), "overnight": overnight.status_only(ctx)}
+def monitor_get(ctx: Context, req: Req) -> dict:
+    return monitor.build(ctx)
 
 
 def overnight_get(ctx: Context, req: Req) -> dict:
@@ -694,7 +694,7 @@ GET = [
     (r"^/api/overnight$", overnight_get),
     (r"^/api/overnight/report$", overnight_report),
     (r"^/api/models$", models_get),
-    (r"^/api/arena$", arena_get),
+    (r"^/api/monitor$", monitor_get),
     (r"^/api/deploy$", deploy_get),
     (r"^/api/jobs/([0-9a-f]{12})$", get_job),
 ]

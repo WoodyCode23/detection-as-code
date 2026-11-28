@@ -18,6 +18,7 @@ workers:
   laptop:
     kind: shared_ollama
     gpu: "RTX 3060 Laptop"
+    vram_gb: 6                         # optional: lets the console show VRAM headroom for a machine it cannot read directly
     hosts: [laptop]
     polite:
       quiet_hours: ["07:00-22:00"]     # no runs in these windows; list several if needed
@@ -33,6 +34,7 @@ workers:
   desktop:
     kind: windowed
     gpu: "RTX 2070"
+    vram_gb: 8
     hosts: [desktop]
     window: "23:00-07:00"
     cooldown_seconds: 5

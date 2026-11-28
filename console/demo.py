@@ -37,6 +37,7 @@ from soar import simulate as sim
 from soar.model import Incident
 
 from .context import Context
+from .demo_live import DemoSysStats
 
 EXAMPLES = REPO_ROOT / "response" / "examples"
 TODAY = dt.date(2026, 11, 27)
@@ -67,7 +68,7 @@ def _sandbox(root: Path, seeds: tuple = (1, 2, 3)) -> None:
     queue.close()
 
 
-def _arena_queue(root: Path) -> None:
+def _busy_queue(root: Path) -> None:
     """Pretend machines are busy: queue jobs for the example registry's local models in several states (no model is called)."""
     reg = load_registry(EXAMPLE_PATH)
     q = JobQueue(root / "sandbox" / "queue.db")
@@ -259,8 +260,9 @@ def build_demo_context(seeds: tuple = (1, 2, 3)) -> Context:
     _reviews(src)
     _intel(root / "intel")
     _soar(root / "soar" / "state")
-    _arena_queue(root)
+    _busy_queue(root)
     (root / "lineup.yaml").write_text(DEMO_LINEUP, encoding="utf-8")
     return Context(repo=REPO_ROOT, demo=True, src=src, intel_out=root / "intel", soar_dirs=[root / "soar" / "state"], build_dir=root / "build",
                    runbook_progress=root / "runbook.json", runbook_doc=REPO_ROOT / "docs" / "trial-runbook.md", demo_ollama=True,
-                   lineup_path=root / "lineup.yaml", http=demo_http, nightops=DemoNightops())
+                   lineup_path=root / "lineup.yaml", http=demo_http, nightops=DemoNightops(),
+                   sysstats=DemoSysStats(), local_workers=("desktop",))

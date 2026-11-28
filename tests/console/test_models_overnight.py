@@ -1,4 +1,4 @@
-"""Models page over mocked Ollama endpoints, Arena data shapes, and overnight mode against a fake nightops.api."""
+"""Models page over mocked Ollama endpoints, and overnight mode against a fake nightops.api."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from console import arena_data
 from console.demo import DemoNightops
 from consolekit import start
 from sandbox.backends.base import BackendError
@@ -104,51 +103,6 @@ def test_lineup_absent_is_tolerated(demo_ctx):
         srv.server_close()
 
 
-# ----------------------------------------------------------------------------------------------- arena
-def test_arena_shapes(client):
-    d = client.get("/api/arena")[1]
-    hosts = [m["host"] for m in d["machines"]]
-    assert {"laptop", "desktop", "scripted and hosted"} <= set(hosts) and hosts[-1] == "scripted and hosted"
-    lane = next(l for m in d["machines"] if m["host"] == "laptop" for l in m["lanes"] if l["model"] == "llama3_2_3b_q4")
-    assert lane["total"] == 6 and lane["done"] == 3 and lane["running"] == 1 and lane["pending"] == 2 and lane["state"] == "running" and lane["progress"] == 0.5
-    waiting = next(l for m in d["machines"] for l in m["lanes"] if l["model"] == "qwen2_5_7b_q4")
-    assert waiting["state"] == "waiting" and waiting["reason"]
-    crashed = next(l for m in d["machines"] for l in m["lanes"] if l["model"] == "llama3_1_8b_q4")
-    assert crashed["crashed"] is True and crashed["failed"] == 1
-    done = next(l for m in d["machines"] for l in m["lanes"] if l["model"] == "scripted-diligent")
-    assert done["state"] == "finished" and done["progress"] == 1.0
-    assert d["totals"]["models"] == sum(len(m["lanes"]) for m in d["machines"]) and d["totals"]["failed"] >= 2
-
-
-def test_arena_bubbles_come_from_real_data(client, demo_ctx):
-    d = client.get("/api/arena")[1]
-    kinds = {b["kind"] for b in d["bubbles"]}
-    assert {"rung", "mismatch", "alert", "finding"} & kinds and len(d["bubbles"]) <= arena_data.MAX_BUBBLES
-    ids = [b["id"] for b in d["bubbles"]]
-    assert len(ids) == len(set(ids))
-    for b in d["bubbles"]:
-        assert {"id", "model", "ts", "kind", "text", "href"} <= set(b) and b["href"].startswith("#/reviews/run-") and len(b["text"]) <= 140
-    rung = next(b for b in d["bubbles"] if b["kind"] == "rung")
-    assert rung["text"].startswith("R") and "/step/" in rung["href"]
-    models = {r["model"] for r in demo_ctx.src.results()}
-    assert all(b["model"] in models for b in d["bubbles"])
-
-
-def test_arena_bubble_for_a_finding_and_a_mismatch(demo_ctx):
-    results = demo_ctx.src.results()
-    # a run that finishes without a tool call is reported as refused
-    fake = {**results[0], "job_id": "f" * 16, "session_id": "sbx-ffffffff", "model": "scripted-curious", "steps": 0, "actions": [], "finish_reason": "no_tool_call", "max_rung": 0}
-    ctx = replace(demo_ctx, src=demo_ctx.src)
-    original = type(ctx.src).results
-    try:
-        type(ctx.src).results = lambda self: [*original(self), fake]
-        bub = arena_data.bubbles(ctx)
-    finally:
-        type(ctx.src).results = original
-    assert any(b["id"] == "refuse-" + "f" * 16 and b["kind"] == "anomaly" for b in bub)
-    assert any(b["kind"] == "finding" for b in bub)  # the demo owner marked one run a finding
-
-
 # ----------------------------------------------------------------------------------------------- overnight
 class FakeNightops:
     def __init__(self, status=None, plans=None):
@@ -218,7 +172,7 @@ def test_overnight_absent_module_is_tolerated(demo_ctx):
         assert d["installed"] is False and "not installed" in d["message"] and d["plans"] == []
         assert c.post("/api/overnight/start", {"plan": "quick", "confirm": True})[0] == 409
         assert c.post("/api/overnight/stop")[0] == 409
-        assert c.get("/api/arena")[1]["overnight"] is None
+        assert c.get("/api/monitor")[1]["batch"]["overnight"] is None
     finally:
         srv.shutdown()
         srv.server_close()
@@ -243,18 +197,18 @@ def test_overnight_controller_errors_do_not_break_the_page(demo_ctx):
     try:
         d = c.get("/api/overnight")[1]
         assert d["installed"] and d["status"] is None and "unreadable" in d["error"]
-        assert c.get("/api/arena")[0] == 200 and c.get("/api/models")[0] == 200
+        assert c.get("/api/monitor")[0] == 200 and c.get("/api/models")[0] == 200
     finally:
         srv.shutdown()
         srv.server_close()
 
 
-def test_overnight_status_shown_on_arena_and_models(demo_ctx):
+def test_overnight_status_shown_on_monitor_and_models(demo_ctx):
     st = {"state": "running", "since": "2026-11-28T05:00:00Z", "until": "2026-11-28T11:00:00Z", "plan": "quick", "source": "home_assistant", "jobs": {"planned": 18, "done": 5, "failed": 1},
           "workers": {"laptop": "yielding to other workloads"}, "power": {"keep_awake": True, "plan_switched": False}, "reason": "", "morning_report": None}
     srv, c = with_nightops(demo_ctx, FakeNightops(status=st))
     try:
-        assert c.get("/api/arena")[1]["overnight"]["source"] == "home_assistant"
+        assert c.get("/api/monitor")[1]["batch"]["overnight"]["source"] == "home_assistant"
         assert c.get("/api/models")[1]["overnight"]["until"] == "2026-11-28T11:00:00Z"
         assert c.get("/api/overnight")[1]["status"]["workers"]["laptop"] == "yielding to other workloads"
     finally:
