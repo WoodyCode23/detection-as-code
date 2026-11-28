@@ -97,8 +97,16 @@ def test_the_sandbox_package_still_launches_nothing_except_claude_code():
 
 # -- shipped files --------------------------------------------------------------------------------------------------------
 
-SHIPPED = [*sorted((ROOT / "nightops").glob("*.py")), *sorted((ROOT / "overnight").rglob("*.yaml")), ROOT / "docs" / "overnight.md",
-           ROOT / "scripts" / "nightops-task.ps1"]
+def _committed(paths):
+    """Only files that can be committed: the real config and local plans are gitignored and hold real hosts."""
+    from dac.hygiene import gitignore_patterns, is_ignored
+
+    pats = gitignore_patterns(ROOT)
+    return [q for q in paths if not is_ignored(q.relative_to(ROOT).as_posix(), pats)]
+
+
+SHIPPED = _committed([*sorted((ROOT / "nightops").glob("*.py")), *sorted((ROOT / "overnight").rglob("*.yaml")),
+                      ROOT / "docs" / "overnight.md", ROOT / "scripts" / "nightops-task.ps1"])
 
 
 @pytest.mark.parametrize("p", SHIPPED, ids=lambda p: str(p.relative_to(ROOT)))
