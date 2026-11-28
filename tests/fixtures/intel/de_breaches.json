@@ -1,0 +1,36 @@
+[
+ {
+  "company_name": "Prism Medical Products, LLC",
+  "date_of_breach": "2026-10-18T00:00:00.000",
+  "breach_discovered": "2026-10-19T00:00:00.000",
+  "date_of_notice": "2026-11-20T00:00:00.000",
+  "de_residents_affected": "3912",
+  "information_breached": "SSN, MedTreatment, HealthID, DriverLicense, Passport, MedHistory",
+  "sample_of_notice": {
+   "url": "https://attorneygeneral.delaware.gov/wp-content/uploads/sites/50/2026/11/Impacted-Individual-Sample-Letter.pdf"
+  }
+ },
+ {
+  "company_name": "Employer Solutions Staffing Group",
+  "date_of_breach": "2026-01-13T00:00:00.000",
+  "breach_discovered": "2026-10-13T00:00:00.000",
+  "date_of_notice": "2026-11-12T00:00:00.000",
+  "de_residents_affected": "678",
+  "total_affected": "622126",
+  "information_breached": "SSN, MedTreatment, HealthID, FinInfo",
+  "sample_of_notice": {
+   "url": "https://attorneygeneral.delaware.gov/wp-content/uploads/sites/50/2026/11/Employer-Solutions-Staffing-Group-Notice-of-Data-Event-DE-1.pdf"
+  }
+ },
+ {
+  "company_name": "Vanguard Group, Inc. ",
+  "date_of_breach": "2026-07-29T00:00:00.000",
+  "breach_discovered": "2026-10-16T00:00:00.000",
+  "date_of_notice": "2026-11-06T00:00:00.000",
+  "de_residents_affected": "640",
+  "information_breached": "SSN",
+  "sample_of_notice": {
+   "url": "https://attorneygeneral.delaware.gov/wp-content/uploads/sites/50/2026/11/ELN-28726-Vanguard-Group-Ad-CM-3y-L2-r7prf.pdf"
+  }
+ }
+]

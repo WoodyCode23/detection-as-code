@@ -1,0 +1,63 @@
+# Public security-disclosure sources, by level. Every entry is structured data
+# from a government body; none is a news or blog feed.
+#
+# Adding a local source: add a `socrata` or `ckan` entry and map the dataset's
+# column names. Find datasets with the Socrata discovery API
+# (https://api.us.socrata.com/api/catalog/v1?q=data%20breach&only=datasets) or a
+# CKAN portal's package_search. Check the columns first:
+#   curl 'https://<domain>/resource/<dataset>.json?$limit=2'
+
+# How far back to look for disclosures.
+lookback_days: 180
+
+sources:
+  # Federal: material cybersecurity incidents reported by public companies.
+  # Needs SEC_USER_AGENT in the environment (SEC fair access policy).
+  - id: sec-edgar-8k-1-05
+    type: edgar_8k_item_105
+    level: federal
+
+  # Federal: HHS OCR breach portal. No stable machine-readable export (see
+  # intel/disclosures/hhs.py), so this is a documented stub.
+  - id: hhs-ocr-breaches
+    type: hhs_ocr_stub
+    level: federal
+
+  # State: Washington Attorney General, data breach notifications.
+  # Verified 2026-11: https://data.wa.gov/resource/sb4j-ca4h.json
+  - id: wa-ag-breach-notifications
+    type: socrata
+    level: state
+    domain: data.wa.gov
+    dataset: sb4j-ca4h
+    org_field: name
+    date_field: datesubmitted
+    description_fields: [databreachcause, washingtoniansaffected, industrytype]
+    url: https://data.wa.gov/d/sb4j-ca4h
+
+  # State: Delaware Department of Justice, data security breach database.
+  # Verified 2026-11: https://data.delaware.gov/resource/dir6-wx8v.json
+  - id: de-doj-breach-database
+    type: socrata
+    level: state
+    domain: data.delaware.gov
+    dataset: dir6-wx8v
+    org_field: company_name
+    date_field: date_of_notice
+    description_fields: [de_residents_affected, information_breached]
+    url_field: sample_of_notice
+    url: https://data.delaware.gov/d/dir6-wx8v
+
+  # Local: template, disabled. Copy it for a city or county security-incident
+  # dataset (Socrata) or a CKAN datastore resource (type: ckan, dataset: the
+  # resource id). Only org_field and date_field are required.
+  - id: example-city-incidents
+    type: socrata
+    level: local
+    enabled: false
+    domain: data.example-city.gov
+    dataset: abcd-1234
+    org_field: organization
+    date_field: reported_date
+    description_fields: [incident_type]
+    url: https://data.example-city.gov/d/abcd-1234

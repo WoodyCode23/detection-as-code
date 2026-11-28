@@ -4,3 +4,10 @@ __pycache__/
 .pytest_cache/
 results/
 .dac-denylist
+
+# intel module: a real stack, its inventories and its vulnerability report
+# must never be committed to this public repo (only the *.example.yaml files).
+intel/stack/stack.yaml
+intel/stack/vendors.yaml
+intel/stack/inventory/
+intel-out/
