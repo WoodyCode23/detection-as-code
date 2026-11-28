@@ -139,7 +139,7 @@ class Worker:
                 s.stopped = "deferred (polite guest gave up waiting)"
                 break
             if outcome == "ran" and self._cooldown():
-                self._sleep("idle", "cooling down between jobs", self._cooldown())
+                self._sleep("running", "cooling down between jobs", self._cooldown())
         for host_key, guard in self._guards.items():
             for model in list(guard.loaded_by_us):
                 guard.release(model)

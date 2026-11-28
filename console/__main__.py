@@ -47,6 +47,9 @@ def main(argv=None) -> int:
 
         print("building demo data (scripted models and example incidents)...", flush=True)
         ctx = build_demo_context()
+        from .demo_live import start_demo_driver
+
+        start_demo_driver(ctx)  # pretend machines that claim and step through demo jobs, so the Monitor moves
     else:
         ctx = real_context(args.emulator_url or cfg.emulator_url)
     srv = make_server(ctx, policy, args.host)

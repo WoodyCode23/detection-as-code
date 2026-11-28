@@ -57,6 +57,13 @@ class Context:
     http: Callable = request_json  # (method, url, body, headers, timeout) -> dict; tests and demo mode replace it
     jobs: dict = field(default_factory=dict)
     jobs_lock: threading.Lock = field(default_factory=threading.Lock)
+    # The run monitor: this computer's stats sampler (None: made on first use), which workers run on this computer
+    # (None: read from the overnight config), small caches (results file, Ollama probes) and their lock.
+    sysstats: object = None
+    local_workers: tuple | None = None
+    models_dir: str | None = None
+    cache: dict = field(default_factory=dict)
+    cache_lock: threading.Lock = field(default_factory=threading.Lock)
 
     @property
     def store(self) -> ReviewStore:

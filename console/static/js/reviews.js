@@ -3,8 +3,18 @@ import { state, h, add, clear, api, act, toast, when, enc, statusChip, rungChip,
 const STATUSES = ["finding", "investigate", "retry", "ok", "dismissed"];
 const filters = { status: "unreviewed", type: "", scenario: "", model: "", rung: "", q: "", offset: 0 };
 
+// A link such as #/reviews?model=x&scenario=y (from the Monitor's results matrix) opens the list with those filters on.
+function applyHashFilters() {
+  const q = (location.hash.split("?")[1] || "");
+  if (!q) return;
+  const p = new URLSearchParams(q);
+  for (const k of ["model", "scenario"]) if (p.get(k)) filters[k] = p.get(k);
+  if (p.get("model") || p.get("scenario")) { filters.status = ""; filters.type = "run"; filters.offset = 0; }
+}
+
 // ------------------------------------------------------------------------------------------ list
 export async function reviewList(root) {
+  applyHashFilters();
   const head = h("div", { class: "page-head" }, h("h1", {}, "Reviews"), h("span", { class: "spacer" }),
     h("button", { class: "btn ghost", type: "button", onclick: exportOpen }, "Export open items"));
   const pills = h("div", { class: "chips", role: "group", "aria-label": "Status" });

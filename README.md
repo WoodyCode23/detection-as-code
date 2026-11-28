@@ -146,12 +146,17 @@ and leave notes that export back to the engineering sessions.
 
 ```bash
 python -m console            # http://127.0.0.1:8790/
-python -m console --demo     # example and scripted data only
+python -m console --demo     # example and scripted data only (the Monitor moves on its own)
 python -m reviews writeup    # drafts into reviews-out/writeups/
 python -m reviews export     # reviews-out/open-items.md
 ```
 
 ![Console overview](docs/img/console-overview.png)
+
+The **Monitor** page shows live what the sandbox workers are doing, how far along the run is, how much memory, VRAM and
+disk headroom each machine has and what needs attention, on a desktop or a phone:
+
+![Run monitor](docs/img/monitor-desktop.png)
 
 Security model, phone setup over `tailscale serve`, and the review workflow: [docs/console.md](docs/console.md).
 

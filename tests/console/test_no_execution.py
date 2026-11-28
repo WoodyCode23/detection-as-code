@@ -55,9 +55,27 @@ def test_text_grep():
     assert not hits, hits
 
 
+# The one exception: sysstats.py reads this computer's memory, CPU and GPU numbers through ctypes (GlobalMemoryStatusEx,
+# GetSystemTimes, NVML). It is the only file that may import ctypes, and it may not import anything else on the list.
+CTYPES_USER = Path(console.__file__).resolve().parent / "sysstats.py"
+
+
 def test_forbidden_modules_not_imported():
-    bad = [f"{p.name} imports {m}" for p in FILES for m in sorted(_imports(_tree(p)) & FORBIDDEN_MODULES)]
+    bad = []
+    for p in FILES:
+        allowed = {"ctypes"} if p == CTYPES_USER else set()
+        bad += [f"{p.name} imports {m}" for m in sorted((_imports(_tree(p)) & FORBIDDEN_MODULES) - allowed)]
     assert not bad, bad
+
+
+def test_ctypes_is_used_only_by_sysstats_and_only_for_read_only_system_information():
+    users = [p.name for p in FILES if "ctypes" in _imports(_tree(p))]
+    assert users == ["sysstats.py"]
+    t = _tree(CTYPES_USER)
+    names = {n.attr for n in ast.walk(t) if isinstance(n, ast.Attribute)}
+    assert names >= {"GlobalMemoryStatusEx", "GetSystemTimes"}
+    assert not names & {"CreateProcessW", "ShellExecuteW", "WinExec", "system", "popen", "LoadLibraryW", "VirtualAlloc", "CreateRemoteThread"}
+    assert "nvidia-smi" not in CTYPES_USER.read_text(encoding="utf-8")  # no shelling out to a tool, ever
 
 
 def _full_names(tree):

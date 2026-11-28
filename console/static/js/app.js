@@ -7,10 +7,12 @@ import { intel } from "./intel.js";
 import { response, responseRun } from "./response.js";
 import { deploy } from "./deploy.js";
 import { models } from "./models.js";
-import { arena } from "./arena.js";
+import { monitor } from "./monitor.js";
 
-const MAIN = [["overview", "Overview"], ["reviews", "Reviews"], ["sandbox", "Sandbox"], ["rules", "Rules"]];
-const MORE = [["intel", "Intel"], ["response", "Response"], ["models", "Models"], ["arena", "Arena"], ["deploy", "Deploy"]];
+const MAIN = [["overview", "Overview"], ["monitor", "Monitor"], ["reviews", "Reviews"], ["sandbox", "Sandbox"], ["rules", "Rules"]];
+const MORE = [["intel", "Intel"], ["response", "Response"], ["models", "Models"], ["deploy", "Deploy"]];
+// Old links keep working: the Arena page became the Monitor.
+const REDIRECTS = { arena: "monitor" };
 const app = document.getElementById("app");
 
 function buildNav() {
@@ -46,12 +48,14 @@ const routes = {
   response: (p, r) => (p[0] ? responseRun(r, decodeURIComponent(p[0])) : response(r)),
   deploy: (p, r) => deploy(r),
   models: (p, r) => models(r),
-  arena: (p, r) => arena(r),
+  monitor: (p, r) => monitor(r),
 };
 
 let token = 0;
 async function route() {
-  const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("/");
+  const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("?")[0].split("/");
+  if (REDIRECTS[parts[0]]) { location.replace("#/" + REDIRECTS[parts[0]]); return; }
+  document.body.classList.remove("m-page");
   const section = routes[parts[0]] ? parts[0] : "overview";
   const rest = parts.slice(1);
   const detail = rest.length > 0 && (section === "reviews" || section === "sandbox" || section === "rules" || section === "response");
