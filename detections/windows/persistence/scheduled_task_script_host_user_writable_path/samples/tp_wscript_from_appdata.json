@@ -1,0 +1,20 @@
+{
+  "description": "A logon-triggered task that runs wscript.exe on a script in the user's roaming profile (task XML entity-escaped, as the real table stores it).",
+  "provenance": "synthetic: hand-written in the shape of real 4698 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T19:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4698,
+        "Activity": "4698 - A scheduled task was created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x4a1b2",
+        "TaskName": "\\LabSync",
+        "EventData": "<EventData xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><Data Name=\"SubjectUserName\">labuser</Data><Data Name=\"SubjectDomainName\">LAB</Data><Data Name=\"SubjectLogonId\">0x4a1b2</Data><Data Name=\"TaskName\">\\LabSync</Data><Data Name=\"TaskContent\">&lt;?xml version=\"1.0\" encoding=\"UTF-16\"?&gt;&lt;Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"&gt;&lt;Triggers&gt;&lt;LogonTrigger&gt;&lt;Enabled&gt;true&lt;/Enabled&gt;&lt;/LogonTrigger&gt;&lt;/Triggers&gt;&lt;Actions Context=\"Author\"&gt;&lt;Exec&gt;&lt;Command&gt;C:\\Windows\\System32\\wscript.exe&lt;/Command&gt;&lt;Arguments&gt;C:\\Users\\labuser\\AppData\\Roaming\\sync.vbs&lt;/Arguments&gt;&lt;/Exec&gt;&lt;/Actions&gt;&lt;/Task&gt;</Data></EventData>"
+      }
+    ]
+  }
+}

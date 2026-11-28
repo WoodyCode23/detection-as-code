@@ -1,0 +1,23 @@
+{
+  "description": "A service whose command line is a PowerShell invocation instead of a binary.",
+  "provenance": "synthetic: hand-written in the shape of real 4697 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-21T07:30:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4697,
+        "Activity": "4697 - A service was installed in the system.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "ServiceName": "LabTask",
+        "ServiceFileName": "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -File C:\\Windows\\System32\\labcheck.ps1",
+        "ServiceType": "0x10",
+        "ServiceStartType": "2",
+        "ServiceAccount": "LocalSystem"
+      }
+    ]
+  }
+}

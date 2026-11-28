@@ -1,0 +1,87 @@
+id: a667a803-6453-4aef-9aac-396958555497
+name: Brute force followed by a successful logon
+version: 1.0.0
+status: experimental
+description: >
+  Detects a burst of failed logons (4625) for one account from one source address
+  that is followed within minutes by a successful logon (4624) for the same
+  account from the same source. A burst of failures alone is internet noise; the
+  success after it is what suggests the guesses worked. Covers network, RDP and
+  interactive logon types.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1110]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4624, 4625]
+    requirements: >
+      Audit Logon (success and failure) enabled, collected by Azure Monitor Agent
+      with a DCR that includes Security events 4624 and 4625. Failures must carry
+      the source address in IpAddress, which network and RDP logons do.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  let FailThreshold = 10;     // failures from one source for one account
+  let SuccessWindow = 10m;    // success must land within this long after the last failure
+  let Failures = SecurityEvent
+      | where EventID == 4625
+      | where isnotempty(IpAddress) and IpAddress !in ("-", "::1", "127.0.0.1")
+      | summarize FailCount = count(), FirstFail = min(TimeGenerated), LastFail = max(TimeGenerated)
+          by Computer, TargetUserName, IpAddress
+      | where FailCount >= FailThreshold;
+  let Successes = SecurityEvent
+      | where EventID == 4624 and LogonType in (2, 3, 7, 10, 11)
+      | where isnotempty(IpAddress) and IpAddress !in ("-", "::1", "127.0.0.1")
+      | project Computer, TargetUserName, IpAddress, SuccessTime = TimeGenerated, LogonType, TargetDomainName;
+  Failures
+  | join kind=inner Successes on Computer, TargetUserName, IpAddress
+  | where SuccessTime between (LastFail .. (LastFail + SuccessWindow))
+  | project TimeGenerated = SuccessTime, Computer, TargetUserName, TargetDomainName, IpAddress,
+            FailCount, FirstFail, LastFail, SuccessTime, LogonType
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: TargetUserName }
+      - { identifier: NTDomain, column: TargetDomainName }
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: IpAddress }
+false_positives:
+  - A user who has forgotten a password and retries many times before remembering it. The threshold of 10 failures from one source is above normal typing mistakes; raise it if a help-desk workflow triggers it.
+  - A service or scheduled job with a stale password that finally gets updated, so a long run of failures ends in a success. Exclude the account and source after confirming it.
+  - Vulnerability scanners or password-audit tools run by the security team with valid credentials. Suppress by source address and time window.
+triage:
+  - Is the source address internal, a VPN range or the internet, and has it been seen logging on to this host before?
+  - What did the account do after the success (new logon sessions, process creation, group changes)?
+  - Did the same source also fail against other accounts or other hosts in the same period?
+  - Reset the account password and review its recent logons even if the source turns out to be known.
+references:
+  - https://attack.mitre.org/techniques/T1110/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1110.001/T1110.001.md
+tests:
+  - name: 25 network failures then a success from the same source
+    kind: true_positive
+    sample: samples/tp_network_brute_force_then_success.json
+  - name: 12 RDP failures then an RDP success
+    kind: true_positive
+    sample: samples/tp_rdp_brute_force_then_success.json
+  - name: Typos, a scanner that never succeeds, a late success and service logons
+    kind: benign
+    sample: samples/benign_typos_scanner_and_late_success.json
+  - name: Password spray across accounts then a success
+    kind: known_gap
+    sample: samples/gap_password_spray_then_success.json
+    notes: >
+      Failures are counted per account and source, so a spray that stays under the
+      threshold for every account is invisible. Closing it needs a second rule that
+      counts distinct TargetUserName per IpAddress and then joins the success on
+      the source address alone.

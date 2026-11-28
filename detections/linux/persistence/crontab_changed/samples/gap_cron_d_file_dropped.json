@@ -1,0 +1,30 @@
+{
+  "description": "A job file is dropped straight into /etc/cron.d. No crontab command runs, so only the later job execution is logged, and the rule does not look at execution lines.",
+  "provenance": "synthetic: hand-written in the shape of real crontab and cron syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T17:30:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "cron",
+        "SeverityLevel": "info",
+        "ProcessName": "cron",
+        "ProcessID": 800,
+        "SyslogMessage": "(root) RELOAD (/etc/cron.d/lab-sync)"
+      },
+      {
+        "TimeGenerated": "2026-11-20T17:31:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "cron",
+        "SeverityLevel": "info",
+        "ProcessName": "CRON",
+        "ProcessID": 5500,
+        "SyslogMessage": "(root) CMD (/usr/local/bin/lab-sync.sh)"
+      }
+    ]
+  }
+}

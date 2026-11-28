@@ -1,0 +1,23 @@
+{
+  "description": "A service binary in C:\\PerfLogs, a folder every user can write to that the path list does not cover.",
+  "provenance": "synthetic: hand-written in the shape of real 4697 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T18:40:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4697,
+        "Activity": "4697 - A service was installed in the system.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "ServiceName": "LabPerf",
+        "ServiceFileName": "C:\\PerfLogs\\svchelper.exe",
+        "ServiceType": "0x10",
+        "ServiceStartType": "2",
+        "ServiceAccount": "LocalSystem"
+      }
+    ]
+  }
+}

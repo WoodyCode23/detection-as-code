@@ -1,0 +1,84 @@
+id: baf36c9d-abca-41fc-80f5-740e49c129af
+name: Encoded or download-cradle PowerShell started by an Office app or browser
+version: 1.0.0
+status: experimental
+description: >
+  Detects powershell.exe or pwsh.exe started directly by a Microsoft Office
+  application or a web browser with an encoded command or a download-and-execute
+  pattern on its command line. A document macro or a browser download that lands
+  on PowerShell this way is a classic user-execution chain. Plain PowerShell
+  started by these apps, which some add-ins do legitimately, is not flagged.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [Execution]
+  techniques: [T1059.001, T1204.002]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4688]
+    requirements: >
+      Audit Process Creation (success) plus "Include command line in process
+      creation events" via GPO, collected by Azure Monitor Agent with a DCR that
+      includes Security event 4688.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Office applications and browsers whose direct children should not be encoded PowerShell.
+  let ParentApps = dynamic(["winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe",
+      "msaccess.exe", "mspub.exe", "msedge.exe", "chrome.exe", "firefox.exe", "brave.exe"]);
+  SecurityEvent
+  | where EventID == 4688
+  | extend ProcessImage = tolower(extract(@"([^\\]+)$", 1, NewProcessName)),
+           ParentImage = tolower(extract(@"([^\\]+)$", 1, ParentProcessName))
+  | where ProcessImage in ("powershell.exe", "pwsh.exe")
+  | where ParentImage in (ParentApps)
+  // -e / -enc / -EncodedCommand followed by a long base64 blob, or a download or in-memory execution cradle.
+  | where CommandLine matches regex @"(?i)(\s-e[a-z]*\s+[a-z0-9+/=]{20,})|downloadstring|downloadfile|invoke-webrequest|\biwr\b|invoke-expression|\biex\b|net\.webclient|start-bitstransfer|frombase64string"
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName, ParentImage,
+            ParentProcessName, ProcessImage, NewProcessName, NewProcessId, ProcessId, CommandLine
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: CommandLine }
+false_positives:
+  - Office add-ins or line-of-business macros that run an encoded PowerShell helper. Exclude by exact command line or add-in path after review.
+  - Browser-launched PowerShell from developer tools or enterprise portals that use IEX or Invoke-WebRequest. Exclude the specific parent and command line.
+  - The encoded-command pattern requires 20 or more base64 characters; very short encoded commands are not matched.
+triage:
+  - What document or download was open in the parent app when this ran, and where did it come from (mail, web, share)?
+  - Decode the encoded command (UTF-16LE base64) and note any URLs or paths it contacts.
+  - Did the PowerShell process make outbound connections or write files after starting?
+  - Isolate the host if the payload is confirmed; collect the document or download for analysis.
+references:
+  - https://attack.mitre.org/techniques/T1059/001/
+  - https://attack.mitre.org/techniques/T1204/002/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1059.001/T1059.001.md
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1204.002/T1204.002.md
+tests:
+  - name: Word starts PowerShell with a hidden EncodedCommand
+    kind: true_positive
+    sample: samples/tp_word_spawns_encoded_powershell.json
+  - name: Edge download cradle and Excel EncodedCommand
+    kind: true_positive
+    sample: samples/tp_browser_spawns_download_cradle.json
+  - name: Plain PowerShell from Excel and Chrome, encoded command from Explorer
+    kind: benign
+    sample: samples/benign_office_and_browser_powershell.json
+  - name: Word to cmd.exe to encoded PowerShell
+    kind: known_gap
+    sample: samples/gap_office_to_cmd_to_powershell.json
+    notes: >
+      Only the direct parent is checked. When an intermediate cmd.exe or wscript.exe
+      sits between the Office app and PowerShell the rule misses. Closing it means
+      self-joining 4688 on ProcessId and NewProcessId to inspect the grandparent.

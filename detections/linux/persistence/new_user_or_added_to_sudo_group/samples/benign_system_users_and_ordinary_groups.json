@@ -1,0 +1,85 @@
+{
+  "description": "Package installs create system accounts, a service account has a high UID but no shell, and users join ordinary groups. Removing someone from sudo and creating a group are also not matches.",
+  "provenance": "synthetic: hand-written in the shape of real useradd/usermod/gpasswd syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T08:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "useradd",
+        "ProcessID": 4100,
+        "SyslogMessage": "new user: name=prometheus, UID=998, GID=996, home=/var/lib/prometheus, shell=/usr/sbin/nologin, from=none"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:05:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "useradd",
+        "ProcessID": 4100,
+        "SyslogMessage": "new user: name=svcdeploy, UID=1001, GID=1001, home=/srv/deploy, shell=/usr/sbin/nologin, from=none"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:06:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "groupadd",
+        "ProcessID": 4100,
+        "SyslogMessage": "new group: name=labgrp, GID=1006"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:10:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "usermod",
+        "ProcessID": 4100,
+        "SyslogMessage": "add 'labuser' to group 'www-data'"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:11:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "usermod",
+        "ProcessID": 4100,
+        "SyslogMessage": "add 'labuser' to group 'adm'"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:12:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "usermod",
+        "ProcessID": 4100,
+        "SyslogMessage": "add 'labuser' to group 'sudoers-readonly'"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:15:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "gpasswd",
+        "ProcessID": 4100,
+        "SyslogMessage": "user labuser removed by labadmin from group sudo"
+      }
+    ]
+  }
+}

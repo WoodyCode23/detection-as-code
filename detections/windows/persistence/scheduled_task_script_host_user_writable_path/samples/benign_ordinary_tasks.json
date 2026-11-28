@@ -1,0 +1,56 @@
+{
+  "description": "Scheduled tasks that use the same hosts but run content from protected folders, plus a batch file whose name merely starts with Temp and a vendor updater run directly.",
+  "provenance": "synthetic: hand-written in the shape of real 4698 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T08:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4698,
+        "Activity": "4698 - A scheduled task was created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x4a1b2",
+        "TaskName": "\\LabCleanup",
+        "EventData": "<EventData xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><Data Name=\"SubjectUserName\">labadmin</Data><Data Name=\"SubjectDomainName\">LAB</Data><Data Name=\"SubjectLogonId\">0x4a1b2</Data><Data Name=\"TaskName\">\\LabCleanup</Data><Data Name=\"TaskContent\">&lt;?xml version=\"1.0\" encoding=\"UTF-16\"?&gt;&lt;Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"&gt;&lt;Triggers&gt;&lt;LogonTrigger&gt;&lt;Enabled&gt;true&lt;/Enabled&gt;&lt;/LogonTrigger&gt;&lt;/Triggers&gt;&lt;Actions Context=\"Author\"&gt;&lt;Exec&gt;&lt;Command&gt;C:\\Windows\\System32\\wscript.exe&lt;/Command&gt;&lt;Arguments&gt;C:\\Scripts\\cleanup.vbs&lt;/Arguments&gt;&lt;/Exec&gt;&lt;/Actions&gt;&lt;/Task&gt;</Data></EventData>"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:05:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4698,
+        "Activity": "4698 - A scheduled task was created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x4a1b2",
+        "TaskName": "\\LabBackup",
+        "EventData": "<EventData xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><Data Name=\"SubjectUserName\">labadmin</Data><Data Name=\"SubjectDomainName\">LAB</Data><Data Name=\"SubjectLogonId\">0x4a1b2</Data><Data Name=\"TaskName\">\\LabBackup</Data><Data Name=\"TaskContent\">&lt;?xml version=\"1.0\" encoding=\"UTF-16\"?&gt;&lt;Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"&gt;&lt;Triggers&gt;&lt;LogonTrigger&gt;&lt;Enabled&gt;true&lt;/Enabled&gt;&lt;/LogonTrigger&gt;&lt;/Triggers&gt;&lt;Actions Context=\"Author\"&gt;&lt;Exec&gt;&lt;Command&gt;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe&lt;/Command&gt;&lt;Arguments&gt;-NoProfile -File \"C:\\Program Files\\LabBackup\\backup.ps1\"&lt;/Arguments&gt;&lt;/Exec&gt;&lt;/Actions&gt;&lt;/Task&gt;</Data></EventData>"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:10:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4698,
+        "Activity": "4698 - A scheduled task was created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x4a1b2",
+        "TaskName": "\\LabRotate",
+        "EventData": "<EventData xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><Data Name=\"SubjectUserName\">labadmin</Data><Data Name=\"SubjectDomainName\">LAB</Data><Data Name=\"SubjectLogonId\">0x4a1b2</Data><Data Name=\"TaskName\">\\LabRotate</Data><Data Name=\"TaskContent\">&lt;?xml version=\"1.0\" encoding=\"UTF-16\"?&gt;&lt;Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"&gt;&lt;Triggers&gt;&lt;LogonTrigger&gt;&lt;Enabled&gt;true&lt;/Enabled&gt;&lt;/LogonTrigger&gt;&lt;/Triggers&gt;&lt;Actions Context=\"Author\"&gt;&lt;Exec&gt;&lt;Command&gt;cmd.exe&lt;/Command&gt;&lt;Arguments&gt;/c \"C:\\Program Files\\LabApp\\TempCleaner.bat\"&lt;/Arguments&gt;&lt;/Exec&gt;&lt;/Actions&gt;&lt;/Task&gt;</Data></EventData>"
+      },
+      {
+        "TimeGenerated": "2026-11-20T08:15:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4698,
+        "Activity": "4698 - A scheduled task was created.",
+        "Account": "LAB\\SYSTEM",
+        "SubjectUserName": "SYSTEM",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x4a1b2",
+        "TaskName": "\\MicrosoftEdgeUpdateTaskMachineCore",
+        "EventData": "<EventData xmlns=\"http://schemas.microsoft.com/win/2004/08/events/event\"><Data Name=\"SubjectUserName\">SYSTEM</Data><Data Name=\"SubjectDomainName\">LAB</Data><Data Name=\"SubjectLogonId\">0x4a1b2</Data><Data Name=\"TaskName\">\\MicrosoftEdgeUpdateTaskMachineCore</Data><Data Name=\"TaskContent\">&lt;?xml version=\"1.0\" encoding=\"UTF-16\"?&gt;&lt;Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"&gt;&lt;Triggers&gt;&lt;LogonTrigger&gt;&lt;Enabled&gt;true&lt;/Enabled&gt;&lt;/LogonTrigger&gt;&lt;/Triggers&gt;&lt;Actions Context=\"Author\"&gt;&lt;Exec&gt;&lt;Command&gt;C:\\Program Files (x86)\\Microsoft\\EdgeUpdate\\MicrosoftEdgeUpdate.exe&lt;/Command&gt;&lt;Arguments&gt;/c&lt;/Arguments&gt;&lt;/Exec&gt;&lt;/Actions&gt;&lt;/Task&gt;</Data></EventData>"
+      }
+    ]
+  }
+}

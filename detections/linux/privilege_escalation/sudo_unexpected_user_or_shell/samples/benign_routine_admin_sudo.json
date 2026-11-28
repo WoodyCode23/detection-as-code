@@ -1,0 +1,85 @@
+{
+  "description": "Normal administration by an expected admin: package updates, service restarts, a script run through bash, commands as other service users and a shell as a service account rather than root.",
+  "provenance": "synthetic: hand-written in the shape of real sudo syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T09:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labadmin : TTY=pts/0 ; PWD=/home/labadmin ; USER=root ; COMMAND=/usr/bin/apt update"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "pam_unix(sudo:session): session opened for user root(uid=0) by labadmin(uid=1001)"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:05:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labadmin : TTY=pts/0 ; PWD=/home/labadmin ; USER=root ; COMMAND=/usr/bin/systemctl restart nginx"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:10:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labadmin : TTY=pts/0 ; PWD=/home/labadmin ; USER=root ; COMMAND=/usr/bin/bash /opt/lab/backup.sh"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:15:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labadmin : TTY=pts/0 ; PWD=/home/labadmin ; USER=postgres ; COMMAND=/usr/bin/psql -c 'select 1'"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:20:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3100,
+        "SyslogMessage": "labadmin : TTY=pts/0 ; PWD=/home/labadmin ; USER=www-data ; COMMAND=/bin/bash"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:25:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sudo",
+        "ProcessID": 3200,
+        "SyslogMessage": "root : TTY=unknown ; PWD=/ ; USER=root ; COMMAND=/usr/bin/systemctl is-active cron"
+      }
+    ]
+  }
+}

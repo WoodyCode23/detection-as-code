@@ -1,0 +1,34 @@
+{
+  "description": "Twelve failures for labuser, each from a different address, then an accepted password from a thirteenth address. No single source reaches the threshold.",
+  "provenance": "synthetic: hand-written in the shape of real sshd syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T13:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2210,
+        "SyslogMessage": "Failed password for labuser from 203.0.113.{i} port 52000 ssh2",
+        "_repeat": {
+          "count": 12,
+          "interval_seconds": 15
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-20T13:04:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "sshd",
+        "ProcessID": 2301,
+        "SyslogMessage": "Accepted password for labuser from 203.0.113.99 port 41022 ssh2: ED25519 SHA256:labfakefingerprint0000000000000000000000000"
+      }
+    ]
+  }
+}

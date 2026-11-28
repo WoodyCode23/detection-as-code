@@ -1,0 +1,36 @@
+{
+  "description": "labadmin creates the local account labtemp and adds it to Administrators 90 seconds later.",
+  "provenance": "synthetic: hand-written in the shape of real 4720/4732 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T16:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4720,
+        "Activity": "4720 - A user account was created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "TargetUserName": "labtemp",
+        "TargetDomainName": "LAB-WIN11",
+        "TargetUserSid": "S-1-5-21-1111111111-2222222222-3333333333-1004"
+      },
+      {
+        "TimeGenerated": "2026-11-20T16:01:30Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4732,
+        "Activity": "4732 - A member was added to a security-enabled local group.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "SubjectLogonId": "0x3e7a1",
+        "TargetUserName": "Administrators",
+        "TargetDomainName": "Builtin",
+        "TargetUserSid": "S-1-5-32-544",
+        "MemberName": "-",
+        "MemberSid": "S-1-5-21-1111111111-2222222222-3333333333-1004"
+      }
+    ]
+  }
+}

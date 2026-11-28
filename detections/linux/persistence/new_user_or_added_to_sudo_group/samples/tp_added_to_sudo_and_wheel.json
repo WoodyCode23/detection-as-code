@@ -1,0 +1,41 @@
+{
+  "description": "Existing accounts are added to the sudo group (usermod) and the wheel group (gpasswd).",
+  "provenance": "synthetic: hand-written in the shape of real useradd/usermod/gpasswd syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T16:10:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "usermod",
+        "ProcessID": 4100,
+        "SyslogMessage": "add 'labuser' to group 'sudo'"
+      },
+      {
+        "TimeGenerated": "2026-11-20T16:11:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "usermod",
+        "ProcessID": 4100,
+        "SyslogMessage": "add 'labuser' to shadow group 'sudo'"
+      },
+      {
+        "TimeGenerated": "2026-11-20T16:20:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "gpasswd",
+        "ProcessID": 4100,
+        "SyslogMessage": "user labtemp added by labadmin to group wheel"
+      }
+    ]
+  }
+}

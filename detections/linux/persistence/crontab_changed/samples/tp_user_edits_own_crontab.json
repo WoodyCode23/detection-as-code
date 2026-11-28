@@ -1,0 +1,30 @@
+{
+  "description": "labuser opens and saves their own crontab.",
+  "provenance": "synthetic: hand-written in the shape of real crontab and cron syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T17:00:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "cron",
+        "SeverityLevel": "info",
+        "ProcessName": "crontab",
+        "ProcessID": 5100,
+        "SyslogMessage": "(labuser) BEGIN EDIT (labuser)"
+      },
+      {
+        "TimeGenerated": "2026-11-20T17:00:40Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "cron",
+        "SeverityLevel": "info",
+        "ProcessName": "crontab",
+        "ProcessID": 5100,
+        "SyslogMessage": "(labuser) REPLACE (labuser)"
+      }
+    ]
+  }
+}

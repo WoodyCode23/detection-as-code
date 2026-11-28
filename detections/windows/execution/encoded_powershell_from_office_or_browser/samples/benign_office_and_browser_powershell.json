@@ -1,0 +1,68 @@
+{
+  "description": "Look-alikes: Excel running a plain reporting command, Chrome launching a signed native-host script, and an administrator using EncodedCommand from Explorer.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T09:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x1a40",
+        "ParentProcessName": "C:\\Program Files\\Microsoft Office\\root\\Office16\\EXCEL.EXE",
+        "ProcessId": "0x0f10",
+        "Process": "powershell.exe",
+        "CommandLine": "powershell.exe -NoProfile -Command \"Get-ChildItem C:\\LabReports | Measure-Object\""
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:05:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x1d20",
+        "ParentProcessName": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "ProcessId": "0x0f10",
+        "Process": "powershell.exe",
+        "CommandLine": "powershell.exe -ExecutionPolicy RemoteSigned -File \"C:\\Program Files\\LabVPN\\native-host.ps1\""
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:10:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x1e30",
+        "ParentProcessName": "C:\\Windows\\explorer.exe",
+        "ProcessId": "0x0f10",
+        "Process": "powershell.exe",
+        "CommandLine": "powershell.exe -EncodedCommand VwByAGkAdABlAC0ASABvAHMAdAAgACcAbABhAGIAIAB0AGUAcwB0ACAAcwB0AHIAaQBuAGcAIAB0AGgAYQB0ACAAaQBzACAAbABvAG4AZwAgAGUAbgBvAHUAZwBoACAAdABvACAAbABvAG8AawAgAGUAbgBjAG8AZABlAGQAJwA="
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:15:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\notepad.exe",
+        "NewProcessId": "0x1f40",
+        "ParentProcessName": "C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE",
+        "ProcessId": "0x0f10",
+        "Process": "notepad.exe",
+        "CommandLine": "notepad.exe C:\\Users\\labuser\\Documents\\notes.txt"
+      }
+    ]
+  }
+}

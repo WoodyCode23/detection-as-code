@@ -1,0 +1,19 @@
+{
+  "description": "An account is added to the docker group, which is root-equivalent on the host but is not sudo, wheel or admin.",
+  "provenance": "synthetic: hand-written in the shape of real useradd/usermod/gpasswd syslog lines",
+  "tables": {
+    "Syslog": [
+      {
+        "TimeGenerated": "2026-11-20T16:40:00Z",
+        "Computer": "lab-vps01",
+        "HostName": "lab-vps01",
+        "HostIP": "192.168.10.20",
+        "Facility": "authpriv",
+        "SeverityLevel": "info",
+        "ProcessName": "usermod",
+        "ProcessID": 4100,
+        "SyslogMessage": "add 'labtemp' to group 'docker'"
+      }
+    ]
+  }
+}

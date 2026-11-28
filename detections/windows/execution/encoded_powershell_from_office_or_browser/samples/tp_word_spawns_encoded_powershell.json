@@ -1,0 +1,23 @@
+{
+  "description": "Word starts powershell.exe with a hidden window and an EncodedCommand.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T20:00:00Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x1a40",
+        "ParentProcessName": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE",
+        "ProcessId": "0x0f10",
+        "Process": "powershell.exe",
+        "CommandLine": "powershell.exe -nop -w hidden -enc VwByAGkAdABlAC0ASABvAHMAdAAgACcAbABhAGIAIAB0AGUAcwB0ACAAcwB0AHIAaQBuAGcAIAB0AGgAYQB0ACAAaQBzACAAbABvAG4AZwAgAGUAbgBvAHUAZwBoACAAdABvACAAbABvAG8AawAgAGUAbgBjAG8AZABlAGQAJwA="
+      }
+    ]
+  }
+}
