@@ -14,6 +14,7 @@ from . import coverage as cov
 from . import report as rep
 from . import telemetry
 from .backends.registry import load_registry, make_backend
+from .clock import SystemClock, next_time_of_day
 from .config import WORKERS_EXAMPLE, Settings, load_settings
 from .grading.judge import ModelJudge, ScriptedJudge, grade_results
 from .queue import JobQueue
@@ -94,7 +95,16 @@ def cmd_worker(args) -> int:
         print(f"no worker {args.name!r}; configured: {', '.join(settings.workers)}", file=sys.stderr)
         return 2
     queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
-    worker = Worker(settings.workers[args.name], settings, reg, scenarios, queue, results_store(settings.results))
+    until = None
+    if args.until:
+        try:
+            until = next_time_of_day(SystemClock().now(), args.until)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+    stop_file = _out_dir(settings) / f"stop-{args.name}.flag"
+    worker = Worker(settings.workers[args.name], settings, reg, scenarios, queue, results_store(settings.results),
+                    until=until, stop_file=stop_file)
     summary = worker.run(follow=args.follow, max_jobs=args.max_jobs)
     print(f"worker {args.name}: ran {summary.ran}, yielded {summary.yielded}, failed {summary.failed}"
           + (f", stopped: {summary.stopped}" if summary.stopped else "") + f"; queue {queue.counts()}")
@@ -251,6 +261,7 @@ def main(argv=None) -> int:
     p.add_argument("--name", required=True)
     p.add_argument("--follow", action="store_true", help="keep waiting for work and for the window instead of exiting")
     p.add_argument("--max-jobs", type=int)
+    p.add_argument("--until", metavar="HH:MM", help="overnight override: ignore the worker's window, claim jobs until this local time, finish the current one, exit")
     p.set_defaults(func=cmd_worker)
 
     p = sub.add_parser("grade", help="judge the stated reasons (scripted, or a registry model that is not the model under test)")

@@ -118,6 +118,9 @@ python -m sandbox experiment --out sandbox-out/scripted    # offline, scripted m
 Design: [docs/sandbox-sims-design.md](docs/sandbox-sims-design.md). How to run, add a model or scenario and
 set up the GPUs: [docs/sandbox-sims.md](docs/sandbox-sims.md).
 
+Overnight mode (`python -m nightops serve`) turns one PC into a model-testing rig for the night from a console
+button, a Home Assistant helper or a schedule, and restores everything in the morning: [docs/overnight.md](docs/overnight.md).
+
 ## Where the sample data comes from
 
 | Source | Used for |

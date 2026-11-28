@@ -1,0 +1,47 @@
+# Home Assistant package for overnight mode. Placeholders only: change every entity id, node id and scene id.
+# Enable packages in configuration.yaml:   homeassistant: { packages: !include_dir_named packages }
+# and save this file as packages/overnight.yaml.
+
+input_boolean:
+  pc_overnight_models:
+    name: PC overnight models
+    icon: mdi:brain
+
+input_text:
+  pc_overnight_status:
+    name: PC overnight status
+    max: 255
+    icon: mdi:moon-waning-crescent
+
+automation:
+  # A Z-Wave wall button (Central Scene) turns the helper on. The PC polls this helper and starts the night.
+  - alias: "Overnight models: wall button"
+    triggers:
+      - trigger: event
+        event_type: zwave_js_value_notification
+        event_data:
+          node_id: 99                 # PLACEHOLDER: your button's Z-Wave node id
+          command_class_name: "Central Scene"
+          value: "KeyPressed"
+          value_raw: 1                # PLACEHOLDER: the scene id of the button press
+    actions:
+      - action: input_boolean.toggle
+        target:
+          entity_id: input_boolean.pc_overnight_models
+
+  # Your night routine can start it too: add this action to the routine (script or scene) you already use.
+  - alias: "Overnight models: night routine hook"
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.PLACEHOLDER_night_mode   # PLACEHOLDER: whatever your night routine switches
+        to: "on"
+    actions:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.pc_overnight_models
+
+# A dashboard card showing the status the PC writes back:
+#   type: entities
+#   entities:
+#     - input_boolean.pc_overnight_models
+#     - input_text.pc_overnight_status

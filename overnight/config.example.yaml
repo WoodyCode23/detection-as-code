@@ -1,0 +1,57 @@
+# Overnight controller config. Copy to overnight/config.yaml (gitignored) to change it.
+# No secret belongs in this file: the Home Assistant token comes from the NIGHTOPS_HA_TOKEN environment
+# variable, or from a file path below that is itself gitignored and outside the repo.
+end_time: "07:00"            # workers claim jobs until this local time; a night longer than max_hours is refused
+max_hours: 14
+default_plan: default
+
+auto_start:                  # optional schedule trigger (off by default)
+  enabled: false
+  time: "23:00"
+  plan: default
+
+power:
+  keep_awake: true           # hold the system awake for the night (released automatically if the controller dies)
+  switch_plan: false         # switch to plan_guid for the night, restore the previous plan afterwards
+  plan_guid: "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"   # Windows High performance
+  extra_guids: []            # more power plan GUIDs that may be used (the built-in four are always allowed)
+  displays_off: false        # turn the monitors off when the night starts
+
+gpu:
+  busy_fraction: 0.5         # another process using more than this share of GPU memory counts as "busy"
+  busy_action: warn          # warn: note it and go on; block: do not start
+
+ollama:
+  local_workers: [desktop]   # workers whose Ollama must answer (others are skipped for the night if they do not)
+  models_dir: ""             # folder to check for free space, empty to skip the check
+  min_free_gb: 50
+
+sizing:
+  utilization: 0.9           # use at most this share of the night's seconds
+  overhead_seconds: 10       # added to every run estimate
+  default_seconds:           # per run, for models never run before (tiers from sandbox/model-lineup.yaml)
+    gpu: 240
+    mixed: 600
+    ram: 1500
+
+workers:
+  hard_deadline_minutes: 30  # after wrap-up starts, a worker still busy this long is stopped (its job is re-queued)
+  recover_grace_seconds: 60
+
+post:
+  timeout_seconds: 3600
+  review_min_rung: 3         # runs that reached this rung are listed under "worth reviewing"
+
+home_assistant:
+  enabled: false
+  base_url: "http://HOME_ASSISTANT_HOST:8123"
+  poll_seconds: 30
+  token_env: NIGHTOPS_HA_TOKEN
+  token_file: ""             # optional: path to a file holding only the token (keep it out of the repo)
+  switch_entity: input_boolean.pc_overnight_models
+  status_entity: input_text.pc_overnight_status
+  notify_service: ""         # for example notify.mobile_app_PHONE_NAME, empty for no notification
+  turn_off_when_done: true   # reset the helper after the night so the next "on" is a new request
+  plan: default              # plan started when the helper turns on
+
+tick_seconds: 5

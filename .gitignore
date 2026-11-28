@@ -20,3 +20,10 @@ response/config.yaml
 sandbox-out/
 sandbox/models.yaml
 sandbox/workers.yaml
+
+# overnight mode: real config, real plans, tokens, controller output
+overnight/config.yaml
+overnight/plans/local/
+overnight/*.token
+overnight/token*
+nightops-out/

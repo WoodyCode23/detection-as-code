@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 
 from .agent.loop import Yield
 from .backends.registry import Registry, make_backend
@@ -35,7 +37,8 @@ class Summary:
 class Worker:
     def __init__(self, cfg: WorkerConfig, settings: Settings, registry: Registry, scenarios: dict[str, Scenario],
                  queue: JobQueue, results: JsonlStore, clock=None, http: Callable | None = None,
-                 backend_factory: Callable | None = None, log: Callable[[str], None] = print):
+                 backend_factory: Callable | None = None, log: Callable[[str], None] = print,
+                 until: datetime | None = None, stop_file: Path | None = None):
         self.cfg = cfg
         self.settings = settings
         self.registry = registry
@@ -47,6 +50,10 @@ class Worker:
         self.backend_factory = backend_factory or (lambda spec, seed: make_backend(spec, registry.hosts, seed, http))
         self.log = log
         self.window = TimeWindow.parse(cfg.window) if cfg.window else None
+        # Overnight override: with `until` set the worker's window is ignored; it claims jobs until that moment,
+        # then finishes the job it is on and exits. A stop file does the same, at any time.
+        self.until = until
+        self.stop_file = Path(stop_file) if stop_file else None
         self.polite_cfg = PoliteConfig.from_dict(cfg.polite)
         self._guards: dict[str, PoliteGuest] = {}
         self._info: dict[str, dict] = {}
@@ -61,7 +68,12 @@ class Worker:
             self._guards[host_key] = PoliteGuest(self.registry.hosts[host_key], self.polite_cfg, clock=self.clock, **kw)
         return self._guards[host_key]
 
+    def stop_requested(self) -> bool:
+        return self.stop_file is not None and self.stop_file.exists()
+
     def inside_window(self) -> bool:
+        if self.until is not None:
+            return self.clock.now() < self.until
         return self.window is None or self.window.contains(self.clock.now())
 
     def _model_info(self, spec, backend) -> dict:
@@ -77,6 +89,12 @@ class Worker:
         s = Summary()
         poll = self.polite_cfg.poll_seconds if self.cfg.kind == "shared_ollama" else 30
         while max_jobs is None or s.ran + s.failed < max_jobs:
+            if self.stop_requested():
+                s.stopped = "stop file"
+                break
+            if self.until is not None and not self.inside_window():
+                s.stopped = "until time reached"
+                break
             self.queue.requeue_stale()
             if not self.inside_window():
                 if not follow:
