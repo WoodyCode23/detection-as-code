@@ -1,0 +1,17 @@
+# Subset of the Entra ID AuditLogs table.
+# Reference: https://learn.microsoft.com/azure/azure-monitor/reference/tables/auditlogs
+table: AuditLogs
+columns:
+  TimeGenerated: datetime
+  Id: string
+  CorrelationId: string
+  OperationName: string
+  ActivityDisplayName: string
+  Category: string
+  Result: string
+  ResultReason: string
+  LoggedByService: string
+  Identity: string
+  InitiatedBy: dynamic
+  TargetResources: dynamic
+  AdditionalDetails: dynamic

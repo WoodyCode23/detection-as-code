@@ -1,0 +1,14 @@
+# Subset of the Log Analytics Syslog table (Linux via Azure Monitor Agent).
+# Reference: https://learn.microsoft.com/azure/azure-monitor/reference/tables/syslog
+table: Syslog
+columns:
+  TimeGenerated: datetime
+  EventTime: datetime
+  Computer: string
+  HostName: string
+  HostIP: string
+  Facility: string
+  SeverityLevel: string
+  ProcessName: string
+  ProcessID: int
+  SyslogMessage: string

@@ -68,6 +68,9 @@ later change starts catching it, CI fails with a message to promote it to
 ```
 
 - Columns must exist in `schemas/tables/<Table>.yaml` (typos fail lint). Missing columns become empty.
+- Threshold rules (brute force, spray) can repeat a row instead of copying it:
+  `"_repeat": {"count": 30, "interval_seconds": 2}` adds 30 rows, each 2 s later,
+  with `{i}` in string values replaced by 1..30 (for example `"user{i}@lab.test"`).
 - Every table in `data_sources` is defined for every test, empty if the sample does not list it.
 - IPv4 addresses must be private or from the documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24).
 - No real hostnames, usernames or logs from any environment other than the lab and public datasets.

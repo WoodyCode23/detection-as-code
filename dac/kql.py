@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 
 KQL_TYPES = {"string", "int", "long", "real", "bool", "datetime", "timespan", "guid", "dynamic"}
 
@@ -79,8 +79,53 @@ def literal(value, kql_type: str) -> str:
     return "dynamic(" + json.dumps(value, ensure_ascii=True) + ")"
 
 
+MAX_REPEAT = 1000
+
+
+def expand_rows(rows: list[dict], columns: dict[str, str]) -> list[dict]:
+    """Expand rows carrying a `_repeat` block, for threshold rules (brute force, spray).
+
+        {"TimeGenerated": "2026-11-20T10:00:00Z", "UserPrincipalName": "user{i}@lab.test",
+         "_repeat": {"count": 30, "interval_seconds": 2}}
+
+    becomes 30 rows, the n-th shifted by n*interval_seconds, with {i} in string
+    values replaced by 1..count.
+    """
+    out: list[dict] = []
+    for row in rows:
+        spec = row.get("_repeat")
+        if spec is None:
+            out.append(row)
+            continue
+        if not isinstance(spec, dict) or set(spec) - {"count", "interval_seconds"}:
+            raise SampleError(f"_repeat takes count and interval_seconds, got {spec!r}")
+        count = spec.get("count")
+        step = spec.get("interval_seconds", 0)
+        if not isinstance(count, int) or not 1 <= count <= MAX_REPEAT:
+            raise SampleError(f"_repeat.count must be 1..{MAX_REPEAT}")
+        if not isinstance(step, (int, float)) or step < 0:
+            raise SampleError("_repeat.interval_seconds must be >= 0")
+        base = {k: v for k, v in row.items() if k != "_repeat"}
+        for n in range(count):
+            new = {}
+            for k, v in base.items():
+                if columns.get(k) == "datetime" and isinstance(v, str):
+                    try:
+                        t = datetime.fromisoformat(v.replace("Z", "+00:00")) + timedelta(seconds=n * step)
+                    except ValueError as exc:
+                        raise SampleError(f"bad timestamp {v!r}: {exc}") from exc
+                    new[k] = t.isoformat().replace("+00:00", "Z")
+                elif isinstance(v, str):
+                    new[k] = v.replace("{i}", str(n + 1))
+                else:
+                    new[k] = v
+            out.append(new)
+    return out
+
+
 def datatable(columns: dict[str, str], rows: list[dict], table: str = "?") -> str:
     """Build `datatable(col:type, ...)[v, v, ...]` from row dicts."""
+    rows = expand_rows(rows, columns)
     unknown = sorted({k for r in rows for k in r} - set(columns))
     if unknown:
         raise SampleError(f"{table}: columns not in schemas/tables/{table}.yaml: {', '.join(unknown)}")

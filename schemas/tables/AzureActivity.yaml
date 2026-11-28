@@ -1,0 +1,21 @@
+# Subset of the AzureActivity table (subscription control plane; free to ingest).
+# Reference: https://learn.microsoft.com/azure/azure-monitor/reference/tables/azureactivity
+table: AzureActivity
+columns:
+  TimeGenerated: datetime
+  CorrelationId: string
+  OperationNameValue: string
+  OperationName: string
+  CategoryValue: string
+  ActivityStatusValue: string
+  ActivitySubstatusValue: string
+  Level: string
+  Caller: string
+  CallerIpAddress: string
+  SubscriptionId: string
+  ResourceGroup: string
+  ResourceProviderValue: string
+  _ResourceId: string
+  Properties_d: dynamic
+  Authorization_d: dynamic
+  Claims_d: dynamic

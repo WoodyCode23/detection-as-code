@@ -1,0 +1,28 @@
+# Subset of the Entra ID SigninLogs table. Exporting sign-in logs needs Entra ID P1 or P2.
+# Note the real types: ResultType is a string and AuthenticationDetails is a JSON string.
+# Reference: https://learn.microsoft.com/azure/azure-monitor/reference/tables/signinlogs
+table: SigninLogs
+columns:
+  TimeGenerated: datetime
+  Id: string
+  CorrelationId: string
+  UserPrincipalName: string
+  UserDisplayName: string
+  UserId: string
+  AppDisplayName: string
+  AppId: string
+  ClientAppUsed: string
+  IPAddress: string
+  Location: string
+  LocationDetails: dynamic
+  ResultType: string
+  ResultDescription: string
+  Status: dynamic
+  IsInteractive: bool
+  ConditionalAccessStatus: string
+  AuthenticationRequirement: string
+  AuthenticationDetails: string
+  MfaDetail: dynamic
+  DeviceDetail: dynamic
+  RiskLevelDuringSignIn: string
+  UserAgent: string

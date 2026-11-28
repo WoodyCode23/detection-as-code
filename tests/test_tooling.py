@@ -43,6 +43,27 @@ def test_empty_table_renders():
     assert datatable({"A": "string", "B": "int"}, [], "T") == "datatable(A:string, B:int)[]"
 
 
+def test_repeat_expands_rows_with_time_step_and_index():
+    from dac.kql import expand_rows
+
+    cols = {"TimeGenerated": "datetime", "User": "string", "N": "int"}
+    rows = expand_rows(
+        [{"TimeGenerated": "2026-11-20T10:00:00Z", "User": "u{i}", "N": 7, "_repeat": {"count": 3, "interval_seconds": 30}}],
+        cols,
+    )
+    assert [r["User"] for r in rows] == ["u1", "u2", "u3"]
+    assert rows[2]["TimeGenerated"] == "2026-11-20T10:01:00Z"
+    assert all(r["N"] == 7 for r in rows)
+
+
+@pytest.mark.parametrize("spec", [{"count": 0}, {"count": 5000}, {"count": 2, "every": 1}, "3"])
+def test_bad_repeat_rejected(spec):
+    from dac.kql import expand_rows
+
+    with pytest.raises(SampleError):
+        expand_rows([{"_repeat": spec}], {})
+
+
 def test_build_query_shadows_every_declared_table():
     schemas = {"T": {"A": "string"}, "U": {"B": "int"}}
     q = build_test_query("T | take 1", ["T", "U"], schemas, {"tables": {"T": [{"A": "x"}]}})
