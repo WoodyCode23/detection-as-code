@@ -41,12 +41,39 @@ def graph_user(entity, stack: Stack | None = None) -> str:
         return i["AadUserId"]
     if i.get("FullName") and "@" in i["FullName"]:
         return i["FullName"]
-    if stack is not None and stack.lookup(entity).upn:
-        return stack.lookup(entity).upn
     if i.get("Name") and i.get("UPNSuffix"):
         return f"{i['Name']}@{i['UPNSuffix']}"
+    if stack is not None:
+        upn = _stack_upn(entity, stack)
+        if upn:
+            return upn
     # ObjectGuid is the ON-PREM AD object GUID, not the Entra object id, so it is never used as a Graph id.
     raise ConnectorRefused(f"account {entity.label} has no Entra identity (no object id or UPN) to act on")
+
+
+def _stack_upn(entity, stack: Stack) -> str | None:
+    """Pick the UPN to act on from the stack file, and only from the DOMAIN-backslash-name form.
+
+    ObjectGuid and a bare Name may CORROBORATE but never SELECT: if either matches a stack entry, that
+    entry must record the same upn, otherwise the forms disagree and the action is refused. The NT form
+    itself must match entries that all record one identical upn (no ambiguity)."""
+    i = entity.identifiers
+    if not (i.get("NTDomain") and i.get("Name")):
+        return None
+    nt = stack.upns_for_form(i["NTDomain"] + chr(92) + i["Name"])
+    chosen = {(u or "").lower() for u in nt}
+    if len(chosen) != 1 or "" in chosen:
+        if nt:
+            raise ConnectorRefused(f"{entity.label} is ambiguous in the stack file (no single recorded upn)")
+        return None
+    upn = next(iter(chosen))
+    for form in (i.get("ObjectGuid"), i.get("Name")):
+        if not form:
+            continue
+        other = {(u or "").lower() for u in stack.upns_for_form(form)}
+        if other and other != {upn}:
+            raise ConnectorRefused(f"identity forms of {entity.label} disagree about which account this is")
+    return upn
 
 
 def _entity_upns(entity) -> set[str]:

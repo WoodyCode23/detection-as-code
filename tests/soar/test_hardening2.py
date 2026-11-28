@@ -176,3 +176,47 @@ def test_containment_stops_when_the_stored_decision_no_longer_authorises_it(harn
     h.decide(inc.id, "contain", "alice")
     assert h.audit("step.aborted") and not h.requests("revokeSignInSessions")
     assert h.run(inc.id).state == "CLOSED", "this worker did not overwrite the other worker's close"
+
+
+# ------------------------------------------------------------------ stack-chosen UPN: only the NT form may select
+BS = chr(92)
+G_ADMIN = "55555555-5555-4555-8555-555555555555"
+
+
+def two_accounts():
+    return Stack({"accounts": {
+        "LAB" + BS + "labuser": {"criticality": 3, "upn": "labuser@lab.test"},
+        "LAB" + BS + "labadmin": {"criticality": 4, "upn": "labadmin@lab.test", "object_id": G_ADMIN}}})
+
+
+def test_object_guid_or_bare_name_cannot_select_the_upn():
+    cs = entra(stack=two_accounts())
+    # ObjectGuid that happens to equal a recorded object id, with no NT form: it may not choose the account.
+    with pytest.raises(ConnectorRefused, match="no Entra identity"):
+        cs.execute(ACTIONS["entra.revoke_sessions"], acct_ctx({"ObjectGuid": G_ADMIN}))
+    with pytest.raises(ConnectorRefused, match="no Entra identity"):
+        cs.execute(ACTIONS["entra.revoke_sessions"], acct_ctx({"Name": "labuser"}))
+    with pytest.raises(ConnectorRefused, match="no Entra identity"):
+        cs.execute(ACTIONS["entra.revoke_sessions"], acct_ctx({"Name": "labuser", "ObjectGuid": G_ADMIN}))
+    assert not cs.log.entries
+
+
+def test_forms_that_disagree_are_refused():
+    cs = entra(stack=two_accounts())
+    # NT form says labuser, ObjectGuid says labadmin.
+    with pytest.raises(ConnectorRefused, match="disagree"):
+        cs.execute(ACTIONS["entra.revoke_sessions"],
+                   acct_ctx({"Name": "labuser", "NTDomain": "LAB", "ObjectGuid": G_ADMIN}))
+    assert not cs.log.entries
+    # agreeing forms are fine
+    cs.execute(ACTIONS["entra.revoke_sessions"], acct_ctx({"Name": "labadmin", "NTDomain": "LAB", "ObjectGuid": G_ADMIN}))
+    assert cs.log.entries[-1].url.endswith("/users/labadmin@lab.test/revokeSignInSessions")
+
+
+def test_a_form_matching_entries_with_different_upns_is_ambiguous_and_refused():
+    amb = Stack({"accounts": {"LAB" + BS + "x": {"upn": "a@lab.test"}, "lab" + BS + "X": {"upn": "b@lab.test"}}})
+    with pytest.raises(ConnectorRefused, match="ambiguous"):
+        entra(stack=amb).execute(ACTIONS["entra.revoke_sessions"], acct_ctx({"Name": "x", "NTDomain": "LAB"}))
+    norec = Stack({"accounts": {"LAB" + BS + "x": {"upn": "a@lab.test"}, "lab" + BS + "X": {"criticality": 5}}})
+    with pytest.raises(ConnectorRefused, match="ambiguous"):
+        entra(stack=norec).execute(ACTIONS["entra.revoke_sessions"], acct_ctx({"Name": "x", "NTDomain": "LAB"}))
