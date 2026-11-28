@@ -74,6 +74,26 @@ export KUSTO_ACCESS_TOKEN=$(az account get-access-token --resource https://<clus
 python -m dac test --engine adx --url https://<cluster>.kusto.windows.net --database <db>
 ```
 
+## ATT&CK Navigator layers
+
+```bash
+python -m dac navigator          # writes build/navigator/{coverage,gaps,telemetry}.layer.json
+```
+
+Load them in the [ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/): open a new tab, choose
+**Open Existing Layer**, then **Upload from local**, and pick a file. Hover a technique for the rule names,
+status and known gaps behind its score. Every CI run also uploads the three files as the
+`attack-navigator-layers` artifact.
+
+| Layer | Score on each technique |
+|---|---|
+| `coverage` | Number of rules (sub-techniques are scored separately) |
+| `gaps` | Number of `known_gap` tests: activity the rules are known to miss |
+| `telemetry` | Number of distinct tables the rules depend on (1 means a single log source carries it) |
+
+Technique ids that ATT&CK has since revoked are swapped for their successors so the Navigator can find them
+(the note printed by the command lists them); `--keep-ids` emits the ids exactly as written instead.
+
 ## Response pipelines
 
 Detection is half the job. `soar/` takes a Sentinel incident from "a rule fired" to "closed, with the

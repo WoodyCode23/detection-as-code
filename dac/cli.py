@@ -1,4 +1,4 @@
-"""Command line: python -m dac {lint,test,catalog,export,import-otrf}."""
+"""Command line: python -m dac {lint,test,catalog,export,navigator,import-otrf}."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import catalog, export, hygiene, lint, otrf, runner
+from . import catalog, export, hygiene, lint, navigator, otrf, runner
 from .engine import KustoEngine, KustoError
 from .rules import REPO_ROOT, load_rules
 
@@ -100,6 +100,31 @@ def cmd_export(args) -> int:
     return 0
 
 
+def cmd_navigator(args) -> int:
+    out = Path(args.out)
+    if args.validate:
+        errors = navigator.validate_dir(Path(args.validate))
+        for e in errors:
+            print(f"ERROR {e}")
+        print(f"navigator: {len(errors)} errors in {args.validate}")
+        return 1 if errors else 0
+    rules = _select(load_rules(), args.rule)
+    if not rules:
+        print("no rules selected", file=sys.stderr)
+        return 1
+    paths = navigator.write_layers(rules, out, keep_ids=args.keep_ids)
+    for p in paths:
+        print(f"wrote {p}")
+    if not args.keep_ids:
+        for old, new in navigator.translations(rules).items():
+            print(f"note: {old} is revoked in the current ATT&CK release, layers use {', '.join(new)}")
+    errors = navigator.validate_dir(out)
+    for e in errors:
+        print(f"ERROR {e}")
+    print(f"navigator: {len(rules)} rules, {len(paths)} layers, {len(errors)} errors")
+    return 1 if errors else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="dac", description="Detection-as-code tooling")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -126,6 +151,13 @@ def main(argv=None) -> int:
     p.add_argument("--rule", help="only rules whose path or name contains this")
     p.add_argument("--api-version", default=export.API_VERSION, help="SecurityInsights apiVersion (default %(default)s)")
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("navigator", help="write ATT&CK Navigator layers to build/navigator/")
+    p.add_argument("--out", default=str(navigator.DEFAULT_OUT))
+    p.add_argument("--rule", help="only rules whose path or name contains this")
+    p.add_argument("--keep-ids", action="store_true", help="emit technique ids exactly as written in the rules (layers say ATT&CK 18)")
+    p.add_argument("--validate", metavar="DIR", help="only check the shape of the layer files in DIR against layer format 4.5")
+    p.set_defaults(func=cmd_navigator)
 
     p = sub.add_parser("import-otrf", help="turn an OTRF Security-Datasets zip into a sample")
     p.add_argument("source", help="https URL or local path of the dataset .zip")

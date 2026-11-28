@@ -1,6 +1,6 @@
 id: 7bcb8cf0-894b-4f8d-9ad6-3fddb4c5d932
 name: Sudo by an unlisted user or sudo to an interactive root shell
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects sudo use by an account that is not on the expected administrator list,
@@ -9,12 +9,14 @@ description: >
   logged by the sudo process on every host, so this is cheap to run broadly.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [PrivilegeEscalation]
   techniques: [T1548.003]
 data_sources:
   - table: Syslog
+    data_components: [Command Execution]
     requirements: >
       Linux hosts sending authpriv to Sentinel through Azure Monitor Agent with a
       syslog DCR. sudo logs one "COMMAND=" line per invocation by default.

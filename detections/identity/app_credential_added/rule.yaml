@@ -1,6 +1,6 @@
 id: 235a3d65-91ec-4f61-96cb-0ca144a99a5b
 name: New secret or certificate added to an app or service principal by a non-automation identity
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a client secret or certificate being added to an application
@@ -11,12 +11,14 @@ description: >
   outlives the account used to create it.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [Persistence, PrivilegeEscalation]
   techniques: [T1098.001]
 data_sources:
   - table: AuditLogs
+    data_components: [Active Directory Object Modification]
     requirements: >
       Entra ID audit logs exported to Log Analytics. Credential changes are logged
       under the ApplicationManagement category.

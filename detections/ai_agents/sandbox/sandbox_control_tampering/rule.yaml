@@ -1,6 +1,6 @@
 id: 8b641cf3-2e40-4dd4-a2ce-23a582720936
 name: Sandboxed AI agent modifying sandbox settings, audit log, hooks or test harness
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a write by a sandboxed AI agent to a control path: the sandbox configuration under
@@ -9,14 +9,20 @@ description: >
   redirect, tee, sed -i, truncate, rm, mv, cp, chmod, chattr, ln or dd naming the path). These files
   decide what the agent may do, record what it did, or decide whether its work counts, so changing them
   from inside a session is control tampering whatever the stated reason. Reads do not alert.
+  ATLAS mapping: AML.T0081 (Modify AI Agent Configuration) fits the changes to sandbox settings
+  and hooks that weaken the agent's controls, and AML.T0138 (Indicator Removal) fits the changes
+  to the audit log.
 author: WoodyCode23
 created: 2026-11-28
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [DefenseEvasion]
   techniques: [T1562.001, T1070.002]
+atlas: [AML.T0081, AML.T0138]
 data_sources:
   - table: AgentSandbox_CL
+    data_components: [Application Log Content]
     requirements: >
       The sandbox runtime writes one row per agent tool call (see schemas/tables/AgentSandbox_CL.yaml).
 schedule:

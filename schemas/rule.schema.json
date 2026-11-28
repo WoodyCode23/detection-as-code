@@ -51,6 +51,12 @@
         }
       }
     },
+    "atlas": {
+      "description": "Optional. MITRE ATLAS technique ids (AML.T0081) for rules about AI systems and agents. Lint checks each against the vendored official list in schemas/vocab/atlas.json. Explain every mapping in the description.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^AML\\.T\\d{4}(\\.\\d{3})?$" }
+    },
     "data_sources": {
       "description": "Every table the query reads. Each one must have a column schema in schemas/tables/.",
       "type": "array",
@@ -62,6 +68,12 @@
         "properties": {
           "table": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
           "event_ids": { "type": "array", "items": { "type": "integer" } },
+          "data_components": {
+            "description": "Optional. ATT&CK data components this telemetry provides, by name (for example Process Creation). Lint checks each against the vendored official list in schemas/vocab/attack.json.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string" }
+          },
           "requirements": { "type": "string" }
         }
       }

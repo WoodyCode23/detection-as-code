@@ -1,6 +1,6 @@
 id: 2fc4841f-6acc-4556-9038-ab1fb12c45fe
 name: Scheduled task runs a script host or LOLBin from a user-writable path
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects creation of a scheduled task (event 4698) whose action is a script host
@@ -11,6 +11,7 @@ description: >
   with the privileges of the task's principal.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [Execution, Persistence, PrivilegeEscalation]
@@ -18,6 +19,7 @@ mitre:
 data_sources:
   - table: SecurityEvent
     event_ids: [4698]
+    data_components: [Scheduled Job Creation]
     requirements: >
       Audit Other Object Access Events (success) enabled, collected by Azure Monitor
       Agent with a DCR that includes Security event 4698. The full task XML is

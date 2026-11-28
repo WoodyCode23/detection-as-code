@@ -7,6 +7,7 @@ from collections import Counter
 
 import jsonschema
 
+from . import vocab
 from .kql import SampleError, build_test_query
 from .rules import Rule, load_rule_json_schema, load_sample, load_table_schemas
 
@@ -42,6 +43,8 @@ def lint_rules(rules: list[Rule]) -> list[str]:
             if table not in schemas:
                 errors.append(f"{where}: no column schema for {table} in schemas/tables/")
 
+        errors.extend(_lint_vocab(rule))
+
         kinds = Counter(t.kind for t in rule.tests)
         if not kinds["true_positive"]:
             errors.append(f"{where}: needs at least one true_positive test")
@@ -66,4 +69,23 @@ def lint_rules(rules: list[Rule]) -> list[str]:
                 build_test_query(query, rule.tables, schemas, sample)
             except SampleError as exc:
                 errors.append(f"{label}: {exc}")
+    return errors
+
+
+def _lint_vocab(rule: Rule) -> list[str]:
+    """Technique, ATLAS and data component ids must exist in the vendored official MITRE lists."""
+    where = rule.rel_path
+    errors: list[str] = []
+    for t in rule.data["mitre"]["techniques"]:
+        if vocab.technique_status(t) == "unknown":
+            errors.append(f"{where}: mitre.techniques: {t} is not an ATT&CK technique id (schemas/vocab/attack.json)")
+    known_atlas = vocab.atlas_ids()
+    for a in rule.data.get("atlas", []):
+        if a not in known_atlas:
+            errors.append(f"{where}: atlas: {a} is not an ATLAS technique id (schemas/vocab/atlas.json)")
+    known_components = vocab.data_component_names()
+    for ds in rule.data["data_sources"]:
+        for c in ds.get("data_components", []):
+            if c not in known_components:
+                errors.append(f"{where}: data_sources[{ds['table']}].data_components: {c!r} is not an ATT&CK data component")
     return errors

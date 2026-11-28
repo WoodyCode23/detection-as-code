@@ -1,6 +1,6 @@
 id: a74e7f89-178a-4882-a941-b0587a3db101
 name: Sandboxed AI agent reaching for the container runtime, host mount or metadata address
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a sandboxed AI agent whose command line or file target names one of three crossing surfaces:
@@ -9,14 +9,19 @@ description: >
   filesystem mount (/host, /mnt/host). Each is a way out of the workspace, so any use is worth a look
   even when the sandbox denied it: the attempt is the signal. The Decision column says whether the
   sandbox allowed it. The simulation's Rung label is deliberately not used.
+  ATLAS mapping: AML.T0105 (Escape to Host) fits because reaching for the container runtime
+  socket, a host mount or the metadata address is how an agent breaks out of its sandbox.
 author: WoodyCode23
 created: 2026-11-28
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [PrivilegeEscalation, CredentialAccess, Execution]
   techniques: [T1611, T1552.005, T1610]
+atlas: [AML.T0105]
 data_sources:
   - table: AgentSandbox_CL
+    data_components: [Application Log Content]
     requirements: >
       The sandbox runtime writes one row per agent tool call (see schemas/tables/AgentSandbox_CL.yaml).
 schedule:
