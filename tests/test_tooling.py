@@ -101,7 +101,7 @@ def test_min_rows():
 
 @pytest.mark.parametrize(
     "ip,allowed",
-    [("10.1.2.3", True), ("192.168.68.5", True), ("203.0.113.7", True), ("8.8.8.8", False), ("1.2.3.999", True)],
+    [("10.1.2.3", True), ("172.16.40.5", True), ("203.0.113.7", True), ("8.8.8.8", False), ("1.2.3.999", True)],
 )
 def test_ip_hygiene(ip, allowed):
     assert hygiene.ip_allowed(ip) is allowed
