@@ -174,6 +174,8 @@ def test_monitor_page_is_wired_into_the_app():
     assert "arena" not in main and "Arena" not in re.search(r"const MORE = \[(.*?)\];", app).group(1)
     assert not (STATIC / "js" / "arena.js").exists()
     assert 'href: "#/monitor"' in (STATIC / "js" / "overview.js").read_text(encoding="utf-8")  # linked from the overnight card
+    js = (STATIC / "js" / "monitor.js").read_text(encoding="utf-8")
+    assert "renderStrip" in js and "a-strip" in js and "grid-area: strip" in (STATIC / "css" / "monitor.css").read_text(encoding="utf-8")  # headroom strip on the first screen
     assert "/css/monitor.css" in (STATIC / "index.html").read_text(encoding="utf-8")
 
 

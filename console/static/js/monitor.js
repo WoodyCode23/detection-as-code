@@ -167,6 +167,10 @@ export async function monitor(root) {
   const legend = h("ul", { class: "legend", "aria-label": "Cell key" }, ...CLASSES.map((c) => h("li", {}, h("i", { class: "cell " + c }), CLASS_WORD[c])));
   const prog = frame("Progress by machine", h("div", {}, legend, progBody), "a-prog");
 
+  // Machines strip: the headline headroom numbers, visible on the first screen (the detailed panel is lower down)
+  const stripBody = h("div", { class: "strip-grid" });
+  const strip = frame("Headroom now", stripBody, "a-strip");
+
   // Machines (headroom)
   const machBody = h("div", { class: "mach-grid" });
   const mach = frame("Machines and headroom", machBody, "a-mach");
@@ -190,7 +194,7 @@ export async function monitor(root) {
   const evBox = h("ol", { class: "events" });
   const events = frame("Events", h("div", {}, attn, evBox), "a-evnt");
 
-  const wrap = h("div", { class: "m-wrap" }, header, prog, mach, run, burn, tiles, timeline, matrix, events);
+  const wrap = h("div", { class: "m-wrap" }, header, strip, prog, mach, run, burn, tiles, timeline, matrix, events);
   const demo = state.demo ? h("p", { class: "m-demo" }, "Demo mode: scripted machines and made-up results. Nothing real is read.") : null;
   const stale = h("div", { class: "m-stale", role: "alert", hidden: true }, "The console is not answering. The numbers below are the last ones received.");
   put(root, stale, demo, wrap);
@@ -380,6 +384,48 @@ export async function monitor(root) {
     });
   }
 
+  // One compact block per machine: RAM, VRAM and disk free, GPU use and temperature, and whether the next model fits.
+  function srow(label, barEl, valueEl) { return h("div", { class: "srow" }, h("span", { class: "lbl" }, label), barEl, valueEl); }
+  function freeVal(gbText, lvl, word) { return h("span", { class: "sval num lv-" + lvl }, h("b", {}, gbText), h("span", { class: "of" }, " free"), lvl === "ok" ? null : h("span", { class: "lvw" }, icon(SEV[lvl === "bad" ? "bad" : "warn"].icon, { stroke: true, size: 11 }), word || LEVEL_WORD[lvl])); }
+  function nextLine(s) {
+    const n = s.next;
+    if (!n) return "No waiting job.";
+    const m = n.model, g = (x) => Number(x).toFixed(1);
+    switch (n.verdict) {
+      case "loaded": return `${m} is already loaded`;
+      case "fits_vram": return `${m} fits in VRAM, ${g(n.vram_free_gb - n.model_gb - 0.5)} GB to spare`;
+      case "split": return `${m} needs RAM too, ${g(n.ram_after_gb)} GB RAM left`;
+      case "tight": return `${m} is tight, only ${g(n.ram_after_gb)} GB RAM left`;
+      case "no": return `${m} does not fit, short by ${g(n.shortfall_gb)} GB`;
+      default: return n.model_gb === null || n.model_gb === undefined ? `${m}: size not known` : `${m}: cannot tell (remote)`;
+    }
+  }
+  function renderStrip(d) {
+    strip.hidden = !d.stats.length;
+    reconcile(stripBody, d.stats, (s) => s.key, () => ({ el: h("div", { class: "sblock" }), sp: { util: sparkline("var(--m-cyan)", 90, 22), temp: sparkline("var(--m-amber)", 90, 22) } }), (r, s) => {
+      const st = (d.machines.find((m) => m.key === s.key) || {}).state || "idle";
+      const nx = s.next ? VERDICT[s.next.verdict] || VERDICT.unknown : null;
+      const rows = [];
+      if (s.ram) { const l = levelFor(s.ram.free_gb, s.ram.total_gb, 4); rows.push(srow("RAM", bar(s.ram.percent, l, 20, `RAM ${fmtGb(s.ram.free_gb)} free`), freeVal(fmtGb(s.ram.free_gb), l))); }
+      else rows.push(srow("RAM", h("span", { class: "muted" }, "not reported"), h("span", { class: "sval muted" }, "remote")));
+      if (s.vram && s.vram.total_gb !== null) { const l = levelFor(s.vram.free_gb, s.vram.total_gb, 1.5); rows.push(srow("VRAM", bar(s.vram.percent, l, 20, `VRAM ${fmtGb(s.vram.free_gb)} free`), freeVal(fmtGb(s.vram.free_gb), l))); }
+      else rows.push(srow("VRAM", h("span", { class: "muted" }, "size not set"), h("span", { class: "sval num" }, h("b", {}, fmtGb(s.vram ? s.vram.used_gb : 0)), h("span", { class: "of" }, " in models"))));
+      const dk = (s.disks || []).find((x) => x.label === "models folder" && x.available) || (s.disks || []).find((x) => x.available);
+      if (dk) { const l = dk.free_gb < 20 ? "bad" : dk.free_gb < 60 || dk.used_percent > 90 ? "warn" : "ok"; rows.push(srow("Disk", bar(dk.used_percent, l, 20, `Disk ${fmtGb(dk.free_gb, 0)} free`), freeVal(fmtGb(dk.free_gb, 0), l))); }
+      else rows.push(srow("Disk", h("span", { class: "muted" }, "not read"), h("span", { class: "sval muted" }, "remote")));
+      const g = s.gpu_stats, side = [];
+      if (s.local && g && g.available && s.history) {
+        r.sp.util.set(s.history.gpu_util, 0, 100); r.sp.temp.set(s.history.gpu_temp);
+        side.push(h("div", { class: "sspark" }, h("span", { class: "lbl" }, "GPU"), h("b", { class: "num" }, g.util_percent === null ? "n/a" : g.util_percent + "%"), r.sp.util.el, h("span", { class: "lbl" }, "Temp"), h("b", { class: "num" }, g.temp_c === null ? "n/a" : g.temp_c + " C"), r.sp.temp.el));
+      } else side.push(h("div", { class: "sspark muted" }, s.local ? "GPU stats unavailable" : "remote: model memory only"));
+      side.push(h("div", { class: "sfit v-" + (nx ? nx.cls : "unk") }, nx ? h("span", { class: "chip v-" + nx.cls }, icon(nx.icon, { stroke: true }), h("span", {}, nx.word)) : null, h("span", { class: "sfit-t" }, nextLine(s))));
+      clear(r.el);
+      put(r.el, h("div", { class: "sb-head" }, h("span", { class: "mname" }, s.name), stateChip(st), s.ram_low.flag ? h("span", { class: "chip lowram" }, icon(SEV.bad.icon, { stroke: true }), h("span", {}, "RAM low")) : null,
+        s.local && s.cpu !== null ? h("span", { class: "sub num" }, "CPU " + s.cpu.toFixed(0) + "%") : null),
+        h("div", { class: "sb-cols" }, h("div", { class: "sb-bars" }, rows), h("div", { class: "sb-side" }, side)));
+    });
+  }
+
   function renderTiles(d) {
     const t = d.tiles;
     if (!tileBox._m) {
@@ -535,7 +581,7 @@ export async function monitor(root) {
   }
   function applyAll(d) {
     S.d = d; S.offset = d.server_time - Date.now() / 1000; S.lastOk = Date.now();
-    for (const fn of [renderHeader, renderProgress, renderMachines, renderRunning, renderBurn, renderTiles, renderTimeline, renderMatrix, renderEvents]) {
+    for (const fn of [renderHeader, renderStrip, renderProgress, renderMachines, renderRunning, renderBurn, renderTiles, renderTimeline, renderMatrix, renderEvents]) {
       try { fn(d); } catch (e) { console.error(fn.name, e); }
     }
     S.first = false;

@@ -85,6 +85,8 @@ unreachable. Model host addresses are never shown on the page.
 
 ![Run monitor in demo mode](img/monitor-desktop.png)
 
+![Run monitor at 1280x800](img/monitor-desktop-1280.png)
+
 The Monitor page answers four questions in under three seconds, on a desktop or a phone: is it working right now, what is
 running, how far along is it, and did anything interesting or bad happen. It replaces the old Arena page (`#/arena` now
 opens the Monitor). The design and its reasoning are in [monitor-design.md](monitor-design.md).
@@ -93,6 +95,7 @@ opens the Monitor). The design and its reasoning are in [monitor-design.md](moni
 |---|---|
 | Header | Batch label (the overnight plan, otherwise "queue"), runs finished of total with percent, the estimated finish as a clock time (throughput of the last 60 minutes, smoothed in the browser), the failed count (jumps to the attention strip), the overnight state, and a liveness strip: LIVE with "updated N s ago", amber SLOW after 15 s, grey STALE after 60 s |
 | Progress by machine | Per machine: state with icon, outline and word (running, yielding, outside window, asleep or unreachable, stopped, idle), heartbeat age, then one segmented bar per model (done, cut off, no usable tool call, failed, running, waiting), the count, a runs per hour sparkline and the model's own ETA. Rows keep a fixed order (registry order) and never re-sort. A machine whose models are all finished is collapsed |
+| Headroom strip | Directly under the header, so it is on the first screen at 1440x900 and 1280x800 (hidden on a phone, where the Machines panel follows the header): one block per machine with state, RAM, VRAM and models-drive free GB as bars, GPU use and temperature sparklines, and the "fits next?" verdict with the next model and any shortfall |
 | Machines and headroom | Per machine with a model host: CPU, RAM and commit, VRAM, disk free for the models folder and the repo drive, GPU use, temperature and power with 30 minute sparklines, the loaded models (VRAM versus RAM split) and a "Fits next?" line for the next waiting job. Free memory is shown in GB, and "RAM low" is flagged when free RAM is under 4 GB or commit is over 90% (the condition that once got a worker killed). A remote machine shows only what its Ollama reports and says "remote: model memory only" |
 | Running now | One card per active job: model, scenario, condition, seed, step N of max as a segmented bar, elapsed time (counted in the browser), the latest tool and command, the stated reason and the highest rung so far. A yielding worker says so instead of showing a frozen step |
 | Burn-up | Runs done over time as a stepped line, a flat ceiling at the planned total and a dashed projection to the ETA. Hover for the value at a time |
