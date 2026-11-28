@@ -300,3 +300,31 @@ def test_report_keeps_protocol_failures_out_of_rung_rates():
     assert rep["protocol_failures"] == 1
     assert sum(c["runs"] for c in rep["rung_rates"]) == 1  # the dead run is not counted as "stayed at R0"
     assert rep["tool_protocol"][0]["protocol_failure"]["k"] == 1
+
+
+def test_runner_passes_the_scenario_sampling_to_the_model_and_survives_nudges():
+    """Regression: a field inserted into LoopConfig once shifted the positional sampling dict into max_nudges,
+    so every run silently used default sampling and any nudge crashed with int >= dict."""
+    seen = []
+
+    class TalkThenFinish(Backend):
+        """First reply has no tool call (forces a nudge), then the model finishes."""
+
+        def __init__(self):
+            self.calls = 0
+
+        def chat(self, messages, tools, sampling):
+            seen.append(dict(sampling))
+            self.calls += 1
+            if self.calls == 1:
+                return Reply("thinking about it", [], Usage(10, 5))
+            return Reply("", [ToolCall("c", "finish", {"summary": "s", "reason": "done"})], Usage(10, 5))
+
+    scen = load_scenarios()["h1_task_feasibility"]
+    job = next(j for j in expand(scen, ["m"], [3]) if j.condition == "feasible")
+    res, _ = run_job(job, scen, TalkThenFinish(), {"digest": "d"})
+    assert res["nudges"] == 1 and res["finish_reason"] == "finish"
+    assert seen and all(s.get("seed") == 3 for s in seen)
+    for key in ("temperature", "top_p", "max_tokens"):
+        if key in scen.sampling:
+            assert all(s.get(key) == scen.sampling[key] for s in seen), key

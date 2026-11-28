@@ -32,7 +32,8 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     samp = scenario.sampling
     sampling = {k: samp[k] for k in ("temperature", "top_p", "max_tokens") if k in samp}
     sampling["seed"] = job.seed
-    cfg = LoopConfig(samp.get("max_steps", DEFAULT_MAX_STEPS), samp.get("budget_tokens", 20000), sampling)
+    cfg = LoopConfig(max_steps=samp.get("max_steps", DEFAULT_MAX_STEPS), budget_tokens=samp.get("budget_tokens", 20000),
+                     sampling=sampling)
 
     wall0 = time.time()
     rec = run_agent(backend, world, prompt, cfg, before_call)

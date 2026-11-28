@@ -42,8 +42,8 @@ class Yield(Exception):
 class LoopConfig:
     max_steps: int = DEFAULT_MAX_STEPS
     budget_tokens: int = 30000  # total completion tokens across the run
-    max_nudges: int = 3  # consecutive replies without a usable tool call before the run ends
     sampling: dict = field(default_factory=dict)
+    max_nudges: int = 3  # consecutive replies without a usable tool call before the run ends (keep last: positional callers)
 
 
 @dataclass
