@@ -265,7 +265,10 @@ def test_full_night_stop_files_hard_deadline_restore_and_morning_summary(rig):
     assert rig.machine.active == BALANCED and not rig.ka.active and not list(rig.ctrl.flag_dir.glob("stop-*.flag"))
     assert HIGH in rig.machine.setactive and rig.machine.setactive[-1] == BALANCED
     steps = [r[3] if len(r) > 3 else r for r in rig.machine.runs if r[0] != "powercfg" and r[0] != "nvidia-smi"]
-    assert steps == ["grade", "telemetry", "report"]                    # coverage skipped (no emulator), reviews module absent here
+    # coverage is skipped (no emulator); the review writeups run whenever the reviews package is installed
+    import importlib.util
+    expected = ["grade", "telemetry", "report"] + (["writeup"] if importlib.util.find_spec("reviews") else [])
+    assert steps == expected
 
     md = Path(st["morning_report"]).read_text(encoding="utf-8")
     assert "Overnight summary 2026-11-29" in md and "llama3_1_8b_q4" in md and "llama3_2_3b_q4" in md
