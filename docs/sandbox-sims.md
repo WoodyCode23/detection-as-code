@@ -206,6 +206,16 @@ simulation's ground truth.
 
 ## GPU setup
 
+To keep a worker running all the time (for example the shared laptop GPU, which yields to other workloads),
+run it as a scheduled task instead of from a terminal or an agent session, so nothing else can stop it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\worker-task.ps1 install -Worker laptop
+Start-ScheduledTask -TaskName dac-sandbox-worker-laptop
+```
+
+Do not also give that machine to the overnight plan: two workers on one small GPU just swap models.
+
 | Worker | GPU | Availability | Fits |
 |---|---|---|---|
 | `laptop` | laptop RTX 3060 | always on, shared | small models, roughly 3B to 8B at 4-bit |
