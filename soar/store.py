@@ -70,6 +70,40 @@ class Run:
         return cls(incident=inc, **d)
 
 
+try:                      # POSIX
+    import fcntl
+except ImportError:       # Windows
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
+
+
+def _try_lock(fd: int) -> bool:
+    """Non-blocking exclusive lock on the whole file (byte 0 on Windows). True if we got it."""
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock(fd: int) -> None:
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        else:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    except OSError:
+        pass
+
+
 class StaleRunError(RuntimeError):
     """save() was given a run that someone else changed since it was loaded."""
 
@@ -116,7 +150,6 @@ def _safe_name(incident_id: str) -> str:
 
 class JsonFileStore(StateStore):
     LOCK_TIMEOUT = 20.0
-    LOCK_STALE = 120.0
 
     def __init__(self, root: Path | str):
         self.root = Path(root)
@@ -129,6 +162,11 @@ class JsonFileStore(StateStore):
     # locking ---------------------------------------------------------------
     @contextmanager
     def lock(self, name: str):
+        """An OS advisory lock on a lock file that is never deleted.
+
+        flock (POSIX) or msvcrt.locking (Windows) is released by the kernel when the holder dies, so
+        there is no stale-lock heuristic to get wrong: a slow holder keeps its lock for as long as it
+        is alive, and nobody can steal it or delete it from under it."""
         held = getattr(self._local, "held", None)
         if held is None:
             held = self._local.held = {}
@@ -139,32 +177,23 @@ class JsonFileStore(StateStore):
             finally:
                 held[name] -= 1
             return
-        path = self.root / "locks" / f"{_safe_name(name)}.lock"
+        fd = os.open(self.root / "locks" / f"{_safe_name(name)}.lock", os.O_CREAT | os.O_RDWR)
         deadline = time.monotonic() + self.LOCK_TIMEOUT
-        while True:
-            try:
-                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)   # atomic: exactly one winner
-                os.close(fd)
-                break
-            except FileExistsError:
-                try:
-                    if time.time() - path.stat().st_mtime > self.LOCK_STALE:
-                        path.unlink()      # left behind by a crashed process
-                        continue
-                except OSError:
-                    pass
+        try:
+            while not _try_lock(fd):
                 if time.monotonic() > deadline:
                     raise LockTimeout(f"could not lock {name}")
                 time.sleep(0.01)
+        except BaseException:
+            os.close(fd)
+            raise
         held[name] = 1
         try:
             yield
         finally:
             held[name] = 0
-            try:
-                path.unlink()
-            except OSError:
-                pass
+            _unlock(fd)
+            os.close(fd)
 
     # incident runs ---------------------------------------------------------
     def _run_path(self, incident_id: str) -> Path:

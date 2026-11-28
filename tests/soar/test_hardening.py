@@ -250,7 +250,7 @@ def test_entra_unknown_criticality_is_never_automatic_but_a_human_may_decide():
 
 def test_entra_object_id_that_disagrees_with_the_entity_upn_is_refused():
     cs = entra({OID: "someone-else@lab.test"})
-    with pytest.raises(ConnectorRefused, match="different user"):
+    with pytest.raises(ConnectorRefused, match="does not match the account identity"):
         cs.execute(ACTIONS["entra.revoke_sessions"], acct_ctx({"AadUserId": OID, "FullName": "labuser@lab.test"}))
 
 
@@ -430,7 +430,7 @@ NASTY = [
     ("corr 3fa85f64-5717-4562-b2fc-2c963f66afa6 end", ["3fa85f64-5717-4562-b2fc-2c963f66afa6"]),
     ("from 2606:4700:4700::1111 and 2a00:1450:4001:81b::200e", ["2606:4700:4700", "2a00:1450"]),
     ("ping srv01.corp.local then evil.attacker-domain.com", ["srv01.corp.local", "attacker-domain"]),
-    (r"copy x \\fileserver07\share\data.zip", ["fileserver07"]),
+    (r"copy x \\fileserver07\share\data.csv", ["fileserver07"]),
     ("mail jane.doe@contoso-real.com now", ["jane.doe", "contoso-real"]),
     (r"type C:\Users\jdoe.admin\Documents\a.txt", ["jdoe"]),
     (r"sid S-1-5-21-1004336348-1177238915-682003330-512", ["1004336348"]),
@@ -449,7 +449,7 @@ def test_sanitiser_removes_each_pattern_and_the_validator_agrees(raw, secrets):
 
 def test_sanitiser_keeps_ordinary_telemetry_intact():
     text = (r"C:\Windows\System32\rundll32.exe C:\Windows\System32\comsvcs.dll, #24 704 C:\Users\Public\d.bin full "
-            "10:23:45 version 4.8.1 Microsoft.PowerShell.Core 192.0.2.7 10.0.0.5")
+            "10:23:45 version 4.8.1 192.0.2.7 10.0.0.5")
     assert san(text) == text and feedback.validate_clean([text]) == []
 
 

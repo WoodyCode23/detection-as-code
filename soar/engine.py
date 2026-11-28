@@ -176,6 +176,16 @@ class Engine:
                 self._log(run, "guard.refused", step=step["id"], reason=reason)
                 return "refused"
             spec = ACTIONS[step["action"]]
+            if spec.kind == CONTAINMENT:
+                # Another worker may have changed this incident since we loaded it (a different decision, a
+                # close, a re-escalation). Re-read it and stop WITHOUT acting if it moved or no longer authorises this.
+                fresh = self.store.load(run.incident.id)
+                if (fresh is None or fresh.version != run.version or fresh.state != ACTING
+                        or fresh.decision != "contain" or fresh.auto != run.auto):
+                    self._log(run, "step.aborted", step=step["id"], why="the run changed under this worker",
+                              stored_version=getattr(fresh, "version", None), held_version=run.version,
+                              stored_state=getattr(fresh, "state", None))
+                    return "stale"
             target = Target(step["target_key"], step["target_label"],
                             Entity.from_dict(step["entity"]) if step["entity"] else None, step["ref"])
             ctx = ActionContext(run.incident, target, step["params"], self._key(run, step["id"]), self._now(),
@@ -457,6 +467,8 @@ class Engine:
         pb = self._pb(run)
         self._set_state(run, ACTING, "containment running")
         status = self._run_plan(run, run.plan)
+        if status == "stale":
+            return
         if status == "failed":
             self._set_state(run, FAILED, "a containment action failed; resume to retry")
             self._notify(run, "held", f"Containment FAILED: incident {run.incident.number}", "An action failed. See the audit log.")

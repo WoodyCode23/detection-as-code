@@ -37,15 +37,16 @@ SCOPE = "https://graph.microsoft.com/.default"
 def graph_user(entity, stack: Stack | None = None) -> str:
     """The exact identity to put in the URL for an account entity. No searching."""
     i = entity.identifiers
-    if i.get("AadUserId") or i.get("ObjectGuid"):
-        return i.get("AadUserId") or i["ObjectGuid"]
+    if i.get("AadUserId"):
+        return i["AadUserId"]
     if i.get("FullName") and "@" in i["FullName"]:
         return i["FullName"]
     if stack is not None and stack.lookup(entity).upn:
         return stack.lookup(entity).upn
     if i.get("Name") and i.get("UPNSuffix"):
         return f"{i['Name']}@{i['UPNSuffix']}"
-    raise ConnectorError(f"account {entity.label} has no Entra identity (no object id or UPN) to act on")
+    # ObjectGuid is the ON-PREM AD object GUID, not the Entra object id, so it is never used as a Graph id.
+    raise ConnectorRefused(f"account {entity.label} has no Entra identity (no object id or UPN) to act on")
 
 
 def _entity_upns(entity) -> set[str]:
@@ -66,13 +67,30 @@ class EntraConnector(Connector):
         self.stack = stack or Stack()
         self.directory = {k.lower(): v for k, v in (directory or {}).items()}   # dry-run resolution fixture
 
+    def _consistent(self, entity, upn: str) -> None:
+        """The user we act on must agree with EVERY identity form the entity carries.
+
+        * every UPN form (FullName, Name@UPNSuffix) equals the user's UPN;
+        * a DOMAIN-backslash-name form must match a stack entry that records a UPN, and every such entry
+          must record this very UPN. A form that cannot be checked against the user is refused (fail closed)."""
+        low = upn.lower()
+        if any(u != low for u in _entity_upns(entity)):
+            raise ConnectorRefused(f"{upn} does not match the account identity the incident carries")
+        i = entity.identifiers
+        if i.get("NTDomain") and i.get("Name"):
+            recorded = self.stack.upns_for_form(i["NTDomain"] + chr(92) + i["Name"])
+            if not recorded or any((r or "").lower() != low for r in recorded):
+                raise ConnectorRefused(
+                    f"cannot confirm that {i['NTDomain']}{chr(92)}{i['Name']} is {upn}: the stack file must record its upn")
+
     def _resolve(self, ctx: ActionContext) -> str:
         """The user id to put in the URL, after guards have judged the resolved account."""
         entity = ctx.target.entity
         i = entity.identifiers
-        oid = i.get("AadUserId") or i.get("ObjectGuid")
+        oid = i.get("AadUserId")
         if not oid:
             user = graph_user(entity, self.stack)
+            self._consistent(entity, user)
             reason = check_resolved(self.stack.lookup(entity), ctx.target.label, auto=ctx.auto,
                                     approvers=ctx.approvers, top_tier=ctx.top_tier)
             if reason:
@@ -90,9 +108,7 @@ class EntraConnector(Connector):
                 raise ConnectorRefused(f"Graph resolved {oid} to a different object id")
         if not upn:
             raise ConnectorRefused(f"could not resolve object id {oid} to a user principal name")
-        mine = _entity_upns(entity)
-        if mine and upn.lower() not in mine:
-            raise ConnectorRefused(f"object id {oid} resolves to a different user than the incident entity")
+        self._consistent(entity, upn)
         forms = {upn.lower(), oid.lower()} | self.stack.entity_forms(entity)
         info = self.stack.lookup_forms("Account", forms)
         reason = check_resolved(info, f"{upn} ({oid})", auto=ctx.auto, approvers=ctx.approvers, top_tier=ctx.top_tier)

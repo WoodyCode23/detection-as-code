@@ -49,15 +49,18 @@ class Entity:
         if self.type == "IP":
             return f"IP:{i.get('Address', '')}"
         if self.type == "Account":
+            # Every identity the entity carries is part of its identity: two entities that differ in object
+            # id (or on-prem GUID) are different accounts for dedup and for idempotency keys.
+            parts = []
             if i.get("AadUserId"):
-                who = i["AadUserId"]
-            elif i.get("FullName"):
-                who = i["FullName"]
-            elif i.get("NTDomain"):
-                who = f"{i['NTDomain']}\\{i.get('Name', '')}"
-            else:
-                who = i.get("Name", "")
-            return f"Account:{who.lower()}"
+                parts.append(f"aad={i['AadUserId']}")
+            if i.get("ObjectGuid"):
+                parts.append(f"guid={i['ObjectGuid']}")
+            if i.get("FullName"):
+                parts.append(f"upn={i['FullName']}")
+            if i.get("NTDomain") or i.get("Name"):
+                parts.append(f"nt={i.get('NTDomain', '')}\\{i.get('Name', '')}")
+            return "Account:" + "|".join(parts).lower()
         return f"{self.type}:{'|'.join(f'{k}={v}' for k, v in sorted(i.items()))}"
 
     @property

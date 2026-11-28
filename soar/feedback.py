@@ -62,14 +62,22 @@ IPV6_RE = re.compile(r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![
 IPV6_DOC = ipaddress.ip_network("2001:db8::/32")
 UNC_RE = re.compile(r"(?<![\w\\])\\\\([A-Za-z0-9._-]{2,})(?=\\)")
 FQDN_RE = re.compile(r"(?<![\w@-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([A-Za-z]{2,24}))(?![\w-])")
-FILE_EXT = set("""exe dll sys bin dat txt log json xml yml yaml ps1 psm1 bat cmd vbs js ts py sh pl rb cs jar zip tar gz 7z rar
-iso msi lnk ini cfg conf db sqlite sql docx doc xlsx xls pdf png jpg gif ico tmp key pem cer crt pfx csv md html htm css so
-dmp evtx etl pdb cab mp3 mp4 c h cpp vhd vhdx dylib node whl pyc toml lock map""".split())
-COMMON_TLDS = set("""com net org io dev app cloud info biz edu gov mil co uk de fr nl ru cn jp us eu ch se no fi pl it es au ca in
-br xyz online site tech ai me tv cc ly to gg ws zone link click top club store shop live pro name mobi corp local lan internal
-intranet home ad int onion""".split())
-ALLOWED_FQDN_TLDS = {"test", "example", "invalid", "localhost"}
-ALLOWED_FQDN_SUFFIXES = ("example.com", "example.org", "example.net")
+# A dotted name whose last label is alphabetic is a HOST NAME unless it is on a fictional suffix list
+# or is clearly a file. Two separate predicates, on purpose: the sanitiser may accept a little more
+# (ambiguous extensions after a path separator); the final validator accepts only extensions that are
+# not real TLDs, with no context rules, so a sanitiser bug cannot also pass the validator.
+SAFE_EXT_SANITISER = set("""exe dll sys bin dat txt log json xml yml yaml ps1 psm1 bat cmd vbs js ts jar tar gz 7z rar iso msi lnk
+ini cfg conf db sqlite sql docx doc xlsx xls pdf png jpg gif ico tmp key pem cer crt pfx csv html htm css dmp evtx etl pdb cab
+vhd vhdx dylib node whl pyc toml lock map cpp rb cs""".split())
+# Real TLDs that are also common file extensions: a file only when written after a path separator.
+AMBIGUOUS_EXT = set("sh py pl md so zip mov cc rs ps".split())
+SAFE_EXT_VALIDATOR = set("""exe dll sys bin dat txt log json yml yaml ps1 psm1 bat cmd vbs js msi lnk ini cfg conf docx xlsx pdf
+png jpg csv html htm css tmp pem cer crt pfx dmp evtx etl pdb toml""".split())
+FICTIONAL_FQDN_TLDS = {"test", "example", "invalid", "localhost"}
+FICTIONAL_FQDN_SUFFIXES = ("lab.test", "example.com", "example.org", "example.net")
+VALIDATOR_HOST_RE = re.compile(
+    r"(?<![\w@-])([A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?(?:\.[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?)*"
+    r"\.[A-Za-z]{2,24})(?![\w-])")
 FICTIONAL_USER_RE = re.compile(r"(?i)labuser\d*|labadmin")
 ENTROPY_MIN_LEN = 20
 ENTROPY_BITS = 4.0
@@ -82,14 +90,26 @@ def _entropy(text: str) -> float:
     return -sum(c / n * math.log2(c / n) for c in Counter(text).values())
 
 
-def _fqdn_allowed(name: str) -> bool:
-    low = name.lower()
+def _fictional(low: str) -> bool:
     tld = low.rsplit(".", 1)[-1]
-    if tld in FILE_EXT or tld in ALLOWED_FQDN_TLDS:
+    return tld in FICTIONAL_FQDN_TLDS or any(low == x or low.endswith("." + x) for x in FICTIONAL_FQDN_SUFFIXES)
+
+
+def _fqdn_allowed(name: str, before: str = "") -> bool:
+    """Sanitiser predicate: may this dotted token stay as it is? `before` is the character in front of it."""
+    low = name.lower()
+    if _fictional(low):
         return True
-    if tld not in COMMON_TLDS:
-        return True   # not shaped like a host name on a real or internal TLD (a dotted identifier, a version)
-    return low.endswith(ALLOWED_FQDN_SUFFIXES) or low in ALLOWED_FQDN_SUFFIXES
+    ext = low.rsplit(".", 1)[-1]
+    if ext in SAFE_EXT_SANITISER:
+        return True
+    return ext in AMBIGUOUS_EXT and before in ("\\", "/")
+
+
+def _validator_host_ok(name: str) -> bool:
+    """Validator predicate (stricter, independent): fictional suffixes and non-TLD file extensions only."""
+    low = name.lower()
+    return _fictional(low) or low.rsplit(".", 1)[-1] in SAFE_EXT_VALIDATOR
 
 
 def _ipv6_public(candidate: str) -> bool:
@@ -119,8 +139,8 @@ def validate_clean(value) -> list[str]:
         for m in EMAIL_RE.findall(text):
             if not m.lower().endswith("@lab.test"):
                 hit("email address")
-        for m in FQDN_RE.finditer(text):
-            if not _fqdn_allowed(m.group(1)):
+        for m in VALIDATOR_HOST_RE.finditer(text):
+            if not _validator_host_ok(m.group(1)):
                 hit("host name outside the lab set")
         for m in UNC_RE.finditer(text):
             if not m.group(1).lower().startswith("lab-") and m.group(1) not in (".", "?"):
@@ -353,7 +373,8 @@ class Sanitiser:
         s = GUID_RE.sub(lambda m: self._guid(m.group(0)), s)
         s = IPV6_RE.sub(lambda m: self._ipv6(m.group(0)) if _ipv6_public(m.group(0)) else m.group(0), s)
         s = hygiene.IPV4.sub(lambda m: m.group(0) if hygiene.ip_allowed(m.group(1)) else self._ip(m.group(1)), s)
-        return FQDN_RE.sub(lambda m: m.group(0) if _fqdn_allowed(m.group(1)) else self._fqdn(m.group(1)), s)
+        return FQDN_RE.sub(
+            lambda m: m.group(0) if _fqdn_allowed(m.group(1), s[m.start() - 1] if m.start() else "") else self._fqdn(m.group(1)), s)
 
     def value(self, v):
         if isinstance(v, str):

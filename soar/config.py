@@ -185,6 +185,11 @@ class Stack:
     def lookup(self, entity: Entity) -> AssetInfo:
         return self.lookup_forms(entity.type, self.entity_forms(entity))
 
+    def upns_for_form(self, form: str) -> list[str | None]:
+        """The `upn` recorded by every stack account entry that matches this one identity form
+        (None for an entry that records none). Empty list: no entry matches at all."""
+        return [spec.get("upn") for spec in self._index["Account"].get(form.lower(), [])]
+
     def upn_for_object_id(self, object_id: str) -> str | None:
         for specs in self._index["Account"].get(object_id.lower(), []):
             if specs.get("upn"):
