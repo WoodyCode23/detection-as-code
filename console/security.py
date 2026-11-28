@@ -114,7 +114,7 @@ class PathRefused(ValueError):
 
 def confine(base: Path, relative: str) -> Path:
     """Resolve `relative` under `base`; refuse anything that lands outside it (traversal, absolute paths, links)."""
-    if not isinstance(relative, str) or "\x00" in relative or relative.startswith(("/", "\\")) or (len(relative) > 1 and relative[1] == ":"):
+    if not isinstance(relative, str) or "\x00" in relative or "\\" in relative or relative.startswith(("/", "\\")) or (len(relative) > 1 and relative[1] == ":"):
         raise PathRefused("path is not allowed")
     base_r = base.resolve()
     target = (base_r / relative).resolve()
