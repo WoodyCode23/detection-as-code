@@ -447,3 +447,39 @@ def test_config_accepts_the_select_and_rejects_nonsense(tmp_path):
         p.write_text(text, encoding="utf-8")
         with pytest.raises(ConfigError):
             load_config(p)
+
+
+def test_a_controller_restart_resumes_spare_capacity_but_not_away(rig, tmp_path):
+    """Seen live: restarting the controller (to load an update) silently turned Spare capacity off, while the console still
+    showed it as on. Spare is 'on until I switch it off', so it resumes; Away does not (its PC changes were just undone)."""
+    desk(rig, tmp_path)
+    ask(rig, "spare")
+    rig.tick()
+    assert rig.status()["mode"] == "spare" and rig.ctrl.night
+    c = rig.ctrl
+
+    def restart():
+        return Controller(rig.cfg, rig.root, c.launcher, rig.clock, http=rig.http, keepawake=rig.ka, registry=rig.registry,
+                          settings=rig.settings, scenarios=c._scenarios, lineup=c._lineup, plans_dir=rig.plans_dir,
+                          display_off=lambda: True, proc_matches=lambda pid, tok: False, kill_pid=lambda pid, tok: True,
+                          log=lambda m: None, free_bytes=lambda p: 500e9, app_manager=c.app_manager, apps_path=c.apps_path)
+    again = restart()
+    notes = again.recover()
+    assert any("spare capacity will resume" in n for n in notes)
+    again.tick()
+    assert again.night and again.night.get("mode") == "spare"
+
+
+def test_a_controller_restart_does_not_resume_away(rig, tmp_path):
+    win = desk(rig, tmp_path)
+    win.add(10, APP)
+    ask(rig, "away")
+    rig.tick()
+    c = rig.ctrl
+    again = Controller(rig.cfg, rig.root, c.launcher, rig.clock, http=rig.http, keepawake=rig.ka, registry=rig.registry, settings=rig.settings,
+                       scenarios=c._scenarios, lineup=c._lineup, plans_dir=rig.plans_dir, display_off=lambda: True,
+                       proc_matches=lambda pid, tok: False, kill_pid=lambda pid, tok: True, log=lambda m: None,
+                       free_bytes=lambda p: 500e9, app_manager=c.app_manager, apps_path=c.apps_path)
+    again.recover()
+    again.tick()
+    assert not again.night and again.pending is None

@@ -315,6 +315,15 @@ class Controller:
             self.since = night.get("started", "")
             self.until_iso = night.get("until_iso", "")
             self.plan_name, self.source = night.get("plan", ""), night.get("source", "")
+            # Spare capacity is "on until I switch it off": a controller restart (an update, a crash) must not silently
+            # turn it off. Resume it with a fresh start once the cleanup above is done (Away is not resumed: it closed
+            # apps and changed power settings, and those were just undone on purpose).
+            if night.get("mode") == "spare":
+                now = self.clock.time()
+                self.pending = Event(ts=now, mode="spare", plan=night.get("plan", ""), source=night.get("source", "") or "console",
+                                     by=night.get("by", "") or "local")
+                self.mode, self.reason = "idle", "controller restarted; resuming spare capacity"
+                notes.append("spare capacity will resume")
         self._save()                                  # the night is cleared and the apps are pending BEFORE any attempt
         self._service_pending_relaunch()
         self._write_status()
