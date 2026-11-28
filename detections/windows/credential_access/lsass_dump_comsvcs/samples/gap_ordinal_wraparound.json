@@ -1,0 +1,23 @@
+{
+  "description": "The same dump with the ordinal written as -4294967272, which rundll32 wraps to 24. The current rule misses it on purpose so the gap stays visible.",
+  "provenance": "synthetic: hand-written in the shape of a real 4688 event, based on publicly documented ordinal obfuscation",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T14:20:57.660Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\rundll32.exe",
+        "NewProcessId": "0x2b30",
+        "ParentProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "ProcessId": "0x1e6c",
+        "Process": "rundll32.exe",
+        "CommandLine": "rundll32.exe C:\\Windows\\System32\\comsvcs.dll, #-4294967272 704 C:\\Windows\\Temp\\x.bin full"
+      }
+    ]
+  }
+}

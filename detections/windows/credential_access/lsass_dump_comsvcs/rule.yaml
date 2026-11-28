@@ -1,0 +1,81 @@
+id: 4fe7134f-ab7b-4e05-9990-90765803c995
+name: LSASS memory dump via comsvcs.dll MiniDump
+version: 1.0.0
+status: test
+description: >
+  Detects the living-off-the-land LSASS dump where rundll32 calls the MiniDump
+  export of comsvcs.dll (by name or by ordinal 24) to write lsass memory to disk.
+  The dump is then parsed offline for credentials. Matches on the command line
+  rather than the image name, so a renamed copy of rundll32 is still caught.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1003.001]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4688]
+    requirements: >
+      Audit Process Creation (success) plus "Include command line in process
+      creation events" via GPO, collected by Azure Monitor Agent with a DCR
+      that includes Security event 4688.
+schedule:
+  query_frequency: PT1H
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  SecurityEvent
+  | where EventID == 4688
+  | where CommandLine has "comsvcs"
+  // Export by name (MiniDump, MiniDumpW) or by ordinal (#24, #+24, #024).
+  | where CommandLine contains "minidump" or CommandLine matches regex @"#\+?0*24\b"
+  | extend ProcessImage = tolower(extract(@"([^\\]+)$", 1, NewProcessName)),
+           ParentImage = tolower(extract(@"([^\\]+)$", 1, ParentProcessName))
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName,
+            ProcessImage, NewProcessName, NewProcessId, ParentImage, ParentProcessName,
+            ProcessId, CommandLine
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: CommandLine }
+false_positives:
+  - >
+    Essentially none in normal operations: no supported workflow calls the
+    comsvcs MiniDump export. Registering comsvcs.dll (regsvr32) is benign and
+    is excluded by requiring MiniDump or ordinal 24.
+  - Authorized red-team or Atomic Red Team runs. Suppress by host and time window, not by editing the query.
+triage:
+  - Which process launched it (ParentProcessName), and was that session interactive or remote?
+  - Does a .dmp file exist at the path in the command line, and was it moved or deleted afterwards?
+  - Any outbound transfer from the host shortly after (the dump is usually exfiltrated and parsed elsewhere)?
+  - Reset credentials for every account with a session on the host, not only SubjectUserName.
+references:
+  - https://attack.mitre.org/techniques/T1003/001/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1003.001/T1003.001.md
+  - https://github.com/OTRF/Security-Datasets/tree/master/datasets/atomic/windows/credential_access/host
+tests:
+  - name: OTRF recording of the Atomic comsvcs MiniDump test
+    kind: true_positive
+    sample: samples/tp_otrf_psh_comsvcs.json
+  - name: Export called by ordinal 24 from a renamed rundll32
+    kind: true_positive
+    sample: samples/tp_ordinal_renamed_binary.json
+  - name: comsvcs.dll registration and ordinary rundll32 use
+    kind: benign
+    sample: samples/benign_comsvcs_register_and_rundll32.json
+  - name: Ordinal passed as a negative number that wraps around to 24
+    kind: known_gap
+    sample: samples/gap_ordinal_wraparound.json
+    notes: >
+      rundll32 parses "#-4294967272" as ordinal 24 (2^32 wraparound). Closing this
+      needs ordinal arithmetic in the query or Sysmon 10 (process access to lsass)
+      as a second signal, which is the next iteration of this rule.

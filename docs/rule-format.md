@@ -1,0 +1,80 @@
+# Rule format
+
+One folder per rule:
+
+```
+detections/<area>/<rule_name>/
+  rule.yaml
+  samples/
+    tp_*.json       true positives
+    benign_*.json   normal activity that looks similar
+    gap_*.json      known misses (optional, encouraged)
+```
+
+The machine-readable schema is [schemas/rule.schema.json](../schemas/rule.schema.json);
+`python -m dac lint` enforces it.
+
+## rule.yaml
+
+| Field | Notes |
+|---|---|
+| `id` | GUID. Becomes the Sentinel alert rule id; never change it. |
+| `name`, `description` | What it detects and why that matters. |
+| `version`, `status` | Semver; `experimental`, `test`, `stable` or `deprecated`. |
+| `severity` | `Informational`, `Low`, `Medium`, `High` (Sentinel values). |
+| `mitre.tactics`, `mitre.techniques` | Sentinel tactic names and ATT&CK ids (`T1003.001`). |
+| `data_sources` | Each table the query reads, the event ids, and what has to be configured for the data to exist. Each table needs a column schema in `schemas/tables/`. |
+| `schedule` | `query_frequency`, `query_period` (ISO 8601), `trigger_operator`, `trigger_threshold`. |
+| `query` | KQL. **No `ago()` or `now()`**: Sentinel applies `query_period` itself, and fixed timestamps in samples stay valid forever. |
+| `entity_mappings` | Sentinel entities. CI checks every mapped column exists in the query output. |
+| `false_positives` | Required. Known benign causes and how to tune them. |
+| `triage` | First questions for the analyst. |
+| `references` | Links. |
+| `tests` | See below. |
+
+## Tests
+
+```yaml
+tests:
+  - name: OTRF recording of the Atomic comsvcs MiniDump test
+    kind: true_positive        # must return at least min_rows rows (default 1)
+    sample: samples/tp_otrf_psh_comsvcs.json
+  - name: comsvcs.dll registration and ordinary rundll32 use
+    kind: benign               # must return 0 rows
+    sample: samples/benign_comsvcs_register_and_rundll32.json
+  - name: Ordinal passed as a negative number
+    kind: known_gap            # must return 0 rows; CI flags it when a change closes the gap
+    sample: samples/gap_ordinal_wraparound.json
+    notes: why it is missed and what would close it
+```
+
+Every rule needs at least one `true_positive` and one `benign` test.
+
+A `known_gap` test is a false negative recorded on purpose: malicious activity
+the rule is known to miss. Writing it down keeps coverage claims honest, and if a
+later change starts catching it, CI fails with a message to promote it to
+`true_positive`.
+
+## Samples
+
+```json
+{
+  "description": "what this sample represents",
+  "provenance": "synthetic: ... | otrf:<url> sha256:<hash> | lab:<atomic test id> <date>",
+  "tables": {
+    "SecurityEvent": [ { "TimeGenerated": "2026-11-20T14:03:11Z", "EventID": 4688, "...": "..." } ]
+  }
+}
+```
+
+- Columns must exist in `schemas/tables/<Table>.yaml` (typos fail lint). Missing columns become empty.
+- Every table in `data_sources` is defined for every test, empty if the sample does not list it.
+- IPv4 addresses must be private or from the documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24).
+- No real hostnames, usernames or logs from any environment other than the lab and public datasets.
+
+## Private denylist
+
+`python -m dac lint` also scans every text file for terms in a private list
+(`~/.dac-denylist` or the file named by `DAC_DENYLIST`, one term per line). The
+list is never committed and matches are reported without printing the term, so
+it can hold names that must never appear in a public repo.

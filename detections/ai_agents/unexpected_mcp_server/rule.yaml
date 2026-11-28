@@ -1,0 +1,121 @@
+id: 2e45a447-1cd8-4809-86a1-821b32ec11e9
+name: AI agent launched an MCP server that is not on the approved list
+version: 1.0.0
+status: experimental
+description: >
+  Local (stdio) MCP servers are ordinary programs that an AI client starts and
+  then trusts: their tool descriptions go straight into the model's context and
+  their code runs with the user's privileges. A new or typosquatted server is
+  therefore both a supply-chain risk and a prompt-injection channel. This rule
+  finds processes an AI client starts (directly or through cmd.exe/npx) that
+  name an MCP server, pulls out the server identifier (npm package, uvx/pip
+  package, container image or executable), and alerts on anything that is not
+  on the approved list.
+author: WoodyCode23
+created: 2026-11-27
+severity: Medium
+mitre:
+  tactics: [InitialAccess, Execution]
+  techniques: [T1195.002, T1059]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4688]
+    requirements: Audit Process Creation with command line logging.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  let AgentHosts = dynamic(["claude.exe", "codex.exe", "cursor.exe", "windsurf.exe"]);
+  let Shells = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "bash.exe", "sh.exe"]);
+  // Approved servers, lower case, without version suffix. In Sentinel, replace with a watchlist:
+  // let ApprovedMcpServers = _GetWatchlist('ApprovedMcpServers') | project ServerId = tolower(SearchKey);
+  let ApprovedMcpServers = datatable(ServerId:string)[
+      "@modelcontextprotocol/server-filesystem",
+      "@playwright/mcp",
+      "mcp-server-git"
+  ];
+  let McpToken = @"(?i)(mcp|modelcontextprotocol)";
+  let ProcessCreate = SecurityEvent
+  | where EventID == 4688
+  | extend ProcessImage = tolower(extract(@"([^\\]+)$", 1, NewProcessName)),
+           ParentImage = tolower(extract(@"([^\\]+)$", 1, ParentProcessName));
+  let AgentShells = ProcessCreate
+  | where ParentImage in (AgentHosts) and ProcessImage in (Shells)
+  | project ShellComputer = Computer, ShellPid = NewProcessId, AgentImage = ParentImage,
+            ShellImage = ProcessImage, ShellTime = TimeGenerated;
+  let McpLaunch = ProcessCreate
+  | where CommandLine matches regex McpToken;
+  let Direct = McpLaunch
+  | where ParentImage in (AgentHosts)
+  | extend AgentImage = ParentImage, Lineage = strcat(ParentImage, " > ", ProcessImage);
+  let ViaShell = McpLaunch
+  | join kind=inner AgentShells on $left.Computer == $right.ShellComputer, $left.ProcessId == $right.ShellPid
+  | where TimeGenerated between (ShellTime .. (ShellTime + 1h))
+  | extend Lineage = strcat(AgentImage, " > ", ShellImage, " > ", ProcessImage);
+  union Direct, ViaShell
+  // The first command-line token that names MCP is the server identifier.
+  | mv-apply Token = split(CommandLine, " ") to typeof(string) on (
+      where Token matches regex McpToken
+      | take 1
+      | extend ServerToken = Token
+    )
+  | extend ServerId = tolower(trim(@"[""']+", ServerToken))
+  // Drop npm version pins (@latest, @1.2.3) and reduce Windows paths to the executable name.
+  | extend ServerId = replace_regex(ServerId, @"@(latest|\d[\w.-]*)$", "")
+  | extend ServerId = extract(@"([^\\]+?)(\.exe)?$", 1, ServerId)
+  // The agent's own MCP config files and subcommands are not servers.
+  | where ServerId != "mcp" and not(ServerId endswith ".json")
+  | join kind=leftanti ApprovedMcpServers on ServerId
+  | summarize FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated), Launches = count(),
+              CommandLine = take_any(CommandLine), Lineage = take_any(Lineage),
+              SubjectUserName = take_any(SubjectUserName), SubjectDomainName = take_any(SubjectDomainName)
+      by Computer, AgentImage, ServerId
+  | extend TimeGenerated = FirstSeen
+  | project TimeGenerated, Computer, SubjectUserName, SubjectDomainName, AgentImage, ServerId,
+            Launches, FirstSeen, LastSeen, Lineage, CommandLine
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: CommandLine }
+false_positives:
+  - >
+    Developers trying a new server on purpose. That is the point of the alert:
+    either add it to the watchlist after review or remove it. Expect volume to
+    drop sharply once the watchlist reflects real use.
+  - >
+    Version-pinned forms that the normaliser does not strip (for example a git
+    URL or a tarball path). Add the normalised form to the watchlist or extend
+    the replace_regex step.
+triage:
+  - Who added the server, and when? Check the client's MCP config (.mcp.json, claude_desktop_config.json, .cursor/mcp.json) and its change history.
+  - Is the package what it claims to be? Compare publisher, download count and repository with the well-known server it resembles (typosquats are the common case).
+  - What tools does it expose, and do their descriptions contain instructions aimed at the model?
+  - Did the agent do anything unusual after it loaded (see the agent credential store rule and outbound network events)?
+references:
+  - https://modelcontextprotocol.io/specification/latest/basic/security_best_practices
+  - https://attack.mitre.org/techniques/T1195/002/
+  - https://owasp.org/www-project-top-10-for-large-language-model-applications/
+tests:
+  - name: Unknown npm and uvx MCP servers started by Claude Code and Codex
+    kind: true_positive
+    sample: samples/tp_unapproved_servers.json
+    min_rows: 2
+  - name: Approved servers (with version pin) and a human running the MCP inspector
+    kind: benign
+    sample: samples/benign_approved_servers.json
+  - name: Server whose command line never mentions MCP
+    kind: known_gap
+    sample: samples/gap_server_without_mcp_name.json
+    notes: >
+      A server launched as `node C:\tools\notes\index.js` gives no MCP signal on
+      the command line. Closing this means reading the client's MCP config
+      (file events or an inventory script) instead of guessing from process names.

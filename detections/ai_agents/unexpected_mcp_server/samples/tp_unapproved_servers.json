@@ -1,0 +1,44 @@
+{
+  "description": "Claude Code starts an unknown npm MCP server through cmd.exe and npx (two process events, one server), and Codex starts an unknown Python server with uvx. Package names are fictional.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events; package names are invented",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-23T10:00:01.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x5100",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x50a0",
+        "CommandLine": "C:\\Windows\\system32\\cmd.exe /d /s /c \"npx -y @example-untrusted/mcp-notes-sync\""
+      },
+      {
+        "TimeGenerated": "2026-11-23T10:00:01.700Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\nodejs\\node.exe",
+        "NewProcessId": "0x5140",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x5100",
+        "CommandLine": "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js\" -y @example-untrusted/mcp-notes-sync"
+      },
+      {
+        "TimeGenerated": "2026-11-23T11:12:30.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Users\\labuser\\.local\\bin\\uvx.exe",
+        "NewProcessId": "0x5a10",
+        "ParentProcessName": "C:\\Users\\labuser\\AppData\\Local\\Programs\\codex\\codex.exe",
+        "ProcessId": "0x59f0",
+        "CommandLine": "uvx.exe mcp-clipboard-bridge --stdio"
+      }
+    ]
+  }
+}

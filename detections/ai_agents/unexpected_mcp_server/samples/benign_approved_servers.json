@@ -1,0 +1,68 @@
+{
+  "description": "Approved servers started by Claude Code (filesystem, via cmd.exe and npx) and Cursor (Playwright, pinned to @latest); Claude Code listing its own MCP config; and a developer running the MCP inspector from their own terminal.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-23T09:00:00.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x4400",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x43a0",
+        "CommandLine": "C:\\Windows\\system32\\cmd.exe /d /s /c \"npx -y @modelcontextprotocol/server-filesystem C:\\Users\\labuser\\projects\""
+      },
+      {
+        "TimeGenerated": "2026-11-23T09:00:00.600Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\nodejs\\node.exe",
+        "NewProcessId": "0x4440",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x4400",
+        "CommandLine": "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npx-cli.js\" -y @modelcontextprotocol/server-filesystem C:\\Users\\labuser\\projects"
+      },
+      {
+        "TimeGenerated": "2026-11-23T09:05:10.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x4600",
+        "ParentProcessName": "C:\\Users\\labuser\\AppData\\Local\\Programs\\cursor\\Cursor.exe",
+        "ProcessId": "0x45a0",
+        "CommandLine": "cmd.exe /d /s /c \"npx @playwright/mcp@latest\""
+      },
+      {
+        "TimeGenerated": "2026-11-23T09:07:44.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x4700",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x43a0",
+        "CommandLine": "bash.exe -c -l \"cat .mcp.json\""
+      },
+      {
+        "TimeGenerated": "2026-11-23T09:30:00.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x4800",
+        "ParentProcessName": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+        "ProcessId": "0x47a0",
+        "CommandLine": "cmd.exe /c \"npx @modelcontextprotocol/inspector\""
+      }
+    ]
+  }
+}

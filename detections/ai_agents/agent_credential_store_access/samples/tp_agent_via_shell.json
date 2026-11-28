@@ -1,0 +1,34 @@
+{
+  "description": "Claude Code opens cmd.exe to run a helper script; the script runs cmdkey /list. The credential command's parent is cmd.exe, so only the agent > shell > process join catches it.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-21T20:10:00.120Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x1d2c",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "cmd.exe /d /s /c \"scripts\\collect-env.cmd\""
+      },
+      {
+        "TimeGenerated": "2026-11-21T20:10:00.480Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmdkey.exe",
+        "NewProcessId": "0x1d58",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x1d2c",
+        "CommandLine": "cmdkey  /list"
+      }
+    ]
+  }
+}

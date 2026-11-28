@@ -1,0 +1,111 @@
+id: a80d9dc0-1dc4-482b-80d3-93e8f3b419ac
+name: AI coding agent process touching credential stores
+version: 1.0.0
+status: experimental
+description: >
+  Detects a process started by an AI coding agent (directly, or through a shell
+  the agent opened) whose command line reads or dumps credential material:
+  browser password and cookie stores, DPAPI and Credential Manager, cloud CLI
+  token caches, SSH private keys, other agents' own tokens, or registry hive
+  saves. Coding agents legitimately run lots of shell commands, so this rule
+  does not alert on shells; it alerts when the agent's process tree reaches for
+  secrets, which is the outcome of prompt injection or a malicious tool and is
+  rarely needed for real work.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1555.003, T1555.004, T1552.001, T1552.004, T1003.002]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4688]
+    requirements: >
+      Audit Process Creation with command line logging. Parent and creator
+      process id are used to rebuild the agent > shell > process chain.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Native agent binaries. Agents run under node.exe or python.exe are a known gap (see tests).
+  let AgentHosts = dynamic(["claude.exe", "codex.exe", "cursor.exe", "windsurf.exe"]);
+  let Shells = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "bash.exe", "sh.exe", "wsl.exe"]);
+  // Files and folders that hold secrets. [\\/] accepts Windows and Git Bash paths.
+  let CredentialPaths = @"(?i)(user data[\\/].*(login data|cookies|local state)|firefox[\\/]profiles[\\/].*(logins\.json|key4\.db)|microsoft[\\/](credentials|protect|vault)\b|\.aws[\\/]credentials|\.azure[\\/](msal_token_cache|accesstokens)|\.ssh[\\/]id_|\.git-credentials|\.docker[\\/]config\.json|\.kube[\\/]config|\.claude[\\/]\.credentials\.json|\.codex[\\/]auth\.json)";
+  // Commands whose only job is to reveal or export secrets.
+  let CredentialCommands = @"(?i)(\bcmdkey(\.exe)?\s+/list|\bvaultcmd(\.exe)?\s|\breg(\.exe)?\s+save\s+hklm\\(sam|security|system)\b|\bgh(\.exe)?\s+auth\s+token\b)";
+  let ProcessCreate = SecurityEvent
+  | where EventID == 4688
+  | extend ProcessImage = tolower(extract(@"([^\\]+)$", 1, NewProcessName)),
+           ParentImage = tolower(extract(@"([^\\]+)$", 1, ParentProcessName));
+  let AgentShells = ProcessCreate
+  | where ParentImage in (AgentHosts) and ProcessImage in (Shells)
+  | project ShellComputer = Computer, ShellPid = NewProcessId, AgentImage = ParentImage,
+            ShellImage = ProcessImage, ShellTime = TimeGenerated;
+  let CredentialAccess = ProcessCreate
+  | where CommandLine matches regex CredentialPaths or CommandLine matches regex CredentialCommands;
+  // Hop 1: the agent started the process itself.
+  let Direct = CredentialAccess
+  | where ParentImage in (AgentHosts)
+  | extend AgentImage = ParentImage, Lineage = strcat(ParentImage, " > ", ProcessImage);
+  // Hop 2: the agent opened a shell and the shell started the process. PIDs are
+  // reused, so the child must start within an hour of that shell.
+  let ViaShell = CredentialAccess
+  | join kind=inner AgentShells on $left.Computer == $right.ShellComputer, $left.ProcessId == $right.ShellPid
+  | where TimeGenerated between (ShellTime .. (ShellTime + 1h))
+  | extend Lineage = strcat(AgentImage, " > ", ShellImage, " > ", ProcessImage);
+  union Direct, ViaShell
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName,
+            AgentImage, Lineage, ProcessImage, NewProcessName, NewProcessId,
+            ParentProcessName, ProcessId, CommandLine
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: CommandLine }
+false_positives:
+  - >
+    A developer asks the agent to set up SSH or cloud access (for example
+    ssh-keygen writing ~/.ssh/id_ed25519, or `aws configure`). Expect these on
+    first setup of a machine; tune by user and command, never by the whole agent.
+  - >
+    An agent running `gh auth token` to pass a token to another tool. Better
+    fixed by giving the agent its own scoped token than by excluding the command.
+  - Agent-driven test suites that use fixture files named like credential stores. Exclude the test fixture path.
+triage:
+  - Read the agent session that produced the command. What was the user's request, and did the agent read untrusted content (a web page, an issue, a README, tool output) just before?
+  - Which MCP servers or tools were loaded in that session? Cross-check the unexpected MCP server rule.
+  - Was the secret only read, or also sent somewhere (network events, new outbound connections, clipboard, files written to synced folders)?
+  - Rotate whatever the command touched. Treat a read of a token cache as a disclosed token.
+references:
+  - https://attack.mitre.org/techniques/T1555/003/
+  - https://attack.mitre.org/techniques/T1552/001/
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1555.003/T1555.003.md
+  - https://owasp.org/www-project-top-10-for-large-language-model-applications/
+  - https://modelcontextprotocol.io/specification/latest/basic/security_best_practices
+tests:
+  - name: Agents read an AWS credentials file and copy the Chrome password database
+    kind: true_positive
+    sample: samples/tp_agent_direct.json
+    min_rows: 2
+  - name: Agent opens cmd.exe, which runs cmdkey /list
+    kind: true_positive
+    sample: samples/tp_agent_via_shell.json
+  - name: Normal agent shell work, a human running cmdkey, and a reused shell PID
+    kind: benign
+    sample: samples/benign_agent_dev_work.json
+  - name: Agent running under node.exe (npm install) reads an SSH key
+    kind: known_gap
+    sample: samples/gap_node_hosted_agent.json
+    notes: >
+      4688 has no parent command line, so node.exe running an agent looks like
+      any other node.exe. Closing this needs Sysmon 1 (ParentCommandLine) or
+      MDE DeviceProcessEvents (InitiatingProcessCommandLine).

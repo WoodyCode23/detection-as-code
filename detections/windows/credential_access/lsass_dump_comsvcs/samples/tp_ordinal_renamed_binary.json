@@ -1,0 +1,24 @@
+{
+  "description": "rundll32 copied to a new name, calling comsvcs.dll by ordinal 24 instead of the MiniDump export name.",
+  "provenance": "synthetic: hand-written in the shape of a real 4688 event",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T14:03:11.402Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Channel": "Security",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Users\\Public\\svchelper.exe",
+        "NewProcessId": "0x2a1c",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x1f04",
+        "Process": "svchelper.exe",
+        "CommandLine": "C:\\Users\\Public\\svchelper.exe C:\\Windows\\System32\\comsvcs.dll, #24 704 C:\\Users\\Public\\d.bin full"
+      }
+    ]
+  }
+}

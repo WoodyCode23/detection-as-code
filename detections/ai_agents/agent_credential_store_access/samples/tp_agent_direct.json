@@ -1,0 +1,34 @@
+{
+  "description": "Two agents start a process that reads a secret store directly: Claude Code via PowerShell reading ~/.aws/credentials, and Codex copying the Chrome Login Data database out of the profile.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events; lab reproduction uses canary files (docs/lab.md)",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-21T19:02:14.310Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x3a10",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "powershell.exe -NoProfile -Command \"Get-Content $env:USERPROFILE\\.aws\\credentials\""
+      },
+      {
+        "TimeGenerated": "2026-11-21T19:40:51.002Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x4120",
+        "ParentProcessName": "C:\\Users\\labuser\\AppData\\Local\\Programs\\codex\\codex.exe",
+        "ProcessId": "0x3f00",
+        "CommandLine": "powershell.exe -Command \"Copy-Item \\\"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Login Data\\\" $env:TEMP\\ld.db\""
+      }
+    ]
+  }
+}

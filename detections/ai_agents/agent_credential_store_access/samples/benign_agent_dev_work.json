@@ -1,0 +1,68 @@
+{
+  "description": "Ordinary agent activity (git, tests, SSH connectivity check, reading known_hosts), a human running cmdkey /list from their own terminal, and a cmd.exe whose PID was used by an agent shell three hours earlier.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-22T08:00:05.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x1111",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"git status && npm test\""
+      },
+      {
+        "TimeGenerated": "2026-11-22T08:00:05.400Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\mingw64\\bin\\git.exe",
+        "NewProcessId": "0x1120",
+        "ParentProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "ProcessId": "0x1111",
+        "CommandLine": "git status"
+      },
+      {
+        "TimeGenerated": "2026-11-22T08:02:11.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x1180",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"ssh -T git@github.com; cat ~/.ssh/known_hosts | wc -l\""
+      },
+      {
+        "TimeGenerated": "2026-11-22T09:30:40.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmdkey.exe",
+        "NewProcessId": "0x2200",
+        "ParentProcessName": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+        "ProcessId": "0x21f0",
+        "CommandLine": "cmdkey /list"
+      },
+      {
+        "TimeGenerated": "2026-11-22T11:05:00.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmdkey.exe",
+        "NewProcessId": "0x2310",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x1111",
+        "CommandLine": "cmdkey /list"
+      }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "description": "Things that look close but are normal: re-registering comsvcs.dll, Control Panel applets via rundll32, and a file whose name merely contains 24.",
+  "provenance": "synthetic: hand-written in the shape of real 4688 events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-20T09:12:40.118Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\regsvr32.exe",
+        "NewProcessId": "0x1b88",
+        "ParentProcessName": "C:\\Windows\\System32\\msiexec.exe",
+        "ProcessId": "0x0d40",
+        "Process": "regsvr32.exe",
+        "CommandLine": "regsvr32.exe /s C:\\Windows\\System32\\comsvcs.dll"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:15:02.551Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\rundll32.exe",
+        "NewProcessId": "0x22f0",
+        "ParentProcessName": "C:\\Windows\\explorer.exe",
+        "ProcessId": "0x13a4",
+        "Process": "rundll32.exe",
+        "CommandLine": "\"C:\\Windows\\system32\\rundll32.exe\" shell32.dll,Control_RunDLL desk.cpl"
+      },
+      {
+        "TimeGenerated": "2026-11-20T09:16:44.007Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\notepad.exe",
+        "NewProcessId": "0x2404",
+        "ParentProcessName": "C:\\Windows\\explorer.exe",
+        "ProcessId": "0x13a4",
+        "Process": "notepad.exe",
+        "CommandLine": "\"C:\\Windows\\system32\\notepad.exe\" C:\\Users\\labuser\\Documents\\comsvcs-notes #245.txt"
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+# Subset of the Log Analytics SecurityEvent table. Names and types match the
+# real table so the same query runs unchanged in Sentinel. Add columns here
+# when a rule needs them; a sample that uses a column not listed here fails lint.
+# Reference: https://learn.microsoft.com/azure/azure-monitor/reference/tables/securityevent
+table: SecurityEvent
+columns:
+  TimeGenerated: datetime
+  Computer: string
+  EventID: int
+  Activity: string
+  Channel: string
+  EventSourceName: string
+  Account: string
+  AccountType: string
+  SubjectUserName: string
+  SubjectDomainName: string
+  SubjectUserSid: string
+  SubjectLogonId: string
+  # 4688 process creation
+  NewProcessName: string
+  NewProcessId: string
+  ParentProcessName: string
+  ProcessId: string
+  Process: string
+  CommandLine: string
+  TokenElevationType: string
+  MandatoryLabel: string
+  # 4663 object access (for upcoming file-based rules)
+  ObjectName: string
+  ObjectType: string
+  AccessMask: string
+  ProcessName: string

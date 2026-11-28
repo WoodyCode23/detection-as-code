@@ -1,0 +1,30 @@
+{
+  "description": "OTRF recording of the Atomic Red Team comsvcs.dll MiniDump technique (PowerShell launching rundll32 against lsass). Security 4688 events only.",
+  "provenance": "otrf:https://raw.githubusercontent.com/OTRF/Security-Datasets/master/datasets/atomic/windows/credential_access/host/psh_lsass_memory_dump_comsvcs.zip sha256:0af9e920220d746432f0972be83ad057629695540aecd68c15869d190786e1ae",
+  "license": "OTRF Security-Datasets, MIT License",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2020-10-18T07:50:05.910Z",
+        "Computer": "WORKSTATION5",
+        "EventID": 4688,
+        "Activity": "4688 - A new process has been created.",
+        "Channel": "Security",
+        "EventSourceName": "Microsoft-Windows-Security-Auditing",
+        "Account": "WORKSTATION5\\wardog",
+        "SubjectUserName": "wardog",
+        "SubjectDomainName": "WORKSTATION5",
+        "SubjectUserSid": "S-1-5-21-3940915590-64593676-1414006259-500",
+        "SubjectLogonId": "0xc61d9",
+        "NewProcessName": "C:\\Windows\\System32\\rundll32.exe",
+        "NewProcessId": "0x12d8",
+        "ParentProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "ProcessId": "0x17d4",
+        "Process": "rundll32.exe",
+        "CommandLine": "\"C:\\Windows\\System32\\rundll32.exe\" C:\\windows\\System32\\comsvcs.dll MiniDump 756 C:\\Users\\wardog\\AppData\\Local\\Temp\\lsass-comsvcs.dmp full",
+        "TokenElevationType": "%%1936",
+        "MandatoryLabel": "S-1-16-12288"
+      }
+    ]
+  }
+}

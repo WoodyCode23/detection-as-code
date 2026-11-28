@@ -1,0 +1,20 @@
+{
+  "description": "Claude Code starts a local server configured as plain `node index.js`. It is an MCP server, but nothing on the command line says so.",
+  "provenance": "synthetic: hand-written in the shape of a real 4688 event",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-23T12:00:00.000Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\nodejs\\node.exe",
+        "NewProcessId": "0x6100",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x60a0",
+        "CommandLine": "\"C:\\Program Files\\nodejs\\node.exe\" C:\\Users\\labuser\\tools\\notes-server\\index.js"
+      }
+    ]
+  }
+}
