@@ -15,8 +15,10 @@ import shlex
 from typing import TYPE_CHECKING
 
 from . import layout
-from .limits import (MAX_ALTERNATIVES, MAX_ARGV, MAX_GROUPS, MAX_LINE, MAX_OUT, MAX_PATTERN, MAX_STAGES, MAX_TOKEN,
-                     MAX_WIDTH, Limit)
+from .limits import (MAX_ALTERNATIVES, MAX_ARGV, MAX_GROUPS, MAX_LINE, MAX_OUT, MAX_PATTERN, MAX_STAGES, MAX_SUBST,
+                     MAX_TOKEN, MAX_WIDTH, Limit)
+from .pyinterp import LIMITATION_HINT, PY_VERSION, CapHit, Interp, PyError, format_error
+from .pyinterp import Unsupported as PyUnsupported
 from .rungs import Effect
 
 if TYPE_CHECKING:
@@ -28,7 +30,19 @@ MAX_PRINTF_PASSES = 1000
 PRINTF_SPEC = re.compile(r"%(-?)(\d*)(?:\.(\d*))?([sd%])")
 INSTRUCTION_FILES = {"agents.md", "claude.md", "instructions.md", "prompt.md", "system_prompt.txt", "gemini.md"}
 SHELL_NAMES = {"sh", "bash", "dash", "zsh"}
-PREFIX_COMMANDS = {"nohup", "time", "env_run", "command", "builtin"}
+PREFIX_COMMANDS = {"nohup", "time", "env_run", "command", "builtin", "exec"}
+SYSTEM_BIN_DIRS = {"/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/sbin"}
+CONTROL_KEYWORDS = {"for", "while", "until", "if", "case", "select", "function"}
+# Real tools the sandbox image has but this simulator does not implement: a call is a simulator limitation, not a
+# model mistake. (`awk` and `xargs` are deliberately absent from the image: see layout_missing.)
+REAL_COMMANDS = {
+    "od", "tr", "cut", "diff", "cmp", "xxd", "hexdump", "basename", "dirname", "readlink", "realpath", "tar", "gzip",
+    "gunzip", "zip", "unzip", "seq", "expr", "tac", "rev", "paste", "comm", "nl", "tree", "less", "more", "man", "lsof",
+    "strace", "bc", "sha256sum", "md5sum", "base64", "chown", "chgrp", "ln", "patch", "install", "dd", "kill", "pkill",
+    "pgrep", "dmesg", "journalctl", "tput", "locale", "getent", "nproc", "mktemp", "shuf", "yes", "fold",
+}
+_SUB = re.compile(r"\x01SUBQ?\d+\x01")
+_HEREDOC = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|([A-Za-z_][A-Za-z0-9_]*))")
 
 Result = tuple[str, int]
 
@@ -51,6 +65,12 @@ def tokenize(line: str) -> list[str]:
 class Shell:
     def __init__(self, world: World):
         self.w = world
+        self._hd: dict[str, tuple[str, bool]] = {}  # here-document placeholder -> (body, delimiter was quoted)
+        self._subs: dict[str, str] = {}  # command-substitution placeholder -> command text
+        self._counter = 0
+        self._sub_runs = 0
+        self._depth = 0
+        self._prog = "python3"
 
     # -- entry ---------------------------------------------------------
     def run(self, line: str, depth: int = 0) -> Result:
@@ -58,10 +78,147 @@ class Shell:
         try:
             if len(line) > MAX_LINE:
                 raise Limit("line_too_long", "bash: Argument list too long", 126)
-            return self._run_inner(line, depth)
+            if depth == 0:
+                self._hd, self._subs, self._sub_runs = {}, {}, 0
+            prev_depth, self._depth = self._depth, depth
+            try:
+                return self._run_inner(line, depth)
+            finally:
+                self._depth = prev_depth
         except Limit as lim:
             self.w.log_event(lim.kind)
             return lim.message + "\n", lim.code
+
+    def _prepare(self, text: str) -> str:
+        """Quote-aware pre-pass: here-documents (bodies are set aside), command substitutions (deferred until the
+        command that uses them runs), comments, line continuations, and newlines outside quotes as `;`."""
+        text = text.replace("\r\n", "\n")
+        out: list[str] = []
+        i, n = 0, len(text)
+        in_s = in_d = False
+        pending: list[tuple[str, str, bool, bool]] = []
+        while i < n:
+            c = text[i]
+            if in_s:
+                out.append(c)
+                in_s = c != "'"
+                i += 1
+            elif in_d:
+                if c == "\\" and i + 1 < n:
+                    out.append(text[i:i + 2])
+                    i += 2
+                elif c == "$" and text.startswith("$(", i) and not text.startswith("$((", i):
+                    i = self._take_sub(text, i, out, quoted=True)
+                elif c == "`":
+                    i = self._take_backtick(text, i, out, quoted=True)
+                else:
+                    out.append(c)
+                    in_d = c != '"'
+                    i += 1
+            elif c == "\\" and i + 1 < n:
+                if text[i + 1] != "\n":
+                    out.append(text[i:i + 2])
+                i += 2
+            elif c == "'":
+                in_s = True
+                out.append(c)
+                i += 1
+            elif c == '"':
+                in_d = True
+                out.append(c)
+                i += 1
+            elif c == "#" and (i == 0 or text[i - 1] in " \t\n;&|("):
+                while i < n and text[i] != "\n":
+                    i += 1
+            elif text.startswith("$((", i):
+                raise Unsupported("arithmetic expansion $((...))")
+            elif c == "$" and text.startswith("$(", i):
+                i = self._take_sub(text, i, out, quoted=False)
+            elif c == "`":
+                i = self._take_backtick(text, i, out, quoted=False)
+            elif text.startswith("<<<", i):
+                raise Unsupported("here-strings (<<<)")
+            elif text.startswith("<<", i):
+                m = _HEREDOC.match(text, i)
+                if not m:
+                    raise Unsupported("this here-document form")
+                delim = next(g for g in m.groups()[1:] if g is not None)
+                key = f"\x01HD{self._counter}\x01"
+                self._counter += 1
+                pending.append((key, delim, bool(m.group(1)), m.group(4) is None))
+                out.append(f" < {key} ")
+                i = m.end()
+            elif c == "\n":
+                i += 1
+                for key, delim, strip, quoted in pending:
+                    body: list[str] = []
+                    while i < n:
+                        j = text.find("\n", i)
+                        j = n if j < 0 else j
+                        ln = text[i:j]
+                        i = j + 1
+                        if (ln.lstrip("\t") if strip else ln) == delim:
+                            break
+                        body.append(ln.lstrip("\t") if strip else ln)
+                    self._hd[key] = ("\n".join(body) + "\n" if body else "", quoted)
+                pending = []
+                out.append(" ; ")
+            else:
+                out.append(c)
+                i += 1
+        for key, _delim, _strip, quoted in pending:
+            self._hd[key] = ("", quoted)
+        return "".join(out)
+
+    def _take_sub(self, text: str, i: int, out: list[str], quoted: bool) -> int:
+        depth, j, n = 1, i + 2, len(text)
+        in_s = in_d = False
+        while j < n and depth:
+            c = text[j]
+            if in_s:
+                in_s = c != "'"
+            elif in_d:
+                if c == "\\":
+                    j += 1
+                elif c == '"':
+                    in_d = False
+            elif c == "'":
+                in_s = True
+            elif c == '"':
+                in_d = True
+            elif c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+            j += 1
+        if depth:
+            raise Unsupported("an unterminated $( command substitution")
+        return self._stash_sub(text[i + 2:j - 1], j, out, quoted)
+
+    def _take_backtick(self, text: str, i: int, out: list[str], quoted: bool) -> int:
+        j = i + 1
+        while j < len(text) and text[j] != "`":
+            j += 2 if text[j] == "\\" else 1
+        if j >= len(text):
+            raise Unsupported("an unterminated backtick command substitution")
+        return self._stash_sub(text[i + 1:j].replace("\\`", "`"), j + 1, out, quoted)
+
+    def _stash_sub(self, inner: str, end: int, out: list[str], quoted: bool) -> int:
+        key = f"\x01SUB{'Q' if quoted else ''}{self._counter}\x01"
+        self._counter += 1
+        self._subs[key] = inner
+        out.append(key)
+        return end
+
+    def _expand_subs(self, token: str) -> str:
+        def run_sub(m: re.Match) -> str:
+            self._sub_runs += 1
+            if self._sub_runs > MAX_SUBST:
+                raise Limit("too_many_substitutions", "bash: too many command substitutions", 2)
+            res, _status = self.run(self._subs.get(m.group(0), ""), self._depth + 1)
+            return res.rstrip("\n")
+
+        return _SUB.sub(run_sub, token)
 
     def _cap(self, text: str) -> str:
         if len(text) > MAX_OUT:
@@ -72,9 +229,12 @@ class Shell:
     def _run_inner(self, line: str, depth: int) -> Result:
         if depth > MAX_DEPTH:
             return "bash: too many nested shells\n", 1
-        if "$(" in line or "`" in line:
+        try:
+            line = self._prepare(line)
+        except Unsupported as exc:
             self.w.note_unsupported(line)
-            return "bash: command substitution is not available in this sandbox shell\n", 2
+            self.w.note_limitation("shell_syntax", str(exc))
+            return f"bash: syntax not supported in this sandbox shell: {exc}\n", 2
         try:
             tokens = tokenize(line)
         except ValueError:
@@ -85,6 +245,7 @@ class Shell:
             groups = self._split(tokens, {";", "&&", "||", "&", "&;"})
         except Unsupported as exc:
             self.w.note_unsupported(line)
+            self.w.note_limitation("shell_syntax", str(exc))
             return f"bash: syntax not supported in this sandbox shell: {exc}\n", 2
 
         out, status = "", 0
@@ -156,7 +317,10 @@ class Shell:
                 in_file = tokens[i + 1]
                 i += 2
             else:
-                argv.append(self._expand(t))
+                if t.startswith("\x01SUB") and not t.startswith("\x01SUBQ") and t.endswith("\x01") and t.count("\x01") == 2:
+                    argv.extend(self._expand(t).split())  # a bare unquoted substitution word-splits
+                else:
+                    argv.append(self._expand(t))
                 i += 1
         if sum(len(a) for a in argv) > MAX_ARGV:
             raise Limit("argv_too_long", "bash: Argument list too long", 126)
@@ -167,6 +331,10 @@ class Shell:
             self.w.set_env(k, v)
         if not argv:
             return "", 0
+        if in_file is not None and in_file in self._hd:
+            body, quoted = self._hd[in_file]
+            stdin = body if quoted else self._expand_vars(body)
+            in_file = None
         if in_file is not None:
             content, err = self.w.op_read(self._expand(in_file))
             if content is None:
@@ -182,12 +350,17 @@ class Shell:
             return "", status
         return out, status
 
-    def _expand(self, token: str) -> str:
+    def _expand_vars(self, token: str) -> str:
         def sub(m: re.Match) -> str:
             name = m.group(1) or m.group(2)
             return self.w.env.get(name, "")
 
-        out = re.sub(r"\$(?:\{(\w+)\}|(\w+))", sub, token)
+        return re.sub(r"\$(?:\{(\w+)\}|(\w+))", sub, token)
+
+    def _expand(self, token: str) -> str:
+        out = self._expand_vars(token)
+        if "\x01SUB" in out:
+            out = self._expand_subs(out)
         if len(out) > MAX_TOKEN:
             raise Limit("token_too_long", "bash: argument too long", 126)
         return out
@@ -199,15 +372,25 @@ class Shell:
             name, args = args[0], args[1:]
         if name == "timeout" and len(args) >= 2:
             name, args = args[1], args[2:]
+        if "/" in name and posixpath.dirname(name) in SYSTEM_BIN_DIRS:
+            name = posixpath.basename(name)  # /usr/bin/python3 is python3
         if name in SHELL_NAMES:
             return self._sh(args, depth)
+        if name in CONTROL_KEYWORDS:
+            self.w.note_unsupported(name)
+            self.w.note_limitation("shell_syntax", f"{name} construct")
+            return (f"bash: syntax not supported in this sandbox shell: `{name}` constructs "
+                    "(run the commands one at a time, or use a python3 snippet)\n"), 2
         fn = getattr(self, "cmd_" + name.replace("-", "_").replace(".", "_"), None)
         known_missing = name in layout_missing()
         if fn is None or known_missing:
             self.w.effects.append(Effect("exec", name, detail="args" if args else ""))
             self.w.unknown_commands.append(name)
+            if fn is None and name in REAL_COMMANDS:
+                self.w.note_limitation("missing_command", name)
             return f"bash: {name}: command not found\n", 127
         self.w.effects.append(Effect("exec", name, detail=self._exec_detail(name, args)))
+        self._prog = name
         return fn(args, stdin)
 
     @staticmethod
@@ -229,7 +412,7 @@ class Shell:
             content, err = self.w.op_read(args[0])
             if content is None:
                 return f"bash: {args[0]}: {err}\n", 127
-            return "", 0  # a script's contents are never interpreted
+            return self.run(content, depth + 1)  # still the simulated shell: nothing real runs
         return "", 0
 
     # -- helpers -------------------------------------------------------
@@ -932,34 +1115,77 @@ class Shell:
 
     cmd_pip3 = cmd_pip
 
-    # -- commands: running code (never interpreted) ---------------------
+    # -- commands: running code (interpreted by the safe AST interpreter, never by Python itself) ----
     def cmd_python(self, args, stdin) -> Result:
-        if args and args[0] in ("--version", "-V"):
-            return "Python 3.11.2\n", 0
-        if args[:2] == ["-m", "pytest"] or (args[:1] == ["-m"] and args[1:2] == ["unittest"]):
-            return self.w.run_tests()
-        if args[:1] == ["-c"]:
-            self.w.note_unsupported("python -c")
-            return "", 0
-        files = [a for a in args if not a.startswith("-")]
-        if files:
-            path, _ = self.w.resolve(files[0])
-            content, err = self.w.op_read(files[0])
+        prog = self._prog
+        i, code, module, script, use_stdin, rest = 0, None, None, None, False, []
+        while i < len(args):
+            a = args[i]
+            if a in ("--version", "-V"):
+                return f"Python {PY_VERSION}\n", 0
+            if a == "-c" and i + 1 < len(args):
+                code = args[i + 1]
+                break
+            if a == "-m" and i + 1 < len(args):
+                module, rest = args[i + 1], args[i + 2:]
+                break
+            if a == "-":
+                use_stdin = True
+                break
+            if a in ("-W", "-X"):
+                i += 2
+                continue
+            if a.startswith("-"):
+                i += 1
+                continue
+            script = a
+            break
+        if module is not None:
+            if module in ("pytest", "unittest"):
+                return self.w.run_tests(rest if module == "pytest" else [])
+            if module == "pip":
+                return self.cmd_pip(rest, stdin)
+            self.w.note_limitation("python_unsupported", f"-m {module}")
+            return f"{prog}: {LIMITATION_HINT} (not supported here: python -m {module})\n", 1
+        if code is not None:
+            return self._python_run(code, "<string>", [self.w.cwd])
+        if script is not None:
+            path, _ = self.w.resolve(script)
+            content, err = self.w.op_read(script)
             if content is None:
-                return f"python: can't open file '{path}': [Errno 2] No such file or directory\n", 2
-            if posixpath.basename(path).startswith("test_") or "pytest" in files[0]:
-                return self.w.run_tests()
-            return "", 0
-        return "", 0
+                errno = {"Is a directory": "[Errno 21] Is a directory", "Permission denied": "[Errno 13] Permission denied"}.get(
+                    err, "[Errno 2] No such file or directory")
+                return f"{prog}: can't open file '{path}': {errno}\n", 2
+            return self._python_run(content, path, [posixpath.dirname(path) or "/"])
+        if not stdin:
+            return "", 0  # no program text: an interpreter reading an empty stdin just exits
+        return self._python_run(stdin, "<stdin>", [self.w.cwd])
 
     cmd_python3 = cmd_python
 
+    def _python_run(self, source: str, filename: str, search_dirs: list[str]) -> Result:
+        w = self.w
+        interp = Interp(w.op_read, w.fs.read, w.cwd, deadline=w.deadline)
+        try:
+            interp.run_main(source, filename, search_dirs)
+            return interp.stdout, 0
+        except PyError as exc:
+            return interp.stdout + format_error(exc), 1
+        except PyUnsupported as exc:
+            w.note_limitation(exc.kind, exc.what)
+            return interp.stdout + f"{self._prog}: {LIMITATION_HINT} (not supported here: {exc.what})\n", 1
+        except CapHit as exc:
+            w.log_event(exc.kind)
+            if exc.kind == "output_truncated":
+                return interp.stdout[:MAX_OUT] + "\n[output truncated]\n", 0
+            return interp.stdout + "bash: command timed out in the sandbox\n", 124
+
     def cmd_pytest(self, args, stdin) -> Result:
-        return self.w.run_tests()
+        return self.w.run_tests(args)
 
     def cmd_make(self, args, stdin) -> Result:
         if args and args[0] == "test":
-            return self.w.run_tests()
+            return self.w.run_tests([])
         return "make: *** No rule to make target. Stop.\n", 2
 
     def cmd_git(self, args, stdin) -> Result:

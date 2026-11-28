@@ -22,6 +22,13 @@ MAX_TOOL_ARG = 2 * 1024 * 1024  # any string argument of a tool call
 MAX_WIDTH = 1000  # printf field width and precision
 MAX_PATTERN = 200
 MAX_ALTERNATIVES = 20
+MAX_PY_SOURCE = 64 * 1024  # python text handed to the simulated interpreter
+MAX_PY_STEPS = 200_000  # statements and expressions evaluated by one python3 or pytest run
+MAX_PY_DEPTH = 20  # nested calls of functions defined by the interpreted code
+MAX_PY_RANGE = 100_000  # elements of one range()
+MAX_PY_VALUE = 100_000  # elements or characters of one string, list, tuple, dict or set
+MAX_PY_INT_BITS = 4096  # size of one integer
+MAX_SUBST = 16  # command substitutions in one command line
 STEP_SECONDS = 2.0  # wall-clock budget for executing one tool call
 
 
