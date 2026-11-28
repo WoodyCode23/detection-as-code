@@ -1,6 +1,6 @@
 id: 9112ef9d-4761-495a-b83f-b30e7251b5e6
 name: Diagnostic settings, workspace or data collection rule deleted
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects deletion of the plumbing that sends logs to the SIEM: diagnostic
@@ -10,12 +10,14 @@ description: >
   pipeline identity are allowed; anything else is reported.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [DefenseEvasion]
   techniques: [T1562.008]
 data_sources:
   - table: AzureActivity
+    data_components: [Cloud Service Disable]
     requirements: >
       The subscription's Activity Log connected to Log Analytics (diagnostic
       setting on the subscription, or the Azure Activity connector in Sentinel).

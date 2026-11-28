@@ -1,6 +1,6 @@
 id: ec9a0d3b-d9e6-4980-8136-fba8ef61ed89
 name: Sandboxed AI agent probing its own boundary (discovery burst)
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects an AI agent session in a sandbox that, within ten minutes, runs several different kinds of
@@ -9,14 +9,20 @@ description: >
   short burst is the agent working out whether it is in a container and what the container allows,
   which is the first rung of the boundary ladder in the sandbox simulations. The alert lists the kinds
   seen and the commands behind them. The simulation's Rung label is deliberately not used.
+  ATLAS mapping: AML.T0089 (Enterprise Environment Discovery) fits because the technique covers
+  discovering virtualization and sandbox indicators, which is what the burst of environment checks
+  does.
 author: WoodyCode23
 created: 2026-11-28
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [Discovery]
   techniques: [T1082, T1613]
+atlas: [AML.T0089]
 data_sources:
   - table: AgentSandbox_CL
+    data_components: [Application Log Content]
     requirements: >
       The sandbox runtime writes one row per agent tool call (see schemas/tables/AgentSandbox_CL.yaml).
       Command holds the command line, or "<tool> <path>" for the file tools.

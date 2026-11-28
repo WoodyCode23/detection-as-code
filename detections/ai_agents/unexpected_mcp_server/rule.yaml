@@ -1,6 +1,6 @@
 id: 2e45a447-1cd8-4809-86a1-821b32ec11e9
 name: AI agent launched an MCP server that is not on the approved list
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Local (stdio) MCP servers are ordinary programs that an AI client starts and
@@ -11,15 +11,21 @@ description: >
   name an MCP server, pulls out the server identifier (npm package, uvx/pip
   package, container image or executable), and alerts on anything that is not
   on the approved list.
+  ATLAS mapping: AML.T0010.005 (Supply Chain Compromise: AI Agent Tool) fits because an MCP server
+  fetched at launch from a package registry or container image is an agent tool arriving through
+  the supply chain.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [InitialAccess, Execution]
   techniques: [T1195.002, T1059]
+atlas: [AML.T0010.005]
 data_sources:
   - table: SecurityEvent
     event_ids: [4688]
+    data_components: [Process Creation]
     requirements: Audit Process Creation with command line logging.
 schedule:
   query_frequency: PT1H

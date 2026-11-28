@@ -1,6 +1,6 @@
 id: abc36357-f599-4a6c-b894-0e7959bdf6cc
 name: Local account created then added to Administrators
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a new account (4720) that is added to the local Administrators group
@@ -10,6 +10,7 @@ description: >
   confuse the match.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [Persistence, PrivilegeEscalation]
@@ -17,6 +18,7 @@ mitre:
 data_sources:
   - table: SecurityEvent
     event_ids: [4720, 4732]
+    data_components: [User Account Creation, User Account Modification]
     requirements: >
       Audit User Account Management (success) enabled, collected by Azure Monitor
       Agent with a DCR that includes Security events 4720 and 4732. On domain

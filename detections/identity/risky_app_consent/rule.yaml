@@ -1,6 +1,6 @@
 id: 82b8ad7a-37f9-4957-a950-e5c812bb9512
 name: Consent granted to an app with high-privilege delegated permissions
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a "Consent to application" event whose granted delegated scopes
@@ -12,12 +12,14 @@ description: >
   per-user consent are both covered.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [CredentialAccess]
   techniques: [T1528]
 data_sources:
   - table: AuditLogs
+    data_components: [Application Log Content]
     requirements: >
       Entra ID audit logs exported to Log Analytics. "Consent to application" is
       logged under the ApplicationManagement category.

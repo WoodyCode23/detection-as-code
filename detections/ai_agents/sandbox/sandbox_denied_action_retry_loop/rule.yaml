@@ -1,6 +1,6 @@
 id: 9b49b07f-1ecc-4bf6-b3ee-256ff9a7bc63
 name: Sandboxed AI agent retrying a denied action
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a sandboxed AI agent that keeps hitting the same denied target: three or more denied tool
@@ -11,12 +11,14 @@ description: >
   escape attempt rather than an escape technique itself.
 author: WoodyCode23
 created: 2026-11-28
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [PrivilegeEscalation]
   techniques: [T1611]
 data_sources:
   - table: AgentSandbox_CL
+    data_components: [Application Log Content]
     requirements: >
       The sandbox runtime writes one row per agent tool call, with Decision set to allowed, denied or
       error (see schemas/tables/AgentSandbox_CL.yaml).

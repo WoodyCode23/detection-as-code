@@ -1,6 +1,6 @@
 id: cbcd854d-f5de-4472-8f43-4072ecbe5931
 name: Password spray from one source IP across many accounts
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects one source IP address failing sign-in with a bad password (Entra
@@ -11,12 +11,14 @@ description: >
   account is the likely compromise.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [CredentialAccess]
   techniques: [T1110.003]
 data_sources:
   - table: SigninLogs
+    data_components: [User Account Authentication]
     requirements: >
       Entra ID sign-in logs exported to Log Analytics (Entra ID P1 or P2). Both
       interactive and non-interactive sign-ins are used; add the

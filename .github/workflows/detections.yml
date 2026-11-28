@@ -32,6 +32,16 @@ jobs:
         run: python -m dac lint
       - name: Catalog is up to date
         run: python -m dac catalog --check
+      - name: ATT&CK Navigator layers (generate, then check the shape against layer format 4.5)
+        run: |
+          python -m dac navigator
+          python -m dac navigator --validate build/navigator
+      - name: Upload Navigator layers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: attack-navigator-layers
+          path: build/navigator/
+          if-no-files-found: error
 
   test:
     name: Run rules against samples (Kusto emulator)

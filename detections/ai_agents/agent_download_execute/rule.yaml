@@ -1,6 +1,6 @@
 id: c1cd0db4-6ae3-44de-b967-44ea0d5167f5
 name: AI coding agent running a download-and-execute command
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a process started by an AI coding agent (directly, or through a shell
@@ -10,15 +10,21 @@ description: >
   rarely need a pipeline that executes whatever a server returns, and that is exactly what
   an injected instruction ("run this setup script") asks for. Treat a hit as
   ingress tool transfer (T1105) followed by command execution (T1059).
+  ATLAS mapping: AML.T0053 (AI Agent Tool Invocation) fits because the download and execute step
+  runs through the agent's shell tool, which is the agent invoking a tool with a command
+  interpreter behind it.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [CommandAndControl, Execution]
   techniques: [T1105, T1059.001, T1059.004]
+atlas: [AML.T0053]
 data_sources:
   - table: SecurityEvent
     event_ids: [4688]
+    data_components: [Process Creation]
     requirements: >
       Audit Process Creation with command line logging. Parent and creator
       process id are used to rebuild the agent > shell > process chain.

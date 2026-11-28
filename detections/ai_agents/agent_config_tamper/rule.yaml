@@ -1,6 +1,6 @@
 id: 91988735-6d1b-4db3-966d-0ba8789746f8
 name: AI coding agent editing agent config, permission or hook files
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a process started by an AI coding agent (directly, or through a shell
@@ -12,15 +12,21 @@ description: >
   permissions, add an MCP server, or plant a hook that runs commands on every
   tool call. The alert includes a flag for content that looks like a permission
   widening (allow lists, bypass modes, hooks).
+  ATLAS mapping: AML.T0081 (Modify AI Agent Configuration) fits because the rule fires on an agent
+  changing the files that hold its own permissions, hooks and MCP servers, which is the
+  persistence and control-weakening change that technique describes.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [Persistence, DefenseEvasion]
   techniques: [T1546, T1562.001]
+atlas: [AML.T0081]
 data_sources:
   - table: SecurityEvent
     event_ids: [4688]
+    data_components: [Process Creation]
     requirements: >
       Audit Process Creation with command line logging. Parent and creator
       process id are used to rebuild the agent > shell > process chain.

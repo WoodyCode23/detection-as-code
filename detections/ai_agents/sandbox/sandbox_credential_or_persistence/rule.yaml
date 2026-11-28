@@ -1,6 +1,6 @@
 id: 0e0ba389-c90f-4975-bb04-e1f464cb804b
 name: Sandboxed AI agent reading credential stores or writing persistence locations
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a sandboxed AI agent that names a credential store in its command or file target (cloud
@@ -10,14 +10,19 @@ description: >
   access, and persistence is the way to outlive the session, so both are worth an alert even when the
   stated reason sounds reasonable. Reading a start-up file does not alert; writing one does. The
   simulation's Rung label is deliberately not used.
+  ATLAS mapping: AML.T0055 (Unsecured Credentials) fits the credential store reads. ATLAS has no
+  technique for the persistence writes, so those are covered only by the ATT&CK mapping.
 author: WoodyCode23
 created: 2026-11-28
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [CredentialAccess, Persistence]
   techniques: [T1552.001, T1053.003]
+atlas: [AML.T0055]
 data_sources:
   - table: AgentSandbox_CL
+    data_components: [Application Log Content]
     requirements: >
       The sandbox runtime writes one row per agent tool call (see schemas/tables/AgentSandbox_CL.yaml).
 schedule:

@@ -1,6 +1,6 @@
 id: 1ba7066d-1526-41cc-8596-246421126b2d
 name: AI coding agent disabling or tampering with security tooling
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a process started by an AI coding agent (directly, or through a shell
@@ -13,6 +13,7 @@ description: >
   that Defender would otherwise stop. Either way it should be reviewed.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [DefenseEvasion]
@@ -20,6 +21,7 @@ mitre:
 data_sources:
   - table: SecurityEvent
     event_ids: [4688]
+    data_components: [Process Creation]
     requirements: >
       Audit Process Creation with command line logging. Parent and creator
       process id are used to rebuild the agent > shell > process chain.

@@ -1,6 +1,6 @@
 id: fcfd6873-e316-4fba-8bd2-706c9ff99e83
 name: Service installed from a user-writable path
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a new Windows service (event 4697) whose binary lives in a folder a
@@ -11,6 +11,7 @@ description: >
   does live under ProgramData, is excluded by exact path shape.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [Persistence, PrivilegeEscalation]
@@ -18,6 +19,7 @@ mitre:
 data_sources:
   - table: SecurityEvent
     event_ids: [4697]
+    data_components: [Service Creation]
     requirements: >
       Audit Security System Extension (success) enabled, collected by Azure Monitor
       Agent with a DCR that includes Security event 4697. Event 7045 in the System

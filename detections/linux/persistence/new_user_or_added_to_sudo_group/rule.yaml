@@ -1,6 +1,6 @@
 id: 1d3f5256-0feb-4b92-b24c-d9eea48b75d3
 name: New local user created or added to sudo or wheel group
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a new login-capable local account (useradd with UID 1000 or higher and a
@@ -10,12 +10,14 @@ description: >
   ignored.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [Persistence, PrivilegeEscalation]
   techniques: [T1136.001, T1098]
 data_sources:
   - table: Syslog
+    data_components: [User Account Creation, User Account Modification]
     requirements: >
       Linux hosts sending authpriv to Sentinel through Azure Monitor Agent with a
       syslog DCR. The shadow-utils tools (useradd, usermod, gpasswd) log to

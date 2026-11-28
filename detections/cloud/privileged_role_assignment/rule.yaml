@@ -1,6 +1,6 @@
 id: b524b3f3-a92b-4f00-b481-bdb3a211ade8
 name: Owner, Contributor or User Access Administrator assigned by an unexpected identity
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a successful Azure role assignment of Owner, Contributor or User
@@ -11,12 +11,14 @@ description: >
   makes it permanent.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [PrivilegeEscalation, Persistence]
   techniques: [T1098]
 data_sources:
   - table: AzureActivity
+    data_components: [Cloud Service Modification]
     requirements: >
       The subscription's Activity Log connected to Log Analytics (diagnostic
       setting on the subscription, or the Azure Activity connector in Sentinel).

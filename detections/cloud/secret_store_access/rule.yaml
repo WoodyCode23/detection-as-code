@@ -1,6 +1,6 @@
 id: 207f0cde-f571-4b63-bf72-077881136621
 name: Key Vault access change or storage account key listing by an unusual caller
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects the control-plane steps that give someone secrets: a Key Vault access
@@ -12,12 +12,14 @@ description: >
   are not in AzureActivity (see the known gap).
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [CredentialAccess]
   techniques: [T1555.006]
 data_sources:
   - table: AzureActivity
+    data_components: [Cloud Service Modification]
     requirements: >
       The subscription's Activity Log connected to Log Analytics (diagnostic
       setting on the subscription, or the Azure Activity connector in Sentinel).

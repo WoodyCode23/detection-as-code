@@ -1,6 +1,6 @@
 id: a80d9dc0-1dc4-482b-80d3-93e8f3b419ac
 name: AI coding agent process touching credential stores
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a process started by an AI coding agent (directly, or through a shell
@@ -11,15 +11,21 @@ description: >
   does not alert on shells; it alerts when the agent's process tree reaches for
   secrets, which is the outcome of prompt injection or a malicious tool and is
   rarely needed for real work.
+  ATLAS mapping: AML.T0055 (Unsecured Credentials) fits because the credentials read (browser
+  passwords, cloud tokens, SSH keys) are insecurely stored secrets that the agent's process can
+  reach.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [CredentialAccess]
   techniques: [T1555.003, T1555.004, T1552.001, T1552.004, T1003.002]
+atlas: [AML.T0055]
 data_sources:
   - table: SecurityEvent
     event_ids: [4688]
+    data_components: [Process Creation]
     requirements: >
       Audit Process Creation with command line logging. Parent and creator
       process id are used to rebuild the agent > shell > process chain.

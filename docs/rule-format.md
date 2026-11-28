@@ -23,7 +23,8 @@ The machine-readable schema is [schemas/rule.schema.json](../schemas/rule.schema
 | `version`, `status` | Semver; `experimental`, `test`, `stable` or `deprecated`. |
 | `severity` | `Informational`, `Low`, `Medium`, `High` (Sentinel values). |
 | `mitre.tactics`, `mitre.techniques` | Sentinel tactic names and ATT&CK ids (`T1003.001`). |
-| `data_sources` | Each table the query reads, the event ids, and what has to be configured for the data to exist. Each table needs a column schema in `schemas/tables/`. |
+| `atlas` | Optional. MITRE ATLAS technique ids (`AML.T0081`) for rules about AI systems and agents. Lint rejects ids that are not in the vendored ATLAS list (`schemas/vocab/atlas.json`). Explain each mapping in the `description`. |
+| `data_sources` | Each table the query reads, the event ids, and what has to be configured for the data to exist. Each table needs a column schema in `schemas/tables/`. Optional `data_components` lists ATT&CK data component names (`Process Creation`), checked against `schemas/vocab/attack.json`. |
 | `schedule` | `query_frequency`, `query_period` (ISO 8601), `trigger_operator`, `trigger_threshold`. |
 | `query` | KQL. **No `ago()` or `now()`**: Sentinel applies `query_period` itself, and fixed timestamps in samples stay valid forever. |
 | `entity_mappings` | Sentinel entities. CI checks every mapped column exists in the query output. |
@@ -31,6 +32,13 @@ The machine-readable schema is [schemas/rule.schema.json](../schemas/rule.schema
 | `triage` | First questions for the analyst. |
 | `references` | Links. |
 | `tests` | See below. |
+
+## Vendored MITRE lists
+
+`schemas/vocab/attack.json` (ATT&CK Enterprise techniques, revoked ids and their successors, data components)
+and `schemas/vocab/atlas.json` (ATLAS techniques) record their source URL, release and licence. Lint checks
+technique, ATLAS and data component ids against them, offline. Refresh them with
+`python scripts/refresh_vocab.py` when MITRE publishes a release.
 
 ## Tests
 

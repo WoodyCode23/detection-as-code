@@ -1,6 +1,6 @@
 id: a667a803-6453-4aef-9aac-396958555497
 name: Brute force followed by a successful logon
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a burst of failed logons (4625) for one account from one source address
@@ -10,6 +10,7 @@ description: >
   interactive logon types.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [CredentialAccess]
@@ -17,6 +18,7 @@ mitre:
 data_sources:
   - table: SecurityEvent
     event_ids: [4624, 4625]
+    data_components: [Logon Session Creation, User Account Authentication]
     requirements: >
       Audit Logon (success and failure) enabled, collected by Azure Monitor Agent
       with a DCR that includes Security events 4624 and 4625. Failures must carry

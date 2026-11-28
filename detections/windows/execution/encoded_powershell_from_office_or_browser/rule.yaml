@@ -1,6 +1,6 @@
 id: baf36c9d-abca-41fc-80f5-740e49c129af
 name: Encoded or download-cradle PowerShell started by an Office app or browser
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects powershell.exe or pwsh.exe started directly by a Microsoft Office
@@ -10,6 +10,7 @@ description: >
   started by these apps, which some add-ins do legitimately, is not flagged.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [Execution]
@@ -17,6 +18,7 @@ mitre:
 data_sources:
   - table: SecurityEvent
     event_ids: [4688]
+    data_components: [Process Creation]
     requirements: >
       Audit Process Creation (success) plus "Include command line in process
       creation events" via GPO, collected by Azure Monitor Agent with a DCR that

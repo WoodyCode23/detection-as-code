@@ -1,6 +1,6 @@
 id: 4fe7134f-ab7b-4e05-9990-90765803c995
 name: LSASS memory dump via comsvcs.dll MiniDump
-version: 1.0.0
+version: 1.0.1
 status: test
 description: >
   Detects the living-off-the-land LSASS dump where rundll32 calls the MiniDump
@@ -9,6 +9,7 @@ description: >
   rather than the image name, so a renamed copy of rundll32 is still caught.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: High
 mitre:
   tactics: [CredentialAccess]
@@ -16,6 +17,7 @@ mitre:
 data_sources:
   - table: SecurityEvent
     event_ids: [4688]
+    data_components: [Process Creation]
     requirements: >
       Audit Process Creation (success) plus "Include command line in process
       creation events" via GPO, collected by Azure Monitor Agent with a DCR

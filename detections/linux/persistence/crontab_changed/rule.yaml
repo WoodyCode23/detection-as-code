@@ -1,6 +1,6 @@
 id: a03fc1f8-c793-4cb8-b7c3-76ec20a2f22e
 name: Crontab changed for a user
-version: 1.0.0
+version: 1.0.1
 status: experimental
 description: >
   Detects a user's crontab being opened for editing or replaced through the
@@ -10,12 +10,14 @@ description: >
   with an allowlist.
 author: WoodyCode23
 created: 2026-11-27
+modified: 2026-11-28
 severity: Medium
 mitre:
   tactics: [Execution, Persistence, PrivilegeEscalation]
   techniques: [T1053.003]
 data_sources:
   - table: Syslog
+    data_components: [Scheduled Job Modification]
     requirements: >
       Linux hosts sending the cron facility to Sentinel through Azure Monitor Agent
       with a syslog DCR that includes cron at info level. The crontab command
