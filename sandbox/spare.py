@@ -76,8 +76,9 @@ class SpareGate:
         floor = max(1.0, c.ram_floor_gb - MID_JOB_SLACK_GB) if during_job else c.ram_floor_gb
         if s.ram_free_gb is not None and s.ram_free_gb < floor:
             return f"free RAM is {s.ram_free_gb:.1f} GB, under the {floor:.1f} GB floor"
-        if s.commit_pct is not None and s.commit_pct > c.commit_pause_pct:
-            return f"commit charge is {s.commit_pct:.0f}%, over {c.commit_pause_pct:.0f}%"
+        pct = self._commit_pct_without_ours(s)
+        if pct is not None and pct > c.commit_pause_pct:
+            return f"commit charge is {pct:.0f}% without our own model, over {c.commit_pause_pct:.0f}%"
         if s.vram_used_gb is not None:
             try:
                 ours = max(float(self.resident()[0]), 0.0)
@@ -91,6 +92,17 @@ class SpareGate:
         if c.input_idle_minutes > 0 and s.idle_s is not None and s.idle_s < c.input_idle_minutes * 60:
             return f"you used the keyboard or mouse in the last {c.input_idle_minutes:g} minutes"
         return ""
+
+    def _commit_pct_without_ours(self, s) -> float | None:
+        """Commit charge minus what Ollama's loaded models hold. Without this, loading our own model pushes commit over
+        the limit and the worker then pauses for a reason it caused itself, holding the model the whole time."""
+        if s.commit_used_gb is None or not s.commit_limit_gb:
+            return s.commit_pct
+        try:
+            r_vram, r_ram = (float(x) for x in self.resident())
+        except Exception:
+            r_vram, r_ram = 0.0, 0.0
+        return 100.0 * max(s.commit_used_gb - r_vram - r_ram, 0.0) / s.commit_limit_gb
 
     # -- which model fits right now? ------------------------------------------------------------------------------
     def size_of(self, name: str) -> tuple[float | None, str]:
@@ -122,6 +134,11 @@ class SpareGate:
         spill = max(need - max(vram_free - c.vram_margin_gb, 0.0), 0.0)
         if s.ram_free_gb is None:
             return (spill == 0), f"{name}: RAM not readable" if spill else "fits in GPU memory"
+        if s.commit_used_gb is not None and s.commit_limit_gb:
+            commit_after = 100.0 * (s.commit_used_gb - r_vram - r_ram + need) / s.commit_limit_gb
+            if commit_after > c.commit_pause_pct:
+                return False, (f"{name}: loading it would take commit charge to {commit_after:.0f}% "
+                               f"(limit {c.commit_pause_pct:.0f}%)")
         ram_after = s.ram_free_gb + r_ram - spill
         keep = c.ram_tier_keep_free_gb if tier == "ram" else c.ram_floor_gb
         if ram_after >= keep:

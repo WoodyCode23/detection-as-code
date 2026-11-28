@@ -417,3 +417,19 @@ def test_a_restarted_worker_does_not_wait_for_its_previous_models_keepalive(tmp_
     t0 = clock.now()
     turn = g2.wait_for_turn("llama3.2:3b")
     assert turn.ok and (clock.now() - t0).total_seconds() <= 5            # only the settle pause, no 2 minute wait
+
+
+def test_our_own_loaded_model_does_not_count_toward_the_commit_pause():
+    """Regression (seen live): the worker loaded a 9B model, that pushed commit charge to 93%, and it then paused itself
+    'because commit is over 90%' while holding the model, a loop of its own making."""
+    p = Probe(commit_pct=93.0, commit_used_gb=57.3, commit_limit_gb=61.7)
+    assert "commit" in gate(p).blocker()                                    # nothing of ours loaded: really near the limit
+    assert gate(p, resident=(5.6, 1.0)).blocker() == ""                     # 50.7 of 61.7 GB without our model = 82%
+
+
+def test_a_model_that_would_push_commit_over_the_limit_is_not_started():
+    p = Probe(commit_pct=85.0, commit_used_gb=52.5, commit_limit_gb=61.7, ram_free_gb=20.0, vram_used_gb=0.5)
+    ok, why = gate(p).fits("big")
+    assert not ok and "commit" in why
+    ok, why = gate(p).fits("small")
+    assert ok, why

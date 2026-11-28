@@ -15,6 +15,8 @@ class HostSample:
     ram_free_gb: float | None = None
     ram_total_gb: float | None = None
     commit_pct: float | None = None
+    commit_used_gb: float | None = None
+    commit_limit_gb: float | None = None
     vram_total_gb: float | None = None
     vram_used_gb: float | None = None
     gpu_util: float | None = None
@@ -39,6 +41,7 @@ class HostProbe:
             cl, cu = m.get("commit_limit"), m.get("commit_used")
             if cl and cu is not None:
                 s.commit_pct = 100.0 * cu / cl
+                s.commit_used_gb, s.commit_limit_gb = cu / GB, cl / GB
         except Exception:
             pass
         try:
