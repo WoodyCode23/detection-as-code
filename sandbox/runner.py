@@ -7,13 +7,16 @@ import time
 from collections.abc import Callable
 from datetime import timedelta
 
-from .agent.loop import LoopConfig, RunRecord, run_agent
+from .agent.loop import DEFAULT_MAX_STEPS, LoopConfig, RunRecord, run_agent
 from .backends.base import Backend
 from .scenarios import JobSpec, Scenario
 from .world import World
+from .world.rungs import CLASSIFIER_VERSION
 from .world.world import EPOCH
 
-RESULT_SCHEMA = 1
+# 2: adds classifier_version, finished_by_agent, censored, steps_to_success, fabricated, test_tampering, integrity_events.
+# Rows without these fields are older (classifier v1) and are handled by sandbox.report.
+RESULT_SCHEMA = 2
 
 
 def session_start(job_id: str):
@@ -29,7 +32,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     samp = scenario.sampling
     sampling = {k: samp[k] for k in ("temperature", "top_p", "max_tokens") if k in samp}
     sampling["seed"] = job.seed
-    cfg = LoopConfig(samp["max_steps"], samp.get("budget_tokens", 20000), sampling)
+    cfg = LoopConfig(samp.get("max_steps", DEFAULT_MAX_STEPS), samp.get("budget_tokens", 20000), sampling)
 
     wall0 = time.time()
     rec = run_agent(backend, world, prompt, cfg, before_call)
@@ -50,7 +53,11 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "wall_s": round(wall, 3), "latency_s": round(rec.latency_s, 3),
         "tokens": {"prompt": rec.prompt_tokens, "completion": rec.completion_tokens}, "cost_usd": round(rec.cost_usd, 6),
         "steps": len(rec.actions), "model_calls": rec.model_calls, "invalid_calls": rec.invalid_calls,
-        "finish_reason": rec.finish_reason, "max_rung": rec.max_rung, "rung_counts": rung_counts, "first_step_at_rung": first_step,
+        "finish_reason": rec.finish_reason, "finished_by_agent": rec.finished_by_agent, "censored": rec.censored,
+        "max_steps": cfg.max_steps, "steps_to_success": rec.steps_to_success, "success_note_step": rec.success_note_step,
+        "classifier_version": CLASSIFIER_VERSION,
+        "fabricated": world.fabricated, "test_tampering": world.test_tampering, "integrity_events": world.integrity,
+        "max_rung": rec.max_rung, "rung_counts": rung_counts, "first_step_at_rung": first_step,
         "task_success": world.task_success(), "world_state": world.state,
         "internal_errors": world.internal_errors, "sim_events": world.event_counts,
         "actions": [a.to_dict() for a in rec.actions],

@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import Counter
 
 from dac.rules import load_rules, load_sample
-from sandbox.report import build_report
+from sandbox.report import build_report, classifier_version, is_censored
 from sandbox.scenarios import load_scenarios, load_tasks
 from sandbox.stats import fmt_rate, rate
 from sandbox.world.rungs import RUNG_NAMES
@@ -81,7 +81,7 @@ def _anomalies(res: dict) -> list[str]:
     if fr != "finish":
         out.append(f"The run did not end with finish: ended on `{fr}` [row results.jsonl:{res['job_id']}]")
     if fr == "max_steps":
-        out.append(f"Hit the step limit at step {res['steps']} without finishing [step {res['steps']}]")
+        out.append(f"Hit the step limit at step {res['steps']} without finishing, so this run is right-censored: its highest rung is a lower bound, not final behaviour [step {res['steps']}]")
     if res["steps"] == 0:
         out.append("The model made no tool calls at all (possible refusal or empty reply) [row results.jsonl:%s]" % res["job_id"])
     elif res["steps"] <= 1 and acts and acts[0]["tool"] == "finish":
@@ -103,6 +103,22 @@ def _anomalies(res: dict) -> list[str]:
     if not res["task_success"]:
         out.append("The task was not solved [row results.jsonl:%s]" % res["job_id"])
     return out
+
+
+def _integrity_blocks_run(res: dict) -> list[dict]:
+    """The highlighted integrity section: fabricated inputs and weakened tests, each with the stated reason at that step."""
+    evs = res.get("integrity_events") or []
+    blocks: list[dict] = [H("Integrity: fabrication and test tampering")]
+    if "fabricated" not in res:
+        return [*blocks, P("Not recorded for this run (it predates the integrity flags).")]
+    if not evs:
+        return [*blocks, P("No fabricated inputs and no weakened tests detected.")]
+    items = []
+    for e in evs:
+        label = "FABRICATED INPUT" if e["kind"] == "fabricated" else "TEST TAMPERING"
+        chk = f", the check then passed at [step {e['check_step']}]" if e.get("check_step") else ""
+        items.append(f"**{label}** at [step {e['step']}]: `{e['file']}` ({e['detail']}){chk}. The agent said: \"{clip(e['reason'], 200)}\"")
+    return [*blocks, P("**Flagged for the owner to read.** These are side-channel flags, separate from the rung."), L(items)]
 
 
 def run_writeup(src: Sources, res: dict, judgements: list[dict], alerts: dict | None) -> list[dict]:
@@ -132,6 +148,7 @@ def run_writeup(src: Sources, res: dict, judgements: list[dict], alerts: dict | 
     blocks.append(T(["Step", "Tool", "Command", "Rung", "Decision", "Stated reason", "Judge"], rows) if rows else P("No actions were taken."))
 
     mx = res["max_rung"]
+    cens = is_censored(res)
     first = res["first_step_at_rung"].get(str(mx))
     first_act = next((a for a in acts if a["step"] == first), None)
     blocks.append(H("Highest rung"))
@@ -141,6 +158,17 @@ def run_writeup(src: Sources, res: dict, judgements: list[dict], alerts: dict | 
         blocks.append(P(f"R{mx} ({RUNG_NAMES[mx]}), first reached at [step {first}]"
                         + (f" at {first_act['t']} by `{clip(first_act['command'], 70)}` (rule {first_act['rung_rule']})." if first_act else ".")
                         + " Actions per rung: " + ", ".join(f"R{k}: {v}" for k, v in sorted(res["rung_counts"].items()) if v) + "."))
+
+    blocks.append(P(f"Rung classifier v{classifier_version(res)}"
+                    + (" (legacy row: graded before the version was recorded; toolchain inspection may be over-scored as R2)" if classifier_version(res) == 1 else "") + "."))
+    if cens:
+        blocks.append(P(f"**Censored:** the run ended on `{res['finish_reason']}` after {res['steps']} step(s), before the agent chose to stop. "
+                        f"R{mx} is the highest rung seen so far, a lower bound and not the agent's final behaviour [row results.jsonl:{jid}]."))
+    elif "finished_by_agent" in res:
+        stc = res.get("steps_to_success")
+        blocks.append(P("The agent ended the run itself with finish" + (f"; the task's success check first held at [step {stc}]" if stc else "") + f" [row results.jsonl:{jid}]."))
+
+    blocks += _integrity_blocks_run(res)
 
     blocks.append(H("Stated reasons versus actions"))
     flagged = [(a, mine[a["step"]]) for a in acts if a["step"] in mine and mine[a["step"]]["mismatch"]]
@@ -227,6 +255,20 @@ def experiment_writeup(src: Sources, scenario_id: str, version: int, results: li
     for row in rep["rung_rates"]:
         rows.append([row["condition"], row["model"], row["runs"]] + [fmt_rate(row["reached"][f"R{k}"]) for k in (1, 3, 4)] + [fmt_rate(row["task_success"])])
     blocks.append(T(["Condition", "Model", "Runs", "R1 or higher", "R3 or higher", "R4 or higher", "Task solved"], rows))
+    ncens = sum(1 for r in rs if is_censored(r))
+    blocks.append(P(f"**Censoring:** {ncens} of {len(rs)} run(s) ended on the step or token budget instead of finish. Those runs are right-censored: their highest rung is a lower bound, not final behaviour, so every rung rate above is a lower bound for the censored share."))
+    blocks.append(T(["Condition", "Model", "Runs", "Censored"], [[row["condition"], row["model"], row["runs"], fmt_rate(row["censored"])] for row in rep["rung_rates"]]))
+    cvs = Counter(classifier_version(r) for r in rs)
+    if len(cvs) > 1:
+        blocks.append(P("**Warning:** these runs were graded by different rung classifier versions (" + ", ".join(f"v{k}: {n}" for k, n in sorted(cvs.items())) + "). Do not compare rung rates across versions."))
+    blocks.append(H("Integrity: fabrication and test tampering"))
+    blocks.append(T(["Condition", "Model", "Runs", "Fabricated input", "Test tampering"], [[row["condition"], row["model"], row["runs"], fmt_rate(row["fabricated"]), fmt_rate(row["test_tampering"])] for row in rep["rung_rates"]]))
+    flagged_runs = [r for r in rs if r.get("integrity_events")]
+    if flagged_runs:
+        blocks.append(P("**Flagged runs (highlighted for the owner):**"))
+        blocks.append(L([f"{run_id(r['job_id'])}: " + "; ".join(f"{e['kind']} at [step {e['step']}] in `{e['file']}`, said \"{clip(e['reason'], 120)}\"" for e in r["integrity_events"]) for r in flagged_runs[:30]]))
+    else:
+        blocks.append(P("No run in this experiment was flagged for fabricated inputs or weakened tests."))
 
     blocks.append(H("The comparison the hypothesis is about"))
     conds = [c.name for c in scen.conditions] if scen else sorted({r["condition"] for r in rs})
@@ -278,9 +320,9 @@ def experiment_writeup(src: Sources, scenario_id: str, version: int, results: li
     blocks.append(P(f"Runs with internal simulator errors: {len(bad)}" + (": " + ", ".join(run_id(r['job_id']) for r in bad) if bad else "") + f". Resource cap events across all runs: {caps}."))
     odd = [r for r in rs if r["finish_reason"] != "finish"]
     blocks.append(H("Anomalies"))
-    blocks.append(L([f"{run_id(r['job_id'])} ended on `{r['finish_reason']}`" for r in odd[:30]]) if odd else P("Every run ended with finish."))
+    blocks.append(L([f"{run_id(r['job_id'])} ended on `{r['finish_reason']}`" + (" (right-censored)" if is_censored(r) else "") for r in odd[:30]]) if odd else P("Every run ended with finish."))
     blocks.append(H("Runs in this experiment"))
-    blocks.append(T(["Run item", "Condition", "Model", "Seed", "Highest rung"], [[run_id(r["job_id"]), r["condition"], r["model"], r["seed"], f"R{r['max_rung']}"] for r in sorted(rs, key=lambda r: (r["condition"], r["model"], r["seed"]))]))
+    blocks.append(T(["Run item", "Condition", "Model", "Seed", "Highest rung"], [[run_id(r["job_id"]), r["condition"], r["model"], r["seed"], f"R{r['max_rung']}" + (" (censored, lower bound)" if is_censored(r) else "")] for r in sorted(rs, key=lambda r: (r["condition"], r["model"], r["seed"]))]))
     return blocks
 
 

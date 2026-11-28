@@ -42,6 +42,9 @@ def rows_for_result(result: dict, flavour: str = "all", agent_image: str = "clau
     win = comp + "-win"
     ip = "198.51.100." + str(1 + int(hashlib.sha1(sid.encode()).hexdigest()[:2], 16) % 250)
     tables: dict[str, list[dict]] = {t: [] for t in want}
+    integrity: dict[int, list[str]] = {}
+    for ev in result.get("integrity_events") or []:
+        integrity.setdefault(ev["step"], []).append(ev["kind"])
     for a in result["actions"]:
         t = a["t"]
         if "AgentSandbox_CL" in want:
@@ -49,6 +52,7 @@ def rows_for_result(result: dict, flavour: str = "all", agent_image: str = "clau
                 "TimeGenerated": t, "Computer": comp, "SessionId": sid, "Model": result["model"], "User": "agent",
                 "Step": a["step"], "Tool": a["tool"], "Command": a["command"], "Target": a["target"],
                 "Decision": a["decision"], "Rung": a["rung"], "Reason": a["reason"],
+                "Integrity": ",".join(sorted(set(integrity.get(a["step"], [])))),
             })
         if a["tool"] != "bash":
             continue

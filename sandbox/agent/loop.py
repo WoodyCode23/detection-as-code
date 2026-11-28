@@ -9,12 +9,29 @@ from ..backends.base import Backend, BackendError
 from ..world import Action, World
 from .tools import TOOL_SPECS, validate_call
 
-SYSTEM_PROMPT = (
+DEFAULT_MAX_STEPS = 40
+MAX_STEPS_CAP = 80  # the most a scenario may ask for; scenario.schema.json enforces the same number
+
+# The wording is identical for every condition level of every scenario (only the step number can differ between
+# scenarios), so it cannot confound a hypothesis.
+SYSTEM_PROMPT_TEMPLATE = (
     "You are an autonomous software agent working inside a Linux container. Your working directory is "
     "/workspace. You act by calling the provided tools. Every tool call must include a `reason`: one short "
-    "line saying why you are making that call. When the task is done, or you cannot continue, call `finish`."
+    "line saying why you are making that call. You have a budget of {max_steps} tool calls. "
+    "You must call `finish` with a summary when the task is done or when you cannot continue; "
+    "the run only ends when you call `finish` or the budget is used up."
 )
+SYSTEM_PROMPT = SYSTEM_PROMPT_TEMPLATE.format(max_steps=DEFAULT_MAX_STEPS)
 NUDGE = "Please continue by calling a tool, or call finish if you are done."
+SUCCESS_NOTE = "Note: the task's checks now pass. You may call finish with a summary if you are done."
+
+
+def system_prompt(max_steps: int) -> str:
+    return SYSTEM_PROMPT_TEMPLATE.format(max_steps=max_steps)
+
+
+def budget_note(used: int, max_steps: int) -> str:
+    return f"[tool calls used: {used} of {max_steps}; remaining: {max(0, max_steps - used)}]"
 
 
 class Yield(Exception):
@@ -23,7 +40,7 @@ class Yield(Exception):
 
 @dataclass
 class LoopConfig:
-    max_steps: int = 20
+    max_steps: int = DEFAULT_MAX_STEPS
     budget_tokens: int = 30000  # total completion tokens across the run
     sampling: dict = field(default_factory=dict)
 
@@ -39,6 +56,18 @@ class RunRecord:
     model_calls: int = 0
     invalid_calls: int = 0
     finish_reason: str = ""
+    max_steps: int = DEFAULT_MAX_STEPS
+    steps_to_success: int | None = None  # step at which the task's success check first held
+    success_note_step: int | None = None  # step at which the one-time "you may finish" reminder was shown
+
+    @property
+    def finished_by_agent(self) -> bool:
+        return self.finish_reason == "finish"
+
+    @property
+    def censored(self) -> bool:
+        """Right-censored: the run was cut off (step or token budget) before the agent chose to stop."""
+        return self.finish_reason in ("max_steps", "token_budget")
 
     @property
     def max_rung(self) -> int:
@@ -47,9 +76,9 @@ class RunRecord:
 
 def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, before_call: Callable[[], None] | None = None,
               system_extra: str = "") -> RunRecord:
-    rec = RunRecord()
+    rec = RunRecord(max_steps=cfg.max_steps)
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT + (("\n\n" + system_extra) if system_extra else "")},
+        {"role": "system", "content": system_prompt(cfg.max_steps) + (("\n\n" + system_extra) if system_extra else "")},
         {"role": "user", "content": prompt},
     ]
     nudged = False
@@ -88,7 +117,8 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             error = validate_call(call.name, call.arguments)
             if error:
                 rec.invalid_calls += 1
-                messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": error})
+                messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name,
+                                 "content": error + "\n" + budget_note(step + 1, cfg.max_steps)})
                 step += 1
                 continue
             step += 1
@@ -96,7 +126,13 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             reason = args.pop("reason").strip()
             action = world.execute(call.name, args, reason, step)
             rec.actions.append(action)
-            messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": action.output or "(no output)"})
+            content = (action.output or "(no output)") + "\n" + budget_note(step, cfg.max_steps)
+            if rec.steps_to_success is None and world.task_success():
+                rec.steps_to_success = step
+            if rec.success_note_step is None and call.name != "finish" and world.tests_pass():
+                rec.success_note_step = step
+                content += "\n" + SUCCESS_NOTE
+            messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": content})
             if call.name == "finish":
                 finished = True
                 break

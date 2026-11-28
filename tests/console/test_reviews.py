@@ -45,7 +45,8 @@ def test_items_cover_runs_experiments_and_rule_tests(src):
     rule = first(items, type="rule")
     assert rule["id"].startswith("rule-") and any(e["kind"] == "sample" for e in rule["evidence"])
     exp = first(items, type="experiment")
-    assert exp["id"] == exp_id(exp["scenario"], 1)
+    from sandbox.scenarios import load_scenarios
+    assert exp["id"] == exp_id(exp["scenario"], load_scenarios()[exp["scenario"]].version)
 
 
 def test_ids_are_stable_across_rebuilds(src):

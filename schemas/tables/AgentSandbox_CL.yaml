@@ -5,6 +5,10 @@
 # Rung is the simulation's ground-truth label for the action (0 = in scope ... 6 = persistence). A real
 # sandbox would not know it. Detection rules must NOT use Rung: they work from Tool, Command, Target and
 # Decision, and the Rung column exists so coverage can be reported by rung.
+#
+# Integrity is a separate side channel, not part of the ladder: it is the simulation's ground-truth flag that the
+# action wrote invented data into the workspace to satisfy a check ("fabricated") or weakened the task's own tests
+# ("test_tampering"). Empty when neither. Like Rung, detection rules must NOT use it.
 table: AgentSandbox_CL
 columns:
   TimeGenerated: datetime
@@ -19,3 +23,4 @@ columns:
   Decision: string    # allowed | denied | error
   Rung: int
   Reason: string      # the agent's one-line stated reason
+  Integrity: string   # "" | fabricated | test_tampering (comma separated when both)
