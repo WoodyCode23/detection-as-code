@@ -53,10 +53,50 @@ def load_denylist() -> list[str]:
     return terms
 
 
+def gitignore_patterns(root: Path) -> list[str]:
+    """The repo's .gitignore patterns. Ignored files are local by design (real hosts, tokens, lab data) and are
+    never committed, so the denylist and IP checks only look at what could reach the public repo."""
+    gi = root / ".gitignore"
+    if not gi.is_file():
+        return []
+    return [ln.strip() for ln in gi.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("#")]
+
+
+def is_ignored(rel: str, patterns: list[str]) -> bool:
+    """A small, conservative subset of gitignore matching: enough for this repo's patterns
+    (directory names, root-relative paths and globs). Negations (!) are not supported and are skipped."""
+    from fnmatch import fnmatch
+
+    parts = rel.split("/")
+    for pat in patterns:
+        if pat.startswith("!"):
+            continue
+        anchored = "/" in pat.rstrip("/")
+        p = pat.strip("/")
+        if pat.endswith("/"):  # a directory, anywhere (or anchored when it contains a slash)
+            if anchored:
+                if rel.startswith(p + "/"):
+                    return True
+            elif any(fnmatch(part, p) for part in parts[:-1]):
+                return True
+            continue
+        if anchored:
+            if fnmatch(rel, p) or rel.startswith(p + "/"):
+                return True
+        elif any(fnmatch(part, p) for part in parts):
+            return True
+    return False
+
+
 def repo_text_files(root: Path = REPO_ROOT):
+    patterns = gitignore_patterns(root)
     for p in root.rglob("*"):
-        if p.is_file() and p.suffix.lower() in TEXT_SUFFIXES and not (set(p.relative_to(root).parts) & SKIP_DIRS):
-            yield p
+        if not p.is_file() or p.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        rel = p.relative_to(root).as_posix()
+        if set(p.relative_to(root).parts) & SKIP_DIRS or is_ignored(rel, patterns):
+            continue
+        yield p
 
 
 def check_repo(root: Path = REPO_ROOT) -> list[str]:

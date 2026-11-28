@@ -122,3 +122,35 @@ def test_repo_rules_lint_clean():
     rules = load_rules()
     assert rules, "no rules found"
     assert lint_rules(rules) == []
+
+
+@pytest.mark.parametrize(
+    "rel,ignored",
+    [
+        ("console/config.yaml", True),
+        ("sandbox/models.yaml", True),
+        ("overnight/plans/local/full-lineup.yaml", True),
+        ("overnight/my.token", True),
+        ("intel-out/report.md", True),
+        ("sandbox/models.example.yaml", False),
+        ("overnight/plans/default.yaml", False),
+        ("README.md", False),
+    ],
+)
+def test_gitignored_local_files_are_not_scanned(rel, ignored):
+    from dac.rules import REPO_ROOT
+
+    assert hygiene.is_ignored(rel, hygiene.gitignore_patterns(REPO_ROOT)) is ignored
+
+
+def test_denylist_still_scans_committed_files(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "console").mkdir(parents=True)
+    (repo / ".gitignore").write_text("console/config.yaml\n", encoding="utf-8")
+    (repo / "console" / "config.yaml").write_text("secret-host", encoding="utf-8")
+    (repo / "console" / "config.example.yaml").write_text("secret-host", encoding="utf-8")
+    deny = tmp_path / "deny.txt"
+    deny.write_text("secret-host\n", encoding="utf-8")
+    monkeypatch.setenv("DAC_DENYLIST", str(deny))
+    errors = hygiene.check_repo(repo)
+    assert len(errors) == 1 and "config.example.yaml" in errors[0]
