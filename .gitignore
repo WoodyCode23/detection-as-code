@@ -32,3 +32,6 @@ overnight/plans/local/
 overnight/*.token
 overnight/token*
 nightops-out/
+
+# local logs
+*.log
