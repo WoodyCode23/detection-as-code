@@ -1,0 +1,94 @@
+id: 94506d74-b3c0-43cf-a8f5-b844e213b337
+name: MFA fatigue then successful sign-in
+version: 1.0.0
+status: experimental
+description: >
+  Detects a user who receives a run of MFA push prompts that fail (declined or
+  unanswered) within an hour and then completes an MFA sign-in within 30
+  minutes of the last failure. That sequence is MFA request generation: an
+  attacker who already has the password keeps sending prompts until the user
+  approves one to make them stop. A run of failures alone is common and
+  noisy, so the rule requires the success that follows.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1621]
+data_sources:
+  - table: SigninLogs
+    requirements: >
+      Entra ID sign-in logs exported to Log Analytics (Entra ID P1 or P2). MFA
+      failures and the following success are both read from this table.
+schedule:
+  query_frequency: PT15M
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Entra error 500121 = authentication failed during the strong authentication request
+  // (the prompt was declined, timed out or the phone was unreachable). 50074 and 50076 are
+  // "MFA required" challenges, not failures, and are deliberately not counted.
+  let MinDenials = 5;
+  let Denials = SigninLogs
+  | where ResultType == "500121"
+  | extend MfaMethod = tostring(parse_json(AuthenticationDetails)[0].authenticationMethod)
+  | summarize Denials = count(), FirstDenial = min(TimeGenerated), LastDenial = max(TimeGenerated),
+              Methods = make_set(MfaMethod, 5), DenialIPs = make_set(IPAddress, 5)
+              by UserPrincipalName, Window = bin(TimeGenerated, 1h)
+  | where Denials >= MinDenials;
+  let Successes = SigninLogs
+  | where ResultType == "0" and AuthenticationRequirement == "multiFactorAuthentication"
+  | project UserPrincipalName, SuccessTime = TimeGenerated, SuccessIP = IPAddress, SuccessApp = AppDisplayName;
+  Denials
+  | join kind=inner Successes on UserPrincipalName
+  | where SuccessTime between (LastDenial .. (LastDenial + 30m))
+  | extend SuccessFromDenialIp = set_has_element(DenialIPs, SuccessIP),
+           AccountName = tostring(split(UserPrincipalName, "@")[0]),
+           UPNSuffix = tostring(split(UserPrincipalName, "@")[1])
+  | project TimeGenerated = SuccessTime, UserPrincipalName, Denials, FirstDenial, LastDenial, SuccessTime,
+            SuccessIP, SuccessApp, SuccessFromDenialIp, Methods, DenialIPs, AccountName, UPNSuffix
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: AccountName }
+      - { identifier: UPNSuffix, column: UPNSuffix }
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: SuccessIP }
+false_positives:
+  - >
+    A user whose phone is off or out of coverage generates several timeouts and then
+    approves when back online. Look at the time gap: real fatigue shows prompts every
+    few seconds to minutes, not spread over an hour. Raise MinDenials if this is common.
+  - >
+    A misconfigured app or script that triggers MFA repeatedly (an old mail client, a
+    VPN client with a stale session). Check AppDisplayName and exclude the app when it
+    is known to retry.
+triage:
+  - Did the user say they approved a prompt they did not start? Call them on a known number, not by reply to anything in the sign-in flow.
+  - Compare DenialIPs with SuccessIP and check both on a map. A success from a different address than the denials, or from a new country, is stronger evidence.
+  - If compromise is likely, revoke sessions, reset the password, remove unfamiliar MFA methods and registered devices, then check mailbox rules and OAuth consents.
+  - Consider number matching or phishing-resistant methods for this account, since a plain approve button is what this attack abuses.
+references:
+  - https://attack.mitre.org/techniques/T1621/
+  - https://learn.microsoft.com/entra/identity-platform/reference-error-codes
+  - https://learn.microsoft.com/entra/identity/authentication/how-to-mfa-number-match
+tests:
+  - name: Seven declined prompts then an MFA success from the same address
+    kind: true_positive
+    sample: samples/tp_denials_then_success.json
+  - name: Five unanswered prompts then a success from a different address
+    kind: true_positive
+    sample: samples/tp_timeouts_other_ip_success.json
+  - name: Two timeouts then approve, a single approve, and five denials with no success
+    kind: benign
+    sample: samples/benign_phone_in_bag.json
+  - name: Six prompts one per hour then a success
+    kind: known_gap
+    sample: samples/gap_slow_drip.json
+    notes: >
+      Denials are counted per user per hour, so a slow drip never reaches five in
+      one bucket. Closing this needs a sliding window (series or a row-by-row
+      scan with prev()) or a longer bucket paired with a lower threshold, at the
+      cost of more false positives from users with flaky phones.

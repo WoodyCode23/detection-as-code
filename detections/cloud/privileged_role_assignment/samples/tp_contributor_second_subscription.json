@@ -1,0 +1,39 @@
+{
+  "description": "A guest-style caller assigns Contributor in a second subscription.",
+  "provenance": "synthetic: hand-written in the shape of real AzureActivity events",
+  "tables": {
+    "AzureActivity": [
+      {
+        "TimeGenerated": "2026-11-25T01:00:00Z",
+        "CorrelationId": "c080a13b-d492-4c73-be59-a40e205149f1",
+        "OperationNameValue": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+        "OperationName": "Create role assignment",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "guest9_lab.test#EXT#@labdir.onmicrosoft.com",
+        "CallerIpAddress": "203.0.113.77",
+        "SubscriptionId": "b3e8a0d4-5c27-4f19-9d63-1a7e4c8b2f05",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Authorization",
+        "_ResourceId": "/subscriptions/b3e8a0d4-5c27-4f19-9d63-1a7e4c8b2f05/resourceGroups/rg-lab-core/providers/Microsoft.Authorization/roleAssignments/2302945a-e5c6-49ba-8f66-28c4c733bbc1",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/b3e8a0d4-5c27-4f19-9d63-1a7e4c8b2f05/resourceGroups/rg-lab-core/providers/Microsoft.Authorization/roleAssignments/2302945a-e5c6-49ba-8f66-28c4c733bbc1",
+          "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+          "hierarchy": "428e3667-618f-4ef3-b59e-2041a19ef632/b3e8a0d4-5c27-4f19-9d63-1a7e4c8b2f05",
+          "requestbody": "{\"Id\": \"2302945a-e5c6-49ba-8f66-28c4c733bbc1\", \"Properties\": {\"PrincipalId\": \"18d7fb76-7b61-4810-8228-9ebc138b2bf2\", \"PrincipalType\": \"User\", \"RoleDefinitionId\": \"/subscriptions/b3e8a0d4-5c27-4f19-9d63-1a7e4c8b2f05/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c\", \"Scope\": \"/subscriptions/b3e8a0d4-5c27-4f19-9d63-1a7e4c8b2f05/resourceGroups/rg-lab-core\", \"Condition\": null, \"ConditionVersion\": null}}"
+        },
+        "Authorization_d": {
+          "action": "microsoft.authorization/roleassignments/write",
+          "scope": "/subscriptions/b3e8a0d4-5c27-4f19-9d63-1a7e4c8b2f05/resourceGroups/rg-lab-core"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      }
+    ]
+  }
+}

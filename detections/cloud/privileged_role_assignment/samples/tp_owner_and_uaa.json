@@ -1,0 +1,70 @@
+{
+  "description": "An identity outside the allowlist grants Owner at the resource group, then User Access Administrator at the subscription.",
+  "provenance": "synthetic: hand-written in the shape of real AzureActivity events",
+  "tables": {
+    "AzureActivity": [
+      {
+        "TimeGenerated": "2026-11-24T18:00:00Z",
+        "CorrelationId": "b9f11fc2-4a9f-444b-87c8-4aed4973ba7c",
+        "OperationNameValue": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+        "OperationName": "Create role assignment",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "user6@lab.test",
+        "CallerIpAddress": "198.51.100.30",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Authorization",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Authorization/roleAssignments/459121d8-8458-4716-ad8c-23f8d2534a2b",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Authorization/roleAssignments/459121d8-8458-4716-ad8c-23f8d2534a2b",
+          "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+          "hierarchy": "f0eb28d2-3f76-464a-9d9b-8ef3468c0861/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+          "requestbody": "{\"Id\": \"459121d8-8458-4716-ad8c-23f8d2534a2b\", \"Properties\": {\"PrincipalId\": \"00620a33-84a5-49ee-9ca4-534a64cb1dc9\", \"PrincipalType\": \"User\", \"RoleDefinitionId\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/providers/Microsoft.Authorization/roleDefinitions/8e3af657-a8ff-443c-a75c-2fe8c4bcb635\", \"Scope\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core\", \"Condition\": null, \"ConditionVersion\": null}}"
+        },
+        "Authorization_d": {
+          "action": "microsoft.authorization/roleassignments/write",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-24T18:05:00Z",
+        "CorrelationId": "8ef42686-f411-4f5b-a11e-33f904299fdf",
+        "OperationNameValue": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+        "OperationName": "Create role assignment",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "user6@lab.test",
+        "CallerIpAddress": "198.51.100.30",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Authorization",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/providers/Microsoft.Authorization/roleAssignments/e815c651-9943-48b3-b852-9575a59597ea",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/providers/Microsoft.Authorization/roleAssignments/e815c651-9943-48b3-b852-9575a59597ea",
+          "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+          "hierarchy": "4d06b10a-2d32-4a5b-894a-4c6eaddac81d/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+          "requestbody": "{\"Id\": \"e815c651-9943-48b3-b852-9575a59597ea\", \"Properties\": {\"PrincipalId\": \"db4932e2-b40a-48c6-8ecf-92dbeea76dbe\", \"PrincipalType\": \"ServicePrincipal\", \"RoleDefinitionId\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/providers/Microsoft.Authorization/roleDefinitions/18d7d88d-d35e-4fb5-a5c3-7773c20a72d9\", \"Scope\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31\", \"Condition\": null, \"ConditionVersion\": null}}"
+        },
+        "Authorization_d": {
+          "action": "microsoft.authorization/roleassignments/write",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      }
+    ]
+  }
+}

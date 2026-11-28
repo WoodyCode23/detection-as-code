@@ -1,0 +1,50 @@
+{
+  "description": "Application (not delegated) permission Mail.ReadWrite granted through an app role assignment. That operation is not Consent to application, so the rule does not see it.",
+  "provenance": "synthetic: hand-written in the shape of real AuditLogs events",
+  "tables": {
+    "AuditLogs": [
+      {
+        "TimeGenerated": "2026-11-24T16:00:00Z",
+        "Id": "4ff11225-a783-4612-85ce-189de2f99ab5",
+        "CorrelationId": "8a199837-53d9-45f0-a985-2c886f879c81",
+        "OperationName": "Add app role assignment to service principal",
+        "ActivityDisplayName": "Add app role assignment to service principal",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "admin1@lab.test",
+        "InitiatedBy": {
+          "user": {
+            "id": "b487188e-c882-424c-8701-02233601ecc3",
+            "displayName": "admin1",
+            "userPrincipalName": "admin1@lab.test",
+            "ipAddress": "203.0.113.50",
+            "roles": []
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "9c88269f-305f-4216-9515-170b556833b9",
+            "displayName": "Docs Share Viewer",
+            "type": "ServicePrincipal",
+            "modifiedProperties": [
+              {
+                "displayName": "AppRole.Value",
+                "oldValue": null,
+                "newValue": "\"Mail.ReadWrite\""
+              },
+              {
+                "displayName": "AppRole.DisplayName",
+                "oldValue": null,
+                "newValue": "\"Read and write mail in all mailboxes\""
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "description": "The backup service lists storage keys and the pipeline updates a Key Vault policy (both expected callers); an outsider assigns a role at resource group scope, which is the privileged-role rule's job, not this one.",
+  "provenance": "synthetic: hand-written in the shape of real AzureActivity events",
+  "tables": {
+    "AzureActivity": [
+      {
+        "TimeGenerated": "2026-11-24T01:00:00Z",
+        "CorrelationId": "85955c19-fbe0-49f4-96de-ad8d00d6202e",
+        "OperationNameValue": "MICROSOFT.STORAGE/STORAGEACCOUNTS/LISTKEYS/ACTION",
+        "OperationName": "List Storage Account Keys",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "backup-svc@lab.test",
+        "CallerIpAddress": "198.51.100.32",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Storage",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Storage/storageAccounts/labstore01",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Storage/storageAccounts/labstore01",
+          "message": "MICROSOFT.STORAGE/STORAGEACCOUNTS/LISTKEYS/ACTION",
+          "hierarchy": "8111f19d-dfe4-4b2d-9c5f-28d762760747/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31"
+        },
+        "Authorization_d": {
+          "action": "microsoft.storage/storageaccounts/listkeys/action",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Storage/storageAccounts/labstore01"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-24T02:00:00Z",
+        "CorrelationId": "1be43205-f447-4bf5-877f-ccbac27fbba2",
+        "OperationNameValue": "MICROSOFT.KEYVAULT/VAULTS/ACCESSPOLICIES/WRITE",
+        "OperationName": "Update policy",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "iac-pipeline@lab.test",
+        "CallerIpAddress": "198.51.100.33",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.KeyVault",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/accessPolicies/add",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/accessPolicies/add",
+          "message": "MICROSOFT.KEYVAULT/VAULTS/ACCESSPOLICIES/WRITE",
+          "hierarchy": "db88c806-a3b3-4c42-9b8d-74d18725491a/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31"
+        },
+        "Authorization_d": {
+          "action": "microsoft.keyvault/vaults/accesspolicies/write",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/accessPolicies/add"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-24T12:00:00Z",
+        "CorrelationId": "ecb70ff1-2777-4617-a59d-596c1f29db47",
+        "OperationNameValue": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+        "OperationName": "Create role assignment",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "user6@lab.test",
+        "CallerIpAddress": "198.51.100.30",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Authorization",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Authorization/roleAssignments/9f91ff8f-cc90-447b-9b86-d0413a26d6fb",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Authorization/roleAssignments/9f91ff8f-cc90-447b-9b86-d0413a26d6fb",
+          "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+          "hierarchy": "538d51a7-da7a-4ab2-860f-dc5cb23fcb3f/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+          "requestbody": "{\"Id\": \"9f91ff8f-cc90-447b-9b86-d0413a26d6fb\", \"Properties\": {\"PrincipalId\": \"b529f8d2-1e3a-4ce9-8c8d-6c452d1a2383\", \"PrincipalType\": \"User\", \"RoleDefinitionId\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/providers/Microsoft.Authorization/roleDefinitions/acdd72a7-3385-48ef-bd42-f606fba81ae7\", \"Scope\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core\", \"Condition\": null, \"ConditionVersion\": null}}"
+        },
+        "Authorization_d": {
+          "action": "microsoft.authorization/roleassignments/write",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      }
+    ]
+  }
+}

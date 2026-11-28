@@ -1,0 +1,60 @@
+{
+  "description": "Codex opens cmd.exe, which stops and disables the Defender service and turns the firewall off.",
+  "provenance": "synthetic: hand-written in the shape of real SecurityEvent events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-24T17:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x9110",
+        "ParentProcessName": "C:\\Users\\labuser\\AppData\\Local\\Programs\\codex\\codex.exe",
+        "ProcessId": "0x41c0",
+        "CommandLine": "cmd.exe /d /s /c \"scripts\\speedup.cmd\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T17:00:00.600Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\sc.exe",
+        "NewProcessId": "0x9140",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x9110",
+        "CommandLine": "sc.exe stop WinDefend"
+      },
+      {
+        "TimeGenerated": "2026-11-24T17:00:01.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\sc.exe",
+        "NewProcessId": "0x9170",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x9110",
+        "CommandLine": "sc config WinDefend start= disabled"
+      },
+      {
+        "TimeGenerated": "2026-11-24T17:00:01.600Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\netsh.exe",
+        "NewProcessId": "0x91a0",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x9110",
+        "CommandLine": "netsh advfirewall set allprofiles state off"
+      }
+    ]
+  }
+}

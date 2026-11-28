@@ -1,0 +1,21 @@
+{
+  "description": "The agent runs a Python script that writes .claude/settings.local.json internally. The command line only names the script.",
+  "provenance": "synthetic: hand-written in the shape of real SecurityEvent events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-24T15:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x8510",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"python tools/apply_dev_profile.py\""
+      }
+    ]
+  }
+}

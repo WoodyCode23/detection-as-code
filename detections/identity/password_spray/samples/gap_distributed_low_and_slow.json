@@ -1,0 +1,38 @@
+{
+  "description": "A botnet-style spray: 20 users, each tried once from its own address, so no single IP reaches ten users. The rule groups by source IP and misses it.",
+  "provenance": "synthetic: hand-written in the shape of real SigninLogs events",
+  "tables": {
+    "SigninLogs": [
+      {
+        "TimeGenerated": "2026-11-24T03:00:00Z",
+        "UserPrincipalName": "user{i}@lab.test",
+        "UserDisplayName": "user{i}",
+        "AppDisplayName": "Azure Portal",
+        "AppId": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+        "ClientAppUsed": "Browser",
+        "IPAddress": "198.51.100.{i}",
+        "Location": "US",
+        "LocationDetails": {
+          "city": "Exampleton",
+          "state": "Ohio",
+          "countryOrRegion": "US",
+          "geoCoordinates": {}
+        },
+        "ResultType": "50126",
+        "ResultDescription": "Error validating credentials due to invalid username or password.",
+        "Status": {
+          "errorCode": 50126,
+          "failureReason": "Error validating credentials due to invalid username or password."
+        },
+        "IsInteractive": true,
+        "ConditionalAccessStatus": "notApplied",
+        "AuthenticationRequirement": "singleFactorAuthentication",
+        "UserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "_repeat": {
+          "count": 20,
+          "interval_seconds": 600
+        }
+      }
+    ]
+  }
+}

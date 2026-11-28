@@ -1,0 +1,45 @@
+{
+  "description": "An attacker who controls the deployment identity adds a secret. The actor is on the allowlist, so the rule stays quiet.",
+  "provenance": "synthetic: hand-written in the shape of real AuditLogs events",
+  "tables": {
+    "AuditLogs": [
+      {
+        "TimeGenerated": "2026-11-24T23:30:00Z",
+        "Id": "1028d1c2-2b68-4364-94a0-87ae3e8b9c29",
+        "CorrelationId": "8c9f2ed4-6ca5-466b-9634-600866083feb",
+        "OperationName": "Update application - Certificates and secrets management",
+        "ActivityDisplayName": "Update application - Certificates and secrets management",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "svc-deploy@lab.test",
+        "InitiatedBy": {
+          "user": {
+            "id": "4139adb4-7ae6-4c01-8a13-6e2c63422808",
+            "displayName": "svc-deploy",
+            "userPrincipalName": "svc-deploy@lab.test",
+            "ipAddress": "203.0.113.50",
+            "roles": []
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "3fb12047-2dd1-4057-b505-b87813b675aa",
+            "displayName": "Payroll Connector",
+            "type": "Application",
+            "modifiedProperties": [
+              {
+                "displayName": "KeyDescription",
+                "oldValue": "[]",
+                "newValue": "[\"[KeyIdentifier=c8e1c0b1-3907-4daf-9b97-ac1225a25593;KeyType=Password;KeyUsage=Verify;DisplayName=added-by-test]\"]"
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": []
+      }
+    ]
+  }
+}

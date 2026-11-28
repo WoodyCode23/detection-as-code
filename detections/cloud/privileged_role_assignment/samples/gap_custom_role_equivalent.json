@@ -1,0 +1,39 @@
+{
+  "description": "A custom role with Microsoft.Authorization/* actions (effectively Owner) assigned by an outsider. The rule only knows the three built-in role ids.",
+  "provenance": "synthetic: hand-written in the shape of real AzureActivity events",
+  "tables": {
+    "AzureActivity": [
+      {
+        "TimeGenerated": "2026-11-24T19:00:00Z",
+        "CorrelationId": "679352ba-8274-4ee0-a007-446336a60ed4",
+        "OperationNameValue": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+        "OperationName": "Create role assignment",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "user6@lab.test",
+        "CallerIpAddress": "198.51.100.30",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Authorization",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Authorization/roleAssignments/864698c8-ceb1-474f-90c3-22e1c6faf4ec",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Authorization/roleAssignments/864698c8-ceb1-474f-90c3-22e1c6faf4ec",
+          "message": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE",
+          "hierarchy": "218b03b7-e4e6-482a-a844-0c4eb0a5c67f/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+          "requestbody": "{\"Id\": \"864698c8-ceb1-474f-90c3-22e1c6faf4ec\", \"Properties\": {\"PrincipalId\": \"5fc4aeb6-a275-43fd-b074-1208074cbd7d\", \"PrincipalType\": \"User\", \"RoleDefinitionId\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/providers/Microsoft.Authorization/roleDefinitions/5d1c9a7e-2b3f-4e08-a6d4-9c0b7e1f3a52\", \"Scope\": \"/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core\", \"Condition\": null, \"ConditionVersion\": null}}"
+        },
+        "Authorization_d": {
+          "action": "microsoft.authorization/roleassignments/write",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      }
+    ]
+  }
+}

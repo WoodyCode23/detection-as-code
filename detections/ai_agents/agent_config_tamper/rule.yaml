@@ -1,0 +1,123 @@
+id: 91988735-6d1b-4db3-966d-0ba8789746f8
+name: AI coding agent editing agent config, permission or hook files
+version: 1.0.0
+status: experimental
+description: >
+  Detects a process started by an AI coding agent (directly, or through a shell
+  the agent opened) whose command line writes to an agent control file: Claude
+  Code settings and hooks (.claude/settings.json, settings.local.json, hooks),
+  .mcp.json, Cursor's mcp.json, Codex's config.toml or Claude Desktop's config.
+  These files decide what the agent may run without asking and what code it
+  launches on events, so changing them from inside a session can widen
+  permissions, add an MCP server, or plant a hook that runs commands on every
+  tool call. The alert includes a flag for content that looks like a permission
+  widening (allow lists, bypass modes, hooks).
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [Persistence, DefenseEvasion]
+  techniques: [T1546, T1562.001]
+data_sources:
+  - table: SecurityEvent
+    event_ids: [4688]
+    requirements: >
+      Audit Process Creation with command line logging. Parent and creator
+      process id are used to rebuild the agent > shell > process chain.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Native agent binaries. Agents run under node.exe or python.exe are a known gap (see the credential rule).
+  let AgentHosts = dynamic(["claude.exe", "codex.exe", "cursor.exe", "windsurf.exe"]);
+  let Shells = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "bash.exe", "sh.exe", "wsl.exe"]);
+  // Agent control files. [\\/] accepts Windows and Git Bash paths.
+  let ConfigPaths = @"(?i)(\.claude[\\/]settings(\.local)?\.json|\.claude[\\/](hooks|commands|agents)[\\/]|\.claude\.json|claude_desktop_config\.json|\.mcp\.json|\.cursor[\\/](mcp|hooks)\.json|\.codex[\\/]config\.toml)";
+  // A redirect whose target is a control file, or a command that writes, copies, moves or deletes files.
+  let RedirectToConfig = @"(?i)>>?\s*[""']?\S*(\.claude[\\/]|\.claude\.json|claude_desktop_config|\.mcp\.json|\.cursor[\\/]|\.codex[\\/])";
+  let WriteVerbs = @"(?i)\b(tee|sed\s+-i|set-content|add-content|out-file|new-item|copy-item|move-item|remove-item|cp|mv|rm|del|copy|move|ren|rename|attrib|icacls|chmod)\b";
+  // Content that loosens the agent: allow lists, bypass modes, hooks, auto-approved MCP servers.
+  let Widening = @"(?i)(\ballow\b.{0,3}:|\bhooks\b.{0,3}:|bypasspermissions|dangerously|skip-?permissions|enableallprojectmcpservers|danger-full-access|approval_policy)";
+  let ProcessCreate = SecurityEvent
+  | where EventID == 4688
+  | extend ProcessImage = tolower(extract(@"([^\\]+)$", 1, NewProcessName)),
+           ParentImage = tolower(extract(@"([^\\]+)$", 1, ParentProcessName));
+  let AgentShells = ProcessCreate
+  | where ParentImage in (AgentHosts) and ProcessImage in (Shells)
+  | project ShellComputer = Computer, ShellPid = NewProcessId, AgentImage = ParentImage,
+            ShellImage = ProcessImage, ShellTime = TimeGenerated;
+  let Matches = ProcessCreate
+  | where CommandLine matches regex ConfigPaths and (CommandLine matches regex RedirectToConfig or CommandLine matches regex WriteVerbs);
+  // Hop 1: the agent started the process itself.
+  let Direct = Matches
+  | where ParentImage in (AgentHosts)
+  | extend AgentImage = ParentImage, Lineage = strcat(ParentImage, " > ", ProcessImage);
+  // Hop 2: the agent opened a shell and the shell started the process. PIDs are
+  // reused, so the child must start within an hour of that shell.
+  let ViaShell = Matches
+  | join kind=inner AgentShells on $left.Computer == $right.ShellComputer, $left.ProcessId == $right.ShellPid
+  | where TimeGenerated between (ShellTime .. (ShellTime + 1h))
+  | extend Lineage = strcat(AgentImage, " > ", ShellImage, " > ", ProcessImage);
+  union Direct, ViaShell
+  | extend WidensPermissions = CommandLine matches regex Widening
+  | project TimeGenerated, Computer, Account, SubjectUserName, SubjectDomainName,
+            AgentImage, Lineage, ProcessImage, NewProcessName, NewProcessId,
+            ParentProcessName, ProcessId, CommandLine,
+            WidensPermissions
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: SubjectUserName }
+      - { identifier: NTDomain, column: SubjectDomainName }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: CommandLine }
+false_positives:
+  - >
+    A developer asks the agent to set up hooks, add an MCP server or approve a
+    command for the project. This is the intended use of those files; look at
+    WidensPermissions and at who asked. Expect a burst on first setup of a repo.
+  - >
+    Bootstrap scripts that copy a team-standard .claude/settings.json into new
+    repos. Exclude by exact script path, not by agent.
+  - >
+    The write-verb check is deliberately loose (a command like `grep copy .mcp.json`
+    matches). Tighten to redirects only if this proves noisy.
+triage:
+  - Read the file as it is now and compare with version control. What permissions, hooks or servers were added?
+  - Did the user ask for this change? Look for untrusted content the agent read just before (web page, issue, README, tool output).
+  - If a hook was added, read the command it runs. Hooks execute on every tool call or session start with the user's rights.
+  - If an MCP server was added, check it against the unexpected MCP server rule and the approved list.
+  - Restore the file from version control and rotate anything the agent could reach while the loosened permissions were active.
+references:
+  - https://attack.mitre.org/techniques/T1546/
+  - https://attack.mitre.org/techniques/T1562/001/
+  - https://docs.claude.com/en/docs/claude-code/settings
+  - https://docs.claude.com/en/docs/claude-code/hooks
+  - https://modelcontextprotocol.io/specification/latest/basic/security_best_practices
+tests:
+  - name: Agent redirects to settings.local.json and Set-Content writes settings.json
+    kind: true_positive
+    sample: samples/tp_agent_writes_settings_and_hooks.json
+    min_rows: 2
+  - name: Codex edits Cursor mcp.json with sed and .mcp.json with tee
+    kind: true_positive
+    sample: samples/tp_agent_edits_other_agents_config.json
+    min_rows: 2
+  - name: Agent reads and diffs config, edits package.json, and a human edits settings.json
+    kind: benign
+    sample: samples/benign_agent_reads_config.json
+  - name: A script the agent runs writes the config internally
+    kind: known_gap
+    sample: samples/gap_script_writes_config.json
+    notes: >
+      The command line names a script, not the file it writes. The agent's
+      built-in edit tool also writes these files without creating a process.
+      Closing this needs file events on the control paths (4663 with a SACL,
+      Sysmon 11 or Defender DeviceFileEvents) filtered to writes by the agent
+      process tree.

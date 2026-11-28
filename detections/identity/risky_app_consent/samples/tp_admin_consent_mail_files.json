@@ -1,0 +1,65 @@
+{
+  "description": "A Global Admin consents on behalf of the whole tenant to an unknown app asking for Mail.ReadWrite and Files.ReadWrite.All.",
+  "provenance": "synthetic: hand-written in the shape of real AuditLogs events",
+  "tables": {
+    "AuditLogs": [
+      {
+        "TimeGenerated": "2026-11-24T13:00:00Z",
+        "Id": "2f428b18-2f3d-42f0-bd48-85ba71ab2499",
+        "CorrelationId": "f1cbbcc4-ccb0-4389-95ae-a3e01751ea65",
+        "OperationName": "Consent to application",
+        "ActivityDisplayName": "Consent to application",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "admin1@lab.test",
+        "InitiatedBy": {
+          "user": {
+            "id": "4907c7df-cb9e-440b-83ba-8019293980cd",
+            "displayName": "admin1",
+            "userPrincipalName": "admin1@lab.test",
+            "ipAddress": "203.0.113.50",
+            "roles": []
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "c9ba495d-6f9c-410a-b123-5fa454ce7eac",
+            "displayName": "Docs Share Viewer",
+            "type": "ServicePrincipal",
+            "modifiedProperties": [
+              {
+                "displayName": "ConsentContext.IsAdminConsent",
+                "oldValue": null,
+                "newValue": "\"True\""
+              },
+              {
+                "displayName": "ConsentContext.OnBehalfOfAll",
+                "oldValue": null,
+                "newValue": "\"True\""
+              },
+              {
+                "displayName": "ConsentAction.Permissions",
+                "oldValue": "[]",
+                "newValue": "\"ConsentType: AllPrincipals, Scope: Mail.ReadWrite Files.ReadWrite.All offline_access User.Read, CreatedDateTime: 11/24/2026 1:00:00 PM, LastModifiedDateTime: 11/24/2026 1:00:00 PM\""
+              },
+              {
+                "displayName": "TargetId.ServicePrincipalNames",
+                "oldValue": null,
+                "newValue": "\"ac29b8c5-8ad9-48d9-ba02-7a3c8f08b367\""
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": [
+          {
+            "key": "User-Agent",
+            "value": "Mozilla/5.0"
+          }
+        ]
+      }
+    ]
+  }
+}

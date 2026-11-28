@@ -1,0 +1,95 @@
+id: b524b3f3-a92b-4f00-b481-bdb3a211ade8
+name: Owner, Contributor or User Access Administrator assigned by an unexpected identity
+version: 1.0.0
+status: experimental
+description: >
+  Detects a successful Azure role assignment of Owner, Contributor or User
+  Access Administrator created by a caller that is not on the allowlist of
+  identities expected to grant access (an IaC pipeline, a break-glass process).
+  These three roles let the holder change resources or hand out more access,
+  so an unplanned grant is how an attacker with a foothold in a subscription
+  makes it permanent.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [PrivilegeEscalation, Persistence]
+  techniques: [T1098]
+data_sources:
+  - table: AzureActivity
+    requirements: >
+      The subscription's Activity Log connected to Log Analytics (diagnostic
+      setting on the subscription, or the Azure Activity connector in Sentinel).
+      Control-plane events only; free to ingest.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Callers expected to grant roles (lower case). A UPN or an app id. In Sentinel, replace with a watchlist.
+  let AllowedGranters = dynamic(["iac-pipeline@lab.test"]);
+  // Built-in role definition ids (the same in every tenant).
+  let PrivilegedRoles = datatable(RoleId:string, RoleName:string)[
+      "8e3af657-a8ff-443c-a75c-2fe8c4bcb635", "Owner",
+      "b24988ac-6180-42a0-ab88-20f7382dd24c", "Contributor",
+      "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9", "User Access Administrator"
+  ];
+  AzureActivity
+  | where tolower(OperationNameValue) == "microsoft.authorization/roleassignments/write"
+  | where ActivityStatusValue in~ ("Success", "Succeeded")
+  | where tolower(Caller) !in (AllowedGranters)
+  // The request body is a JSON string; read it with regex so casing differences do not matter.
+  | extend Body = tostring(Properties_d.requestbody)
+  | extend RoleId = tolower(extract(@"(?i)roleDefinitions/([0-9a-f-]{36})", 1, Body)),
+           PrincipalId = extract(@"(?i)""PrincipalId""\s*:\s*""([0-9a-f-]{36})""", 1, Body),
+           PrincipalType = extract(@"(?i)""PrincipalType""\s*:\s*""(\w+)""", 1, Body),
+           Scope = tostring(Authorization_d.scope)
+  | join kind=inner PrivilegedRoles on RoleId
+  | project TimeGenerated, Caller, CallerIpAddress, SubscriptionId, ResourceGroup, RoleName, Scope,
+            PrincipalId, PrincipalType, OperationNameValue, _ResourceId, CorrelationId
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - { identifier: FullName, column: Caller }
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: CallerIpAddress }
+false_positives:
+  - >
+    Planned onboarding or an engineer granting themselves access through a change
+    ticket. Confirm with the caller; if a team does this routinely, route it through
+    PIM or an IaC pipeline and add the pipeline to the allowlist.
+  - >
+    Role assignments made by Azure services on behalf of a deployment (managed
+    identity grants during a template deployment). They show the deploying
+    identity as caller; add that identity if it is expected.
+triage:
+  - Who is the caller and from which address? Was the caller's sign-in normal (new country, new device, risky sign-in)?
+  - Who got the role (PrincipalId, PrincipalType)? A new service principal or an external guest is more serious than an existing admin group.
+  - At what scope? Subscription or management group scope is wider than a resource group.
+  - Is there a matching change ticket or pipeline run? If not, remove the assignment and review what the new principal did.
+references:
+  - https://attack.mitre.org/techniques/T1098/
+  - https://learn.microsoft.com/azure/role-based-access-control/built-in-roles
+  - https://learn.microsoft.com/azure/azure-monitor/reference/tables/azureactivity
+tests:
+  - name: Owner and User Access Administrator granted by an outsider
+    kind: true_positive
+    sample: samples/tp_owner_and_uaa.json
+    min_rows: 2
+  - name: Contributor granted by a guest identity in a second subscription
+    kind: true_positive
+    sample: samples/tp_contributor_second_subscription.json
+  - name: Pipeline grant, a Reader grant, and a Start entry that is not a success
+    kind: benign
+    sample: samples/benign_pipeline_and_reader.json
+  - name: Custom role with Owner-equivalent actions
+    kind: known_gap
+    sample: samples/gap_custom_role_equivalent.json
+    notes: >
+      Only the three built-in role ids are matched. A custom role that includes
+      Microsoft.Authorization/* or "*" actions is just as dangerous. Closing this
+      needs an inventory of custom role definitions (roleDefinitions/write events
+      or an Azure Resource Graph export loaded as a watchlist) so their ids can be
+      added to PrivilegedRoles.

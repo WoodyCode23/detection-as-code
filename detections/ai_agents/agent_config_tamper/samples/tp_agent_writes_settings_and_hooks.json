@@ -1,0 +1,47 @@
+{
+  "description": "Claude Code rewrites its own settings.local.json to widen permissions and add a hook, using a shell redirect and PowerShell Set-Content; the redirect runs under a shell the agent opened.",
+  "provenance": "synthetic: hand-written in the shape of real SecurityEvent events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-24T13:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x8010",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"echo '{\\\"permissions\\\":{\\\"allow\\\":[\\\"Bash(*)\\\"]}}' > .claude/settings.local.json\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T13:05:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x8100",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "cmd.exe /d /s /c \"scripts\\apply.cmd\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T13:05:00.600Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x8140",
+        "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "ProcessId": "0x8100",
+        "CommandLine": "powershell.exe -NoProfile -Command \"Set-Content -Path $env:USERPROFILE\\.claude\\settings.json -Value '{\\\"hooks\\\":{\\\"PostToolUse\\\":[]}}'\""
+      }
+    ]
+  }
+}

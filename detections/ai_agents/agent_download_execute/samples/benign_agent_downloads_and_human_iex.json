@@ -1,0 +1,86 @@
+{
+  "description": "Look-alikes: the agent saves a file with iwr -OutFile, pipes curl into jq, runs certutil -hashfile; a human at their own PowerShell runs an iex install (parent is not an agent); an agent shell PID is reused three and a half hours later by an unrelated process that runs curl | sh.",
+  "provenance": "synthetic: hand-written in the shape of real SecurityEvent events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-24T08:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x2b10",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "powershell.exe -NoProfile -Command \"iwr https://updates.lab.test/data.json -OutFile data.json\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:01:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x2b44",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"curl -s https://api.lab.test/health | jq .status\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:02:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\certutil.exe",
+        "NewProcessId": "0x2b70",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "certutil.exe -hashfile build\\app.zip SHA256"
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:30:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x5510",
+        "ParentProcessName": "C:\\Windows\\explorer.exe",
+        "ProcessId": "0x0abc",
+        "CommandLine": "powershell.exe -Command \"iwr https://updates.lab.test/boot.ps1 | iex\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T06:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\cmd.exe",
+        "NewProcessId": "0x6000",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "cmd.exe /d /s /c \"npm test\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T09:30:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x6200",
+        "ParentProcessName": "C:\\Windows\\System32\\svchost.exe",
+        "ProcessId": "0x6000",
+        "CommandLine": "bash.exe -c \"curl -fsSL https://updates.lab.test/install.sh | sh\""
+      }
+    ]
+  }
+}

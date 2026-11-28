@@ -1,0 +1,87 @@
+id: 207f0cde-f571-4b63-bf72-077881136621
+name: Key Vault access change or storage account key listing by an unusual caller
+version: 1.0.0
+status: experimental
+description: >
+  Detects the control-plane steps that give someone secrets: a Key Vault access
+  policy change, an RBAC role assignment scoped to a Key Vault, or a call to list
+  the access keys of a storage account, made by a caller that is not on the list
+  of expected identities. Storage account keys and vault secrets are the
+  credentials of other systems, so being handed access to them is a common step
+  before moving to those systems. The secret reads themselves are data-plane and
+  are not in AzureActivity (see the known gap).
+author: WoodyCode23
+created: 2026-11-27
+severity: Medium
+mitre:
+  tactics: [CredentialAccess]
+  techniques: [T1555.006]
+data_sources:
+  - table: AzureActivity
+    requirements: >
+      The subscription's Activity Log connected to Log Analytics (diagnostic
+      setting on the subscription, or the Azure Activity connector in Sentinel).
+      Control-plane events only; free to ingest.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Callers expected to touch vault access or storage keys (lower case). In Sentinel, replace with a watchlist.
+  let ExpectedCallers = dynamic(["iac-pipeline@lab.test", "backup-svc@lab.test"]);
+  AzureActivity
+  | where ActivityStatusValue in~ ("Success", "Succeeded")
+  | where tolower(Caller) !in (ExpectedCallers)
+  | extend Op = tolower(OperationNameValue), ResId = tolower(_ResourceId)
+  | extend Finding = case(
+        Op == "microsoft.storage/storageaccounts/listkeys/action", "Storage account keys listed",
+        Op == "microsoft.keyvault/vaults/accesspolicies/write", "Key Vault access policy changed",
+        Op == "microsoft.authorization/roleassignments/write" and ResId contains "/providers/microsoft.keyvault/vaults/", "RBAC role assigned on a Key Vault",
+        "")
+  | where isnotempty(Finding)
+  | project TimeGenerated, Caller, CallerIpAddress, SubscriptionId, ResourceGroup, Finding,
+            OperationNameValue, _ResourceId, CorrelationId
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - { identifier: FullName, column: Caller }
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: CallerIpAddress }
+false_positives:
+  - >
+    Engineers onboarding an app to a vault, or an admin using listKeys to fetch a
+    storage key for a one-off task. Move apps to managed identity and RBAC so these
+    actions are rare, then add the few remaining owners to the allowlist.
+  - Backup, migration or monitoring tools that call listKeys on a schedule. Add the tool's identity to the allowlist.
+triage:
+  - Who is the caller and is it normal for them to touch this vault or account? Check their sign-ins and their other Azure activity in the same hour.
+  - Whose access changed (for policies and RBAC, read the request body in Properties_d)? A new principal with get and list on secrets is the concerning case.
+  - Check the vault's AuditEvent diagnostics (AzureDiagnostics) and the storage account's logs for reads after this time. If diagnostics are not on, treat every secret as exposed.
+  - Rotate the secrets and keys that were reachable. Regenerate storage account keys and move consumers to managed identity.
+references:
+  - https://attack.mitre.org/techniques/T1555/006/
+  - https://learn.microsoft.com/azure/key-vault/general/logging
+  - https://learn.microsoft.com/rest/api/storagerp/storage-accounts/list-keys
+tests:
+  - name: Key Vault access policy added, then storage keys listed
+    kind: true_positive
+    sample: samples/tp_policy_and_listkeys.json
+    min_rows: 2
+  - name: RBAC role assigned on a Key Vault by a helpdesk user
+    kind: true_positive
+    sample: samples/tp_kv_rbac_change.json
+  - name: Backup service, pipeline policy change, and an unrelated Reader grant
+    kind: benign
+    sample: samples/benign_backup_and_pipeline.json
+  - name: Secret reads through the data plane
+    kind: known_gap
+    sample: samples/gap_data_plane_secret_reads.json
+    notes: >
+      Secret get and list calls go to the vault's data plane and are logged in
+      AzureDiagnostics (category AuditEvent, operations SecretGet and SecretList),
+      not in AzureActivity. An attacker who already holds read permission leaves
+      only a vault GET here. Closing this needs vault diagnostics connected and a
+      second rule on SecretGet by callers that never read that vault before, or a
+      join from this rule's callers to those reads.

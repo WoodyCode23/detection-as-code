@@ -1,0 +1,68 @@
+{
+  "description": "An unusual caller adds a Key Vault access policy and then lists the keys of a storage account.",
+  "provenance": "synthetic: hand-written in the shape of real AzureActivity events",
+  "tables": {
+    "AzureActivity": [
+      {
+        "TimeGenerated": "2026-11-24T21:00:00Z",
+        "CorrelationId": "0b53fb33-b97f-4752-881e-4669db95d872",
+        "OperationNameValue": "MICROSOFT.KEYVAULT/VAULTS/ACCESSPOLICIES/WRITE",
+        "OperationName": "Update policy",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "user6@lab.test",
+        "CallerIpAddress": "198.51.100.33",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.KeyVault",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/accessPolicies/add",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/accessPolicies/add",
+          "message": "MICROSOFT.KEYVAULT/VAULTS/ACCESSPOLICIES/WRITE",
+          "hierarchy": "3656492e-0850-4181-b15d-019d3d3d6f50/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31"
+        },
+        "Authorization_d": {
+          "action": "microsoft.keyvault/vaults/accesspolicies/write",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.KeyVault/vaults/lab-kv-01/accessPolicies/add"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-24T21:20:00Z",
+        "CorrelationId": "42a56af0-451e-47f2-a9c1-ccc9d5550bd9",
+        "OperationNameValue": "MICROSOFT.STORAGE/STORAGEACCOUNTS/LISTKEYS/ACTION",
+        "OperationName": "List Storage Account Keys",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "user6@lab.test",
+        "CallerIpAddress": "198.51.100.32",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Storage",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Storage/storageAccounts/labstore01",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Storage/storageAccounts/labstore01",
+          "message": "MICROSOFT.STORAGE/STORAGEACCOUNTS/LISTKEYS/ACTION",
+          "hierarchy": "9d4e1f8f-da8c-4b97-a040-32ac9a63378c/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31"
+        },
+        "Authorization_d": {
+          "action": "microsoft.storage/storageaccounts/listkeys/action",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Storage/storageAccounts/labstore01"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      }
+    ]
+  }
+}

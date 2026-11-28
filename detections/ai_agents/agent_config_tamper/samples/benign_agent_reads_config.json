@@ -1,0 +1,73 @@
+{
+  "description": "The agent reads and diffs its config files (cat, jq, git diff, redirect of stderr only), edits ordinary project JSON, and a human edits settings.json from their own PowerShell.",
+  "provenance": "synthetic: hand-written in the shape of real SecurityEvent events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-24T08:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x8310",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"cat .claude/settings.json 2>&1 | head -50\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:01:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x8344",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"jq '.mcpServers | keys' .mcp.json\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:02:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x8380",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"git diff -- .claude/settings.json\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:03:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Program Files\\Git\\usr\\bin\\bash.exe",
+        "NewProcessId": "0x83c0",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "bash.exe -c -l \"jq '.version = 2' package.json > package.tmp && mv package.tmp package.json\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:30:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x8400",
+        "ParentProcessName": "C:\\Windows\\explorer.exe",
+        "ProcessId": "0x0abc",
+        "CommandLine": "powershell.exe -Command \"Set-Content C:\\Users\\labuser\\.claude\\settings.json -Value '{}'\""
+      }
+    ]
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "description": "A data collection rule association and the rule itself are deleted by an outsider, silencing agent collection.",
+  "provenance": "synthetic: hand-written in the shape of real AzureActivity events",
+  "tables": {
+    "AzureActivity": [
+      {
+        "TimeGenerated": "2026-11-25T02:00:00Z",
+        "CorrelationId": "110b92eb-3be3-4caf-b971-bc617a525376",
+        "OperationNameValue": "MICROSOFT.INSIGHTS/DATACOLLECTIONRULEASSOCIATIONS/DELETE",
+        "OperationName": "Delete data collection rule association",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "helpdesk2@lab.test",
+        "CallerIpAddress": "198.51.100.31",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Insights",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Compute/virtualMachines/lab-vm-01/providers/Microsoft.Insights/dataCollectionRuleAssociations/lab-dcra",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Compute/virtualMachines/lab-vm-01/providers/Microsoft.Insights/dataCollectionRuleAssociations/lab-dcra",
+          "message": "MICROSOFT.INSIGHTS/DATACOLLECTIONRULEASSOCIATIONS/DELETE",
+          "hierarchy": "954b05f9-f04b-4d90-8362-680f544e29d0/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31"
+        },
+        "Authorization_d": {
+          "action": "microsoft.insights/datacollectionruleassociations/delete",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Compute/virtualMachines/lab-vm-01/providers/Microsoft.Insights/dataCollectionRuleAssociations/lab-dcra"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-25T02:02:00Z",
+        "CorrelationId": "86ecaf36-bc2d-4b6b-a732-e5ae09577089",
+        "OperationNameValue": "MICROSOFT.INSIGHTS/DATACOLLECTIONRULES/DELETE",
+        "OperationName": "Delete data collection rule",
+        "CategoryValue": "Administrative",
+        "ActivityStatusValue": "Success",
+        "ActivitySubstatusValue": "OK",
+        "Level": "Informational",
+        "Caller": "helpdesk2@lab.test",
+        "CallerIpAddress": "198.51.100.31",
+        "SubscriptionId": "7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31",
+        "ResourceGroup": "rg-lab-core",
+        "ResourceProviderValue": "Microsoft.Insights",
+        "_ResourceId": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Insights/dataCollectionRules/lab-dcr",
+        "Properties_d": {
+          "eventCategory": "Administrative",
+          "entity": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Insights/dataCollectionRules/lab-dcr",
+          "message": "MICROSOFT.INSIGHTS/DATACOLLECTIONRULES/DELETE",
+          "hierarchy": "db517d3f-1b67-4bfe-9631-95fc41e8165c/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31"
+        },
+        "Authorization_d": {
+          "action": "microsoft.insights/datacollectionrules/delete",
+          "scope": "/subscriptions/7c1f3b52-90a4-4d6e-8a1b-2f5d6c0e9a31/resourceGroups/rg-lab-core/providers/Microsoft.Insights/dataCollectionRules/lab-dcr"
+        },
+        "Claims_d": {
+          "aud": "https://management.core.windows.net/",
+          "appid": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c"
+        }
+      }
+    ]
+  }
+}

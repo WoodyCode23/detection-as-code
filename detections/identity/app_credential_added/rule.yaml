@@ -1,0 +1,98 @@
+id: 235a3d65-91ec-4f61-96cb-0ca144a99a5b
+name: New secret or certificate added to an app or service principal by a non-automation identity
+version: 1.0.0
+status: experimental
+description: >
+  Detects a client secret or certificate being added to an application
+  registration or service principal by anyone other than the identities that
+  normally rotate credentials. A new credential on an app that already has
+  permissions is a quiet way to keep access: the attacker authenticates as the
+  app, with no user, no MFA and no conditional access prompt, and the credential
+  outlives the account used to create it.
+author: WoodyCode23
+created: 2026-11-27
+severity: High
+mitre:
+  tactics: [Persistence, PrivilegeEscalation]
+  techniques: [T1098.001]
+data_sources:
+  - table: AuditLogs
+    requirements: >
+      Entra ID audit logs exported to Log Analytics. Credential changes are logged
+      under the ApplicationManagement category.
+schedule:
+  query_frequency: PT1H
+  query_period: PT2H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  // Identities that normally rotate credentials: deployment accounts and pipeline apps (lower case).
+  // In Sentinel, replace with a watchlist.
+  let AutomationIdentities = dynamic(["svc-deploy@lab.test", "labci pipeline"]);
+  // The real operation name for application credentials contains an en dash, so match on the stable words.
+  AuditLogs
+  | where Result == "success"
+  | where OperationName has "Certificates and secrets management" or OperationName =~ "Add service principal credentials"
+  | extend InitiatorUpn = tostring(InitiatedBy.user.userPrincipalName),
+           InitiatorApp = tostring(InitiatedBy.app.displayName),
+           InitiatorIp = tostring(InitiatedBy.user.ipAddress)
+  | extend Actor = iff(isnotempty(InitiatorUpn), InitiatorUpn, InitiatorApp)
+  | where tolower(Actor) !in (AutomationIdentities)
+  | extend ModProps = TargetResources[0].modifiedProperties,
+           TargetName = tostring(TargetResources[0].displayName),
+           TargetType = tostring(TargetResources[0].type),
+           TargetId = tostring(TargetResources[0].id)
+  | mv-apply P = ModProps on (
+      summarize KeyDescription = take_anyif(tostring(P.newValue), tostring(P.displayName) == "KeyDescription")
+  )
+  // KeyDescription lists the credentials now on the object, so KeyTypes can include older ones too.
+  | extend KeyTypes = extract_all(@"KeyType=(\w+)", KeyDescription),
+           AccountName = tostring(split(InitiatorUpn, "@")[0]),
+           UPNSuffix = tostring(split(InitiatorUpn, "@")[1])
+  | project TimeGenerated, Actor, InitiatorUpn, InitiatorApp, InitiatorIp, OperationName,
+            TargetName, TargetType, TargetId, KeyTypes, AccountName, UPNSuffix
+entity_mappings:
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: AccountName }
+      - { identifier: UPNSuffix, column: UPNSuffix }
+  - entity_type: IP
+    field_mappings:
+      - { identifier: Address, column: InitiatorIp }
+  - entity_type: CloudApplication
+    field_mappings:
+      - { identifier: Name, column: TargetName }
+false_positives:
+  - >
+    A developer adds a secret to their own app during development or a vendor asks
+    for a new certificate. Confirm with the actor. If it is routine for a team, add
+    the team's automation identity to the list instead of excluding the rule.
+  - Secret rotation done by a person during a scheduled change window. Exclude by change ticket, not by user.
+triage:
+  - Who is the actor, and is the change recorded in a ticket? Contact them on a known channel.
+  - What permissions does the target app hold (Graph application permissions, Azure roles, directory roles)? A credential on a highly privileged app is the serious case.
+  - Does the credential expire far in the future? Attackers often pick the longest lifetime allowed.
+  - Look for sign-ins by the service principal after this time, especially from new addresses (the ServicePrincipalSignInLogs table).
+  - Remove the credential, then rotate any others on the app, because the attacker may have read existing ones.
+references:
+  - https://attack.mitre.org/techniques/T1098/001/
+  - https://learn.microsoft.com/entra/identity/monitoring-health/reference-audit-activities
+  - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1098.001/T1098.001.md
+tests:
+  - name: Secret added to an app registration by a non-automation user
+    kind: true_positive
+    sample: samples/tp_secret_added_by_user.json
+  - name: Certificate added to a service principal by a helpdesk user
+    kind: true_positive
+    sample: samples/tp_sp_cert_added.json
+  - name: Scheduled rotation by the deployment identity and the CI app
+    kind: benign
+    sample: samples/benign_automation_rotation.json
+  - name: Attacker uses the deployment identity itself
+    kind: known_gap
+    sample: samples/gap_automation_identity_abused.json
+    notes: >
+      An allowlist by actor trusts whoever controls that actor. Closing this needs
+      a baseline per target app (alert on the first credential added outside the
+      app's normal rotation schedule or from a new source address) and
+      conditional access that limits where the automation identity can sign in.

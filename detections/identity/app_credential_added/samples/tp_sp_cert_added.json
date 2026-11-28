@@ -1,0 +1,45 @@
+{
+  "description": "A certificate credential is added to the Payroll Connector service principal by a helpdesk user.",
+  "provenance": "synthetic: hand-written in the shape of real AuditLogs events",
+  "tables": {
+    "AuditLogs": [
+      {
+        "TimeGenerated": "2026-11-24T21:00:00Z",
+        "Id": "52ba755b-f2ab-49f8-8890-5694ae826e87",
+        "CorrelationId": "32027ceb-5ac9-4dc5-a1b2-0ba8d68d995a",
+        "OperationName": "Add service principal credentials",
+        "ActivityDisplayName": "Add service principal credentials",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "helpdesk2@lab.test",
+        "InitiatedBy": {
+          "user": {
+            "id": "d0f39262-98f2-4c50-b71f-6b03f6a7286a",
+            "displayName": "helpdesk2",
+            "userPrincipalName": "helpdesk2@lab.test",
+            "ipAddress": "203.0.113.50",
+            "roles": []
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "80e29f82-6302-4e4b-8a1a-fd55e91d092d",
+            "displayName": "Payroll Connector",
+            "type": "ServicePrincipal",
+            "modifiedProperties": [
+              {
+                "displayName": "KeyDescription",
+                "oldValue": "[]",
+                "newValue": "[\"[KeyIdentifier=850aecd4-730d-4efa-b706-8d888af72932;KeyType=AsymmetricX509Cert;KeyUsage=Verify;DisplayName=added-by-test]\"]"
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": []
+      }
+    ]
+  }
+}

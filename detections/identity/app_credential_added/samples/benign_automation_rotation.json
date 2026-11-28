@@ -1,0 +1,81 @@
+{
+  "description": "The deployment identity and the CI pipeline app rotate secrets on schedule.",
+  "provenance": "synthetic: hand-written in the shape of real AuditLogs events",
+  "tables": {
+    "AuditLogs": [
+      {
+        "TimeGenerated": "2026-11-24T02:00:00Z",
+        "Id": "1d819b91-d2ba-48c6-b2f1-ff487c72f832",
+        "CorrelationId": "859329f6-0b79-49db-bf7b-b880e251ed5a",
+        "OperationName": "Update application - Certificates and secrets management",
+        "ActivityDisplayName": "Update application - Certificates and secrets management",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "svc-deploy@lab.test",
+        "InitiatedBy": {
+          "user": {
+            "id": "4428275b-35c6-4a2d-98dd-a0016ef11418",
+            "displayName": "svc-deploy",
+            "userPrincipalName": "svc-deploy@lab.test",
+            "ipAddress": "203.0.113.50",
+            "roles": []
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "6a0d72df-fd92-4b2a-8111-9cfe1e81e0c1",
+            "displayName": "Payroll Connector",
+            "type": "Application",
+            "modifiedProperties": [
+              {
+                "displayName": "KeyDescription",
+                "oldValue": "[]",
+                "newValue": "[\"[KeyIdentifier=2dbe9b16-7665-447a-887a-53e91ebc6ed6;KeyType=Password;KeyUsage=Verify;DisplayName=added-by-test]\"]"
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": []
+      },
+      {
+        "TimeGenerated": "2026-11-24T02:05:00Z",
+        "Id": "77440237-757f-4768-9781-5db280c8b39f",
+        "CorrelationId": "a36264be-3cef-4a10-8429-e8d4d05ada47",
+        "OperationName": "Add service principal credentials",
+        "ActivityDisplayName": "Add service principal credentials",
+        "Category": "ApplicationManagement",
+        "Result": "success",
+        "ResultReason": "",
+        "LoggedByService": "Core Directory",
+        "Identity": "LabCI Pipeline",
+        "InitiatedBy": {
+          "app": {
+            "appId": "19709433-197f-4208-a74a-fff22f512e5f",
+            "displayName": "LabCI Pipeline",
+            "servicePrincipalId": "36fc842a-58a5-40e8-9659-e2be320b3db2",
+            "servicePrincipalName": null
+          }
+        },
+        "TargetResources": [
+          {
+            "id": "64fbe100-dbc2-4f36-b1bb-dbbbd3a0fab6",
+            "displayName": "Inventory API",
+            "type": "ServicePrincipal",
+            "modifiedProperties": [
+              {
+                "displayName": "KeyDescription",
+                "oldValue": "[]",
+                "newValue": "[\"[KeyIdentifier=93554b71-95bf-43a1-a039-19daebef84d4;KeyType=Password;KeyUsage=Verify;DisplayName=added-by-test]\"]"
+              }
+            ],
+            "administrativeUnits": []
+          }
+        ],
+        "AdditionalDetails": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "description": "The agent runs powershell -File harden.ps1, and the script contains Set-MpPreference calls. The 4688 command line only names the file.",
+  "provenance": "synthetic: hand-written in the shape of real SecurityEvent events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-24T18:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x9410",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\tools\\tune-machine.ps1"
+      }
+    ]
+  }
+}

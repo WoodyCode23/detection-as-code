@@ -1,0 +1,86 @@
+{
+  "description": "The agent only queries state (Get-MpPreference, sc query, netsh show), re-enables Defender with $false, and adds a firewall allow rule for a dev port; an administrator at their own console adds an exclusion (parent is not an agent).",
+  "provenance": "synthetic: hand-written in the shape of real SecurityEvent events",
+  "tables": {
+    "SecurityEvent": [
+      {
+        "TimeGenerated": "2026-11-24T08:00:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x9210",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "powershell.exe -NoProfile -Command \"Get-MpPreference | Select-Object DisableRealtimeMonitoring\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:01:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\sc.exe",
+        "NewProcessId": "0x9244",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "sc query WinDefend"
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:02:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\netsh.exe",
+        "NewProcessId": "0x9280",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "netsh advfirewall show allprofiles"
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:03:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x92c0",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "powershell.exe -NoProfile -Command \"Set-MpPreference -DisableRealtimeMonitoring $false\""
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:04:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labuser",
+        "SubjectUserName": "labuser",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\netsh.exe",
+        "NewProcessId": "0x9300",
+        "ParentProcessName": "C:\\Users\\labuser\\.local\\bin\\claude.exe",
+        "ProcessId": "0x2e8c",
+        "CommandLine": "netsh advfirewall firewall add rule name=\"dev server\" dir=in action=allow protocol=TCP localport=5173"
+      },
+      {
+        "TimeGenerated": "2026-11-24T08:30:00.100Z",
+        "Computer": "LAB-WIN11",
+        "EventID": 4688,
+        "Account": "LAB\\labadmin",
+        "SubjectUserName": "labadmin",
+        "SubjectDomainName": "LAB",
+        "NewProcessName": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        "NewProcessId": "0x9340",
+        "ParentProcessName": "C:\\Windows\\explorer.exe",
+        "ProcessId": "0x0abc",
+        "CommandLine": "powershell.exe -Command \"Add-MpPreference -ExclusionPath D:\\builds\""
+      }
+    ]
+  }
+}

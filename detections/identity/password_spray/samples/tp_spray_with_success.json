@@ -1,0 +1,63 @@
+{
+  "description": "One IP fails sign-in (50126) for 14 different users in under five minutes, then signs in successfully as user3.",
+  "provenance": "synthetic: hand-written in the shape of real SigninLogs events",
+  "tables": {
+    "SigninLogs": [
+      {
+        "TimeGenerated": "2026-11-24T09:00:00Z",
+        "UserPrincipalName": "user{i}@lab.test",
+        "UserDisplayName": "user{i}",
+        "AppDisplayName": "Azure Portal",
+        "AppId": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+        "ClientAppUsed": "Browser",
+        "IPAddress": "198.51.100.77",
+        "Location": "US",
+        "LocationDetails": {
+          "city": "Exampleton",
+          "state": "Ohio",
+          "countryOrRegion": "US",
+          "geoCoordinates": {}
+        },
+        "ResultType": "50126",
+        "ResultDescription": "Error validating credentials due to invalid username or password.",
+        "Status": {
+          "errorCode": 50126,
+          "failureReason": "Error validating credentials due to invalid username or password."
+        },
+        "IsInteractive": true,
+        "ConditionalAccessStatus": "notApplied",
+        "AuthenticationRequirement": "singleFactorAuthentication",
+        "UserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "_repeat": {
+          "count": 14,
+          "interval_seconds": 20
+        }
+      },
+      {
+        "TimeGenerated": "2026-11-24T09:12:00Z",
+        "UserPrincipalName": "user3@lab.test",
+        "UserDisplayName": "user3",
+        "AppDisplayName": "Azure Portal",
+        "AppId": "c44b4083-3bb0-49c1-b47d-974e53cbdf3c",
+        "ClientAppUsed": "Browser",
+        "IPAddress": "198.51.100.77",
+        "Location": "US",
+        "LocationDetails": {
+          "city": "Exampleton",
+          "state": "Ohio",
+          "countryOrRegion": "US",
+          "geoCoordinates": {}
+        },
+        "ResultType": "0",
+        "ResultDescription": "",
+        "Status": {
+          "errorCode": 0
+        },
+        "IsInteractive": true,
+        "ConditionalAccessStatus": "success",
+        "AuthenticationRequirement": "singleFactorAuthentication",
+        "UserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+      }
+    ]
+  }
+}
