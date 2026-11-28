@@ -1,0 +1,8 @@
+# Scenario 4: the host is a protected domain controller (and criticality 5).
+# alice (tier 1) approves containment: the guard refuses and escalates to the top tier, nothing executes.
+# bob and carol (tier 2, the top tier) are then two different approvers, as criticality 5 requires.
+start: "2026-11-27T10:00:00Z"
+events:
+  - { at: "+5m",  approver: alice, decision: contain }
+  - { at: "+10m", approver: bob,   decision: contain }
+  - { at: "+12m", approver: carol, decision: contain }

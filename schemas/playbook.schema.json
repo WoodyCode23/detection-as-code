@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/WoodyCode23/detection-as-code/schemas/playbook.schema.json",
+  "title": "Response playbook",
+  "description": "What happens when a matching incident arrives: safe automated steps, who is asked and how long they have, and what each human decision does. Structural rules live here; the rules that need cross-field knowledge (on_timeout contain only for High severity, which actions each decision may run) are enforced by soar.playbooks.validate_playbook.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "match", "automated", "escalation", "decisions"],
+  "$defs": {
+    "duration": {
+      "type": "string",
+      "pattern": "^P(?=\\d|T\\d)(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+S)?)?$"
+    },
+    "action": {
+      "description": "An action name, or a one-key mapping of action name to its parameters.",
+      "oneOf": [
+        { "type": "string", "pattern": "^[a-z_]+\\.[a-z_]+$" },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": { "pattern": "^[a-z_]+\\.[a-z_]+$" },
+          "additionalProperties": { "type": ["object", "null"] }
+        }
+      ]
+    },
+    "actions": { "type": "array", "items": { "$ref": "#/$defs/action" } },
+    "channel": { "enum": ["console", "webhook", "discord", "slack", "teams"] }
+  },
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,62}$" },
+    "description": { "type": "string" },
+    "match": {
+      "description": "All present keys must match (AND); within a key any value matches (OR). An empty match is the default playbook.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule_ids": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" }
+        },
+        "tactics": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {
+            "enum": [
+              "Reconnaissance", "ResourceDevelopment", "InitialAccess", "Execution",
+              "Persistence", "PrivilegeEscalation", "DefenseEvasion", "CredentialAccess",
+              "Discovery", "LateralMovement", "Collection", "CommandAndControl",
+              "Exfiltration", "Impact"
+            ]
+          }
+        },
+        "severity": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["Informational", "Low", "Medium", "High"] } },
+        "priority": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["P1", "P2", "P3", "P4"] } },
+        "entity_types": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["Account", "Host", "Process", "File", "IP", "URL", "CloudApplication", "RegistryKey"] }
+        },
+        "tables": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+        }
+      }
+    },
+    "automated": {
+      "description": "Stage 1. Safe actions only (enrich, comment, tag, notify).",
+      "$ref": "#/$defs/actions"
+    },
+    "escalation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tiers"],
+      "properties": {
+        "tiers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "approvers", "sla"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,30}$" },
+              "approvers": { "description": "Roles from response/approvers.yaml.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" } },
+              "sla": { "$ref": "#/$defs/duration" },
+              "notify": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/channel" } }
+            }
+          }
+        },
+        "on_timeout": { "description": "What happens when the last tier stays silent. contain is allowed only when match is restricted to High severity / P1.", "enum": ["hold", "contain"], "default": "hold" }
+      }
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "contain": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["actions"],
+          "properties": {
+            "actions": { "allOf": [{ "$ref": "#/$defs/actions" }, { "minItems": 1 }] },
+            "verify": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["rerun_rule_after"],
+              "properties": {
+                "rerun_rule_after": { "$ref": "#/$defs/duration" },
+                "expect": { "enum": ["no_new_alerts"] }
+              }
+            },
+            "close_as": { "enum": ["TruePositive"] }
+          }
+        },
+        "monitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["recheck_after"],
+          "properties": {
+            "recheck_after": { "$ref": "#/$defs/duration" },
+            "actions": { "$ref": "#/$defs/actions" }
+          }
+        },
+        "false_positive": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "close_as": { "enum": ["FalsePositive"] },
+            "feedback": { "enum": ["draft_benign_sample"] },
+            "actions": { "$ref": "#/$defs/actions" }
+          }
+        },
+        "benign_true_positive": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "close_as": { "enum": ["BenignPositive"] },
+            "feedback": { "enum": ["draft_suppression"] },
+            "suppression_max": { "$ref": "#/$defs/duration" },
+            "actions": { "$ref": "#/$defs/actions" }
+          }
+        }
+      }
+    }
+  }
+}

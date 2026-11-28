@@ -1,0 +1,33 @@
+id: identity-account-compromise
+description: >
+  A credential-access or initial-access alert about an account (sign-in anomalies,
+  spray, token theft). Contain by signing every session out and forcing a new password.
+match:
+  tactics: [CredentialAccess, InitialAccess]
+  entity_types: [Account]
+automated:
+  - enrich.asset_context
+  - enrich.watchlist_match
+  - sentinel.comment: { template: triage_summary }
+  - sentinel.tag: { tags: [identity, auto-triaged] }
+escalation:
+  tiers:
+    - { name: tier1, approvers: [analyst], sla: PT15M, notify: [teams] }
+    - { name: tier2, approvers: [lead], sla: PT30M, notify: [teams] }
+  on_timeout: hold
+decisions:
+  contain:
+    actions:
+      - entra.revoke_sessions: { entity: Account }
+      - entra.require_password_reset: { entity: Account }
+    verify: { rerun_rule_after: PT1H, expect: no_new_alerts }
+    close_as: TruePositive
+  monitor:
+    recheck_after: PT12H
+  false_positive:
+    close_as: FalsePositive
+    feedback: draft_benign_sample
+  benign_true_positive:
+    close_as: BenignPositive
+    feedback: draft_suppression
+    suppression_max: P30D

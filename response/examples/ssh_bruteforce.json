@@ -1,0 +1,100 @@
+{
+  "id": "inc-1048",
+  "number": 1048,
+  "title": "SSH brute force against the lab VPS (illustrative: rule not yet in the repo)",
+  "severity": "Medium",
+  "status": "New",
+  "rule_ids": [
+    "7c0a5f5e-1b2d-4e3f-8a4b-000000000001"
+  ],
+  "tactics": [
+    "CredentialAccess"
+  ],
+  "tables": [
+    "Syslog"
+  ],
+  "entities": [
+    {
+      "type": "Host",
+      "identifiers": {
+        "HostName": "LAB-VPS01"
+      }
+    },
+    {
+      "type": "IP",
+      "identifiers": {
+        "Address": "203.0.113.50"
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "rule_id": "7c0a5f5e-1b2d-4e3f-8a4b-000000000001",
+      "rule_name": "SSH brute force",
+      "table": "Syslog",
+      "time": "2026-11-24T03:12:00Z",
+      "rows": [
+        {
+          "TimeGenerated": "2026-11-24T03:12:00Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40000 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:05Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40005 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:10Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40010 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:15Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40015 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:20Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40020 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:25Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40025 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:30Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40030 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:35Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40035 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:40Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40040 ssh2"
+        },
+        {
+          "TimeGenerated": "2026-11-24T03:12:45Z",
+          "Computer": "lab-vps01",
+          "HostName": "lab-vps01",
+          "SyslogMessage": "Failed password for invalid user admin from 203.0.113.50 port 40045 ssh2"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Scenario 1: tier 1 stays silent, tier 2 (bob, a lead) approves containment 20 minutes in.
+# The host is isolated, the account signed out, and 30 minutes later verification finds no new alerts.
+start: "2026-11-27T10:00:00Z"
+events:
+  - { at: "+20m", approver: bob, decision: contain }

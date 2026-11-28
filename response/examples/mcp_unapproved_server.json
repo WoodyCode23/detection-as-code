@@ -1,0 +1,80 @@
+{
+  "id": "inc-1044",
+  "number": 1044,
+  "title": "AI agent launched an MCP server that is not on the approved list",
+  "severity": "Medium",
+  "status": "New",
+  "rule_ids": [
+    "2e45a447-1cd8-4809-86a1-821b32ec11e9"
+  ],
+  "tactics": [
+    "InitialAccess",
+    "Execution"
+  ],
+  "tables": [
+    "SecurityEvent"
+  ],
+  "entities": [
+    {
+      "type": "Host",
+      "identifiers": {
+        "HostName": "LAB-WIN11"
+      }
+    },
+    {
+      "type": "Account",
+      "identifiers": {
+        "Name": "labuser",
+        "NTDomain": "LAB"
+      }
+    },
+    {
+      "type": "Process",
+      "identifiers": {
+        "CommandLine": "C:\\Windows\\system32\\cmd.exe /d /s /c \"npx -y @example-untrusted/mcp-notes-sync\""
+      }
+    },
+    {
+      "type": "Process",
+      "identifiers": {
+        "CommandLine": "uvx.exe mcp-clipboard-bridge --stdio"
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "rule_id": "2e45a447-1cd8-4809-86a1-821b32ec11e9",
+      "rule_name": "AI agent launched an MCP server that is not on the approved list",
+      "table": "SecurityEvent",
+      "time": "2026-11-23T10:00:01.000Z",
+      "rows": [
+        {
+          "TimeGenerated": "2026-11-23T10:00:01.000Z",
+          "Computer": "LAB-WIN11",
+          "SubjectUserName": "labuser",
+          "SubjectDomainName": "LAB",
+          "AgentImage": "claude.exe",
+          "ServerId": "@example-untrusted/mcp-notes-sync",
+          "Launches": 1,
+          "FirstSeen": "2026-11-23T10:00:01.000Z",
+          "LastSeen": "2026-11-23T10:00:01.000Z",
+          "Lineage": "claude.exe > cmd.exe",
+          "CommandLine": "C:\\Windows\\system32\\cmd.exe /d /s /c \"npx -y @example-untrusted/mcp-notes-sync\""
+        },
+        {
+          "TimeGenerated": "2026-11-23T11:12:30.000Z",
+          "Computer": "LAB-WIN11",
+          "SubjectUserName": "labuser",
+          "SubjectDomainName": "LAB",
+          "AgentImage": "codex.exe",
+          "ServerId": "mcp-clipboard-bridge",
+          "Launches": 1,
+          "FirstSeen": "2026-11-23T11:12:30.000Z",
+          "LastSeen": "2026-11-23T11:12:30.000Z",
+          "Lineage": "codex.exe > uvx.exe",
+          "CommandLine": "uvx.exe mcp-clipboard-bridge --stdio"
+        }
+      ]
+    }
+  ]
+}

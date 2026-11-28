@@ -1,0 +1,24 @@
+id: default
+description: >
+  Anything no other playbook claims: enrich, tell a human, escalate, then hold.
+  It offers no containment, because nothing is known about what the incident is.
+match: {}
+automated:
+  - enrich.asset_context
+  - enrich.watchlist_match
+  - sentinel.comment: { template: triage_summary }
+escalation:
+  tiers:
+    - { name: tier1, approvers: [analyst], sla: PT30M, notify: [console] }
+    - { name: tier2, approvers: [lead], sla: PT2H, notify: [console] }
+  on_timeout: hold
+decisions:
+  monitor:
+    recheck_after: P1D
+  false_positive:
+    close_as: FalsePositive
+    feedback: draft_benign_sample
+  benign_true_positive:
+    close_as: BenignPositive
+    feedback: draft_suppression
+    suppression_max: P30D

@@ -1,0 +1,51 @@
+{
+  "id": "inc-1050",
+  "number": 1050,
+  "title": "Sign-in from an unfamiliar location after failures (illustrative: rule not yet in the repo)",
+  "severity": "Medium",
+  "status": "New",
+  "rule_ids": [
+    "7c0a5f5e-1b2d-4e3f-8a4b-000000000003"
+  ],
+  "tactics": [
+    "InitialAccess",
+    "CredentialAccess"
+  ],
+  "tables": [
+    "SigninLogs"
+  ],
+  "entities": [
+    {
+      "type": "Account",
+      "identifiers": {
+        "FullName": "labuser@lab.test",
+        "Name": "labuser",
+        "UPNSuffix": "lab.test"
+      }
+    },
+    {
+      "type": "IP",
+      "identifiers": {
+        "Address": "198.51.100.23"
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "rule_id": "7c0a5f5e-1b2d-4e3f-8a4b-000000000003",
+      "rule_name": "Risky sign-in",
+      "table": "SigninLogs",
+      "time": "2026-11-25T14:02:00Z",
+      "rows": [
+        {
+          "TimeGenerated": "2026-11-25T14:02:00Z",
+          "UserPrincipalName": "labuser@lab.test",
+          "IPAddress": "198.51.100.23",
+          "ResultType": "0",
+          "Location": "ZZ",
+          "RiskLevelDuringSignIn": "high"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+id: ai-agent-mcp
+description: >
+  An AI client launched an MCP server that is not on the approved list. Usually a
+  developer trying something new (benign true positive: approve it or suppress for
+  a while), occasionally a typosquat. Containment signs the account out so any
+  token the server read stops working; it never isolates the workstation.
+match:
+  rule_ids:
+    - 2e45a447-1cd8-4809-86a1-821b32ec11e9   # AI agent launched an MCP server that is not on the approved list
+automated:
+  - enrich.asset_context
+  - sentinel.comment: { template: triage_summary }
+  - sentinel.tag: { tags: [ai-agent, mcp, auto-triaged] }
+escalation:
+  tiers:
+    - { name: tier1, approvers: [analyst], sla: PT1H, notify: [slack] }
+    - { name: tier2, approvers: [lead], sla: PT4H, notify: [slack] }
+  on_timeout: hold
+decisions:
+  contain:
+    actions:
+      - entra.revoke_sessions: { entity: Account }
+    verify: { rerun_rule_after: PT1H, expect: no_new_alerts }
+    close_as: TruePositive
+  monitor:
+    recheck_after: P1D
+  false_positive:
+    close_as: FalsePositive
+    feedback: draft_benign_sample
+  benign_true_positive:
+    close_as: BenignPositive
+    feedback: draft_suppression
+    suppression_max: P30D

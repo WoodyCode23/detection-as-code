@@ -1,0 +1,8 @@
+# Who may decide, by role. Playbook tiers name roles; this file maps people to them.
+# Fictional people. In the lab one real person fills several of these roles, but the
+# two-person rule for criticality-5 assets still needs two DIFFERENT ids.
+approvers:
+  alice: { name: Alice Analyst, roles: [analyst] }
+  dave:  { name: Dave Analyst,  roles: [analyst] }
+  bob:   { name: Bob Lead,      roles: [lead] }
+  carol: { name: Carol Lead,    roles: [lead] }

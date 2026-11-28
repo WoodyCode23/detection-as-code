@@ -1,0 +1,61 @@
+{
+  "id": "inc-1045",
+  "number": 1045,
+  "title": "LSASS memory dump via comsvcs.dll MiniDump (authorised red-team run)",
+  "severity": "High",
+  "status": "New",
+  "rule_ids": [
+    "4fe7134f-ab7b-4e05-9990-90765803c995"
+  ],
+  "tactics": [
+    "CredentialAccess"
+  ],
+  "tables": [
+    "SecurityEvent"
+  ],
+  "entities": [
+    {
+      "type": "Host",
+      "identifiers": {
+        "HostName": "LAB-WIN11"
+      }
+    },
+    {
+      "type": "Account",
+      "identifiers": {
+        "Name": "labadmin",
+        "NTDomain": "LAB"
+      }
+    },
+    {
+      "type": "Process",
+      "identifiers": {
+        "CommandLine": "C:\\Users\\Public\\svchelper.exe C:\\Windows\\System32\\comsvcs.dll, #24 704 C:\\Users\\Public\\d.bin full"
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "rule_id": "4fe7134f-ab7b-4e05-9990-90765803c995",
+      "rule_name": "LSASS memory dump via comsvcs.dll MiniDump",
+      "table": "SecurityEvent",
+      "time": "2026-11-20T14:03:11.402Z",
+      "rows": [
+        {
+          "TimeGenerated": "2026-11-20T14:03:11.402Z",
+          "Computer": "LAB-WIN11",
+          "Account": "LAB\\labadmin",
+          "SubjectUserName": "labadmin",
+          "SubjectDomainName": "LAB",
+          "ProcessImage": "svchelper.exe",
+          "NewProcessName": "C:\\Users\\Public\\svchelper.exe",
+          "NewProcessId": "0x2a1c",
+          "ParentImage": "cmd.exe",
+          "ParentProcessName": "C:\\Windows\\System32\\cmd.exe",
+          "ProcessId": "0x1f04",
+          "CommandLine": "C:\\Users\\Public\\svchelper.exe C:\\Windows\\System32\\comsvcs.dll, #24 704 C:\\Users\\Public\\d.bin full"
+        }
+      ]
+    }
+  ]
+}
