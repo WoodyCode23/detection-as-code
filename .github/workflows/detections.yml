@@ -64,3 +64,42 @@ jobs:
           name: detection-test-results
           path: results/
           if-no-files-found: ignore
+
+  infra:
+    name: Bicep compiles and Sentinel export is valid
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Compile Bicep (no Azure login needed)
+        run: |
+          az bicep install
+          az bicep build --file infra/main.bicep --outfile "$RUNNER_TEMP/main.json"
+          az bicep build --file infra/subscription.bicep --outfile "$RUNNER_TEMP/subscription.json"
+      - name: Export rules to ARM
+        run: python -m dac export
+      - name: Validate exported templates
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          want = "Microsoft.OperationalInsights/workspaces/providers/alertRules"
+          files = sorted(pathlib.Path("build/sentinel").glob("*.json"))
+          assert len(files) >= 2, files
+          for f in files:
+              doc = json.loads(f.read_text(encoding="utf-8"))
+              assert "workspaceName" in doc["parameters"], f
+              assert doc["resources"], f
+              for r in doc["resources"]:
+                  assert r["type"] == want, (f, r["type"])
+                  assert r["kind"] == "Scheduled", f
+                  assert r["properties"]["query"], f
+              print("ok", f, len(doc["resources"]), "resource(s)")
+          PY
+      - name: Tooling tests
+        run: python -m pytest -q

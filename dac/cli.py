@@ -1,4 +1,4 @@
-"""Command line: python -m dac {lint,test,catalog,import-otrf}."""
+"""Command line: python -m dac {lint,test,catalog,export,import-otrf}."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import catalog, hygiene, lint, otrf, runner
+from . import catalog, export, hygiene, lint, otrf, runner
 from .engine import KustoEngine, KustoError
 from .rules import REPO_ROOT, load_rules
 
@@ -88,6 +88,18 @@ def cmd_import_otrf(args) -> int:
     return 0
 
 
+def cmd_export(args) -> int:
+    rules = _select(load_rules(), args.rule)
+    if not rules:
+        print("no rules selected", file=sys.stderr)
+        return 1
+    paths = export.export_rules(rules, Path(args.out), args.api_version)
+    for p in paths:
+        print(f"wrote {p}")
+    print(f"export: {len(rules)} rules, SecurityInsights apiVersion {args.api_version}")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="dac", description="Detection-as-code tooling")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -108,6 +120,12 @@ def main(argv=None) -> int:
     p = sub.add_parser("catalog", help="regenerate docs/catalog.md")
     p.add_argument("--check", action="store_true", help="fail if the file is stale instead of writing it")
     p.set_defaults(func=cmd_catalog)
+
+    p = sub.add_parser("export", help="write Sentinel ARM templates to build/sentinel/")
+    p.add_argument("--out", default=str(export.DEFAULT_OUT))
+    p.add_argument("--rule", help="only rules whose path or name contains this")
+    p.add_argument("--api-version", default=export.API_VERSION, help="SecurityInsights apiVersion (default %(default)s)")
+    p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("import-otrf", help="turn an OTRF Security-Datasets zip into a sample")
     p.add_argument("source", help="https URL or local path of the dataset .zip")
