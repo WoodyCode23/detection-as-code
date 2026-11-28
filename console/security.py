@@ -72,6 +72,12 @@ class Policy:
 
     def __post_init__(self) -> None:
         self.trusted_origins = tuple(normalise_origin(o) for o in self.trusted_origins)
+        # Fail closed: a remote origin without a required identity would let every device on the tailnet read the
+        # lab data and, by reading the page, obtain the CSRF token and change things.
+        if self.trusted_origins and not self.require_user:
+            raise ValueError("a trusted origin needs --require-tailscale-user (or require_tailscale_user in console/config.yaml)")
+        if self.trusted_origins and not is_loopback(self.bind):
+            raise ValueError("trusted origins are only supported on a loopback bind (behind tailscale serve)")
         self.local_hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
         self.remote_hosts = {urlsplit(o).netloc for o in self.trusted_origins}
         self.trust_identity = is_loopback(self.bind)

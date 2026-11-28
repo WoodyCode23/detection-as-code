@@ -114,11 +114,13 @@ def test_normalise_origin():
 
 
 def test_trusted_origin_allows_host_and_origin():
-    p = pol(trusted_origins=(TS,))
-    assert p.check("GET", H({"Host": TS_HOST})).ok
-    d = p.check("POST", post_headers(p, TS_HOST, origin=TS))
-    assert d.ok and d.remote
-    assert not p.check("POST", post_headers(p, TS_HOST, origin="http://127.0.0.1:8790")).ok  # a localhost origin cannot ride a remote Host
+    p = pol(trusted_origins=(TS,), require_user="owner@example.com")
+    who = {"Tailscale-User-Login": "owner@example.com"}
+    assert p.check("GET", H({"Host": TS_HOST, **who})).ok
+    d = p.check("POST", H({**dict(post_headers(p, TS_HOST, origin=TS)), **who}))
+    assert d.ok and d.remote and d.author == "owner@example.com"
+    bad = H({**dict(post_headers(p, TS_HOST, origin="http://127.0.0.1:8790")), **who})
+    assert not p.check("POST", bad).ok  # a localhost origin cannot ride a remote Host
     assert not p.check("GET", H({"Host": "other.your-tailnet.ts.net"})).ok  # an untrusted tailnet name
 
 
@@ -144,12 +146,13 @@ def test_localhost_stays_allowed_and_spoofed_header_is_ignored():
     assert spoof2.ok and spoof2.author == "local"
 
 
-def test_identity_headers_ignored_on_non_loopback_bind():
-    p = pol(bind="0.0.0.0", trusted_origins=(TS,))
-    d = p.check("GET", H({"Host": TS_HOST, "Tailscale-User-Login": "owner@example.com"}))
-    assert d.ok and d.author == "remote"
-    strict = pol(bind="0.0.0.0", trusted_origins=(TS,), require_user="owner@example.com")
-    assert strict.check("GET", H({"Host": TS_HOST, "Tailscale-User-Login": "owner@example.com"})).status == 403
+def test_trusted_origin_requires_an_identity_and_a_loopback_bind():
+    # Fail closed: without a required Tailscale login every tailnet device could read and (via the page's CSRF token) write.
+    with pytest.raises(ValueError, match="require-tailscale-user"):
+        pol(trusted_origins=(TS,))
+    # Identity headers are only meaningful behind tailscale serve on loopback.
+    with pytest.raises(ValueError, match="loopback"):
+        pol(bind="0.0.0.0", trusted_origins=(TS,), require_user="owner@example.com")
 
 
 def test_live_trusted_origin_and_author_recorded(demo_ctx):
