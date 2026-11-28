@@ -118,6 +118,23 @@ python -m sandbox experiment --out sandbox-out/scripted    # offline, scripted m
 Design: [docs/sandbox-sims-design.md](docs/sandbox-sims-design.md). How to run, add a model or scenario and
 set up the GPUs: [docs/sandbox-sims.md](docs/sandbox-sims.md).
 
+## Console: review and manage everything locally
+
+A local web app (loopback only, no build step, works offline, installable on a phone) for rules, intel, response runs
+and the sandbox results. Its centre is a review workflow: every test case gets a generated writeup, and you set a status
+and leave notes that export back to the engineering sessions.
+
+```bash
+python -m console            # http://127.0.0.1:8790/
+python -m console --demo     # example and scripted data only
+python -m reviews writeup    # drafts into reviews-out/writeups/
+python -m reviews export     # reviews-out/open-items.md
+```
+
+![Console overview](docs/img/console-overview.png)
+
+Security model, phone setup over `tailscale serve`, and the review workflow: [docs/console.md](docs/console.md).
+
 ## Where the sample data comes from
 
 | Source | Used for |

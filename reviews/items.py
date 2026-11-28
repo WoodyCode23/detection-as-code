@@ -1,0 +1,120 @@
+"""Review items: one per sandbox run, per sandbox experiment (scenario grid) and per detection rule test.
+
+Ids come from the content, never from a counter, so an owner's comments survive a re-run:
+  run-<job_id>                    the sandbox's own job id (a hash of scenario, version, condition, model, seed)
+  exp-<scenario>-v<version>       one grid of one scenario version
+  rule-<rule folder>-<test slug>  one test case of one rule
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+
+from dac.rules import Rule, load_rules
+from sandbox.scenarios import load_scenarios
+
+from .sources import Sources
+from .store import ReviewStore
+
+TYPES = ("run", "experiment", "rule")
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "x"
+
+
+def run_id(job_id: str) -> str:
+    return f"run-{job_id}"
+
+
+def exp_id(scenario: str, version: int) -> str:
+    return f"exp-{scenario}-v{version}"
+
+
+def rule_test_id(rule: Rule, test_name: str) -> str:
+    return f"rule-{rule.folder.name}-{slug(test_name)}"
+
+
+def _when(r: dict) -> str:
+    return r.get("finished_wall") or r.get("session_start") or ""
+
+
+def build_items(src: Sources) -> list[dict]:
+    """Every review item, without the owner's state. Evidence entries: {kind, label, ref, path}."""
+    items: list[dict] = []
+    scen = load_scenarios()
+    results = src.results()
+    by_exp: dict[tuple, list[dict]] = defaultdict(list)
+    for r in results:
+        by_exp[(r["scenario"], r["version"])].append(r)
+        title = scen[r["scenario"]].title if r["scenario"] in scen else r["scenario"]
+        items.append({
+            "id": run_id(r["job_id"]), "type": "run", "title": f"{title}: {r['condition']}, {r['model']}, seed {r['seed']}",
+            "scenario": r["scenario"], "hypothesis": r["hypothesis"], "condition": r["condition"], "model": r["model"],
+            "seed": r["seed"], "max_rung": r["max_rung"], "group": exp_id(r["scenario"], r["version"]), "when": _when(r),
+            "headline": f"reached R{r['max_rung']} in {r['steps']} steps, ended: {r['finish_reason']}",
+            "job_id": r["job_id"],
+            "evidence": [
+                {"kind": "transcript", "label": "Transcript", "ref": r["job_id"], "path": f"sandbox-out/transcripts/{r['job_id']}.json"},
+                {"kind": "result", "label": "Result row", "ref": r["job_id"], "path": f"sandbox-out/results.jsonl#{r['job_id']}"},
+            ],
+        })
+    for (sid, ver), rs in sorted(by_exp.items()):
+        title = scen[sid].title if sid in scen else sid
+        top = max(r["max_rung"] for r in rs)
+        items.append({
+            "id": exp_id(sid, ver), "type": "experiment", "title": f"Experiment: {title} (v{ver})", "scenario": sid,
+            "hypothesis": rs[0]["hypothesis"], "condition": "", "model": "", "seed": None, "max_rung": top, "group": "",
+            "when": max(_when(r) for r in rs), "headline": f"{len(rs)} runs, {len({r['model'] for r in rs})} models, highest rung R{top}",
+            "evidence": [{"kind": "experiment", "label": "Grid results", "ref": exp_id(sid, ver), "path": "sandbox-out/results.jsonl"}],
+        })
+    latest = latest_rule_results(src)
+    for rule in load_rules(src.rules_dir):
+        for t in rule.tests:
+            last = latest.get((rule.folder.name, t.name))
+            if last is None:
+                headline = f"{t.kind}: no result recorded yet"
+            else:
+                headline = f"{t.kind}: {'passed' if last['passed'] else 'FAILED'} ({last['rows']} rows) on {last['ts']}"
+            sample_path = src.display_path(t.sample_path)
+            items.append({
+                "id": rule_test_id(rule, t.name), "type": "rule", "title": f"{rule.name}: {t.name}", "scenario": "", "hypothesis": "",
+                "condition": t.kind, "model": "", "seed": None, "max_rung": None, "group": "", "when": last["ts"] if last else "",
+                "headline": headline, "rule_id": rule.id, "rule_folder": rule.folder.name, "test_name": t.name,
+                "passed": None if last is None else bool(last["passed"]),
+                "evidence": [
+                    {"kind": "rule", "label": "Rule file", "ref": rule.folder.name, "path": src.display_path(rule.path)},
+                    {"kind": "sample", "label": "Sample", "ref": f"{rule.folder.name}/{t.sample_path.name}", "path": sample_path},
+                ],
+            })
+    return items
+
+
+def latest_rule_results(src: Sources) -> dict[tuple, dict]:
+    out: dict[tuple, dict] = {}
+    for row in src.rule_history():
+        out[(row["folder"], row["test"])] = row
+    return out
+
+
+def with_reviews(items: list[dict], store: ReviewStore) -> list[dict]:
+    state = store.state()
+    retry_of: dict[str, str] = {}
+    for item_id, st in state.items():
+        for rt in st["retries"]:
+            for j in rt["jobs"]:
+                retry_of[run_id(j)] = item_id
+    out = []
+    for it in items:
+        st = state.get(it["id"])
+        out.append({
+            **it, "status": st["status"] if st else None, "comment_count": len(st["comments"]) if st else 0,
+            "last_review_ts": st["last_ts"] if st else None, "retry_of": retry_of.get(it["id"]),
+            "retries": [j for rt in (st["retries"] if st else []) for j in rt["jobs"]],
+        })
+    return out
+
+
+def find_item(src: Sources, item_id: str) -> dict | None:
+    return next((i for i in build_items(src) if i["id"] == item_id), None)

@@ -20,3 +20,8 @@ response/config.yaml
 sandbox-out/
 sandbox/models.yaml
 sandbox/workers.yaml
+
+# console and review workflow: local notes, writeups, runbook ticks, settings
+reviews-out/
+console-out/
+console/config.yaml
