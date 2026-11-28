@@ -50,8 +50,28 @@ home_assistant:
   token_file: ""             # optional: path to a file holding only the token (keep it out of the repo)
   switch_entity: input_boolean.pc_overnight_models
   status_entity: input_text.pc_overnight_status
+  mode_entity: ""            # optional run-mode selector, an input_select with the options off, spare, away
+                             # (for example input_select.pc_run_mode). The switch above keeps working as Away.
   notify_service: ""         # for example notify.mobile_app_PHONE_NAME, empty for no notification
   turn_off_when_done: true   # reset the helper after the night so the next "on" is a new request
   plan: default              # plan started when the helper turns on
+
+# Run modes (the console's "Run mode" card, or the optional input_select above).
+spare:                       # Spare capacity: runs now until switched off, as a guest on a PC that is being used
+  plan: ""                   # plan whose local jobs it runs (empty: default_plan)
+  ram_floor_gb: 4            # pause when free RAM is under this
+  ram_tier_keep_free_gb: 6   # a RAM-tier model only runs if this much RAM stays free after it loads
+  commit_pause_pct: 90       # pause when commit charge is over this
+  other_vram_gb: 2.0         # pause when other programs hold more GPU memory than this (a game)
+  other_gpu_util_pct: 50     # pause between jobs when another program keeps the GPU busier than this
+  input_idle_minutes: 0      # 0 = off; N pauses while there was keyboard or mouse input in the last N minutes
+  poll_seconds: 30
+
+away:                        # Away: closes the apps ticked in the console, remembers them, brings them back afterwards
+  close_apps: true           # false: Away keeps everything open (it still runs the full plan and the power changes)
+  close_timeout_seconds: 20  # an app that is still running after this long is left alone and reported
+  allow_when_locked: false   # false: nothing is closed or relaunched while the session is locked or another user is active
+  relaunch: true
+  scan_apps_seconds: 20      # how often the controller refreshes the running-apps list the console shows
 
 tick_seconds: 5

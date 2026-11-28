@@ -9,6 +9,9 @@ Rules:
     a worker name from the sandbox worker config, an HH:MM time, a GUID from the allowlist.
   * Nothing from a request file or Home Assistant ever reaches an argv. Plan names never reach one at all.
   * A worker is only ever killed by the exact process object (or pid plus creation-time token) nightops started.
+  * One more template, for Away mode's relaunch: [<exe path on the owner's allowlist>, <the arguments recorded when it was
+    closed>...]. The exe must be on the allowlist given to set_app_policy() and not on the never-close list
+    (nightops/safety.py); each argument is a bounded string. Launched detached, shell=False, one attempt.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import safety
 from .common import GUID_RE, HHMM_RE, WORKER_RE
 
 # Windows built-in power plans. Others are only usable if listed in config power.extra_guids, or if they are the
@@ -39,6 +43,7 @@ GUID = "<guid>"
 
 TEMPLATES: tuple[tuple[str, ...], ...] = (
     (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--until", HHMM),
+    (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--spare"),
     (PY, "-m", "sandbox", "grade", "--judge", "scripted"),
     (PY, "-m", "sandbox", "telemetry"),
     (PY, "-m", "sandbox", "coverage"),
@@ -56,6 +61,9 @@ POST_STEPS = {
     "report": [PY, "-m", "sandbox", "report"],
     "writeup": [PY, "-m", "reviews", "writeup"],
 }
+
+
+APP = "<allowlisted app>"     # not a TEMPLATES entry: handled by Launcher.check_app (any number of recorded arguments)
 
 
 class LaunchRejected(ValueError):
@@ -97,6 +105,9 @@ class Launcher:
         self.log_dir = Path(log_dir) if log_dir else None
         self._run = run
         self._popen = popen
+        self.app_allow: frozenset[str] = frozenset()
+        self.app_roots: tuple[str, ...] = ()
+        self.exists = os.path.isfile
 
     # -- the allowlist ------------------------------------------------------------------------------
     def allow_guid(self, guid: str) -> None:
@@ -105,9 +116,26 @@ class Launcher:
             raise LaunchRejected("not a GUID")
         self.guids.add(guid)
 
+    def set_app_policy(self, allow_exes, roots=()) -> None:
+        """The owner's allowlist (exe paths) and the protected roots, for Away mode's relaunch. Replaces any earlier one."""
+        self.app_allow = frozenset(safety.norm_exe(p) for p in allow_exes if safety.valid_exe_path(p))
+        self.app_roots = tuple(roots)
+
+    def check_app(self, argv) -> None:
+        exe, args = argv[0], list(argv[1:])
+        if not safety.valid_exe_path(exe) or safety.norm_exe(exe) not in self.app_allow:
+            raise LaunchRejected("not an allowlisted app")
+        if not safety.args_ok(args):
+            raise LaunchRejected("bad app arguments")
+        why = safety.protected_reason(exe, args, self.app_roots) or safety.allow_problem(exe, self.app_roots)
+        if why:
+            raise LaunchRejected(f"never-close list: {why}")
+
     def check(self, argv) -> None:
         if not isinstance(argv, (list, tuple)) or not argv or not all(isinstance(a, str) for a in argv):
             raise LaunchRejected("argv must be a list of strings")
+        if argv[0] != self.python and safety.valid_exe_path(argv[0]) and safety.norm_exe(argv[0]) in self.app_allow:
+            return self.check_app(argv)
         for tpl in TEMPLATES:
             if len(tpl) == len(argv) and all(self._slot_ok(t, a) for t, a in zip(tpl, argv)):
                 return
@@ -128,6 +156,9 @@ class Launcher:
     def argv_worker(self, name: str, until: str) -> list[str]:
         return self._ok([self.python, "-m", "sandbox", "worker", "--name", name, "--follow", "--until", until])
 
+    def argv_spare_worker(self, name: str) -> list[str]:
+        return self._ok([self.python, "-m", "sandbox", "worker", "--name", name, "--follow", "--spare"])
+
     def argv_post(self, step: str) -> list[str]:
         if step not in POST_STEPS:
             raise LaunchRejected(f"unknown post step {step!r}")
@@ -147,8 +178,22 @@ class Launcher:
             return RunResult(-1, "", f"{type(exc).__name__}: {exc}")
         return RunResult(done.returncode, done.stdout or "", (done.stderr or "")[-2000:])
 
-    def start_worker(self, name: str, until: str) -> WorkerProc:
-        argv = self.argv_worker(name, until)
+    def start_app(self, exe: str, args: list[str], cwd: str = "") -> int:
+        """Relaunch one remembered app: detached, no shell, no console, no inherited handles. One attempt; raises on failure."""
+        argv = [exe, *args]
+        self.check(argv)
+        if not self.exists(exe):
+            raise FileNotFoundError("the program is not there")
+        flags = 0
+        if os.name == "nt":
+            flags = (getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        workdir = cwd if cwd and os.path.isdir(cwd) else os.path.dirname(exe)
+        p = self._popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=False,
+                        cwd=workdir, creationflags=flags, close_fds=True)
+        return p.pid
+
+    def start_worker(self, name: str, until: str | None = None, spare: bool = False) -> WorkerProc:
+        argv = self.argv_spare_worker(name) if spare else self.argv_worker(name, until or "")
         log = None
         if self.log_dir:
             self.log_dir.mkdir(parents=True, exist_ok=True)

@@ -113,3 +113,8 @@ class Beat:
             write_atomic(self.path, self.data)
         except OSError:
             pass
+
+
+def loads_path(out_dir: Path, worker: str) -> Path:
+    """Where a worker remembers which models it loaded itself (see polite.LoadStore)."""
+    return live_dir(out_dir) / (SAFE_NAME.sub("_", worker)[:80] + ".loads.json")

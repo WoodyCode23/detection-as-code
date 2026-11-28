@@ -1,7 +1,7 @@
 // The run monitor. One snapshot from /api/monitor every 3 s; rows are kept by stable keys and updated in place,
 // so nothing re-sorts under the reader. Elapsed times and the ETA are computed here from timestamps.
 // Data only ever reaches the page through textContent and attributes, never as HTML.
-import { h, clear, api, state } from "./util.js";
+import { h, clear, api, state, act } from "./util.js";
 
 const SVGNS = "http:" + "//www.w3.org/2000/svg"; // the XML namespace identifier for SVG elements; the page never requests it
 const POLL_MS = 3000, HIDDEN_POLL_MS = 30000;
@@ -151,15 +151,23 @@ export async function monitor(root) {
   const hd = {
     batch: h("span", { class: "num" }), done: h("span", { class: "hero num" }), total: h("span", { class: "hero2 num" }), pct: h("span", { class: "num" }),
     bar: segbar("Overall progress"), eta: h("span", { class: "hero num" }), etaIn: h("span", { class: "sub num" }), failed: h("button", { class: "m-link bad", type: "button" }),
-    night: h("span", { class: "chip" }), live: h("span", { class: "live-word" }), age: h("span", { class: "num" }), dot: h("span", { class: "live-dot" }), tick: h("span", { class: "live-tick" }),
+    night: h("span", { class: "chip" }), modes: h("div", { class: "hd-modes", role: "group", "aria-label": "Run mode" }), live: h("span", { class: "live-word" }), age: h("span", { class: "num" }), dot: h("span", { class: "live-dot" }), tick: h("span", { class: "live-tick" }),
   };
   const header = h("section", { class: "m-frame m-head", "aria-label": "Run summary" }, h("div", { class: "m-panel" }, h("div", { class: "m-in" },
     h("div", { class: "hd-grid" },
       h("div", { class: "hd-cell hd-title" }, h("h1", { class: "m-h1" }, "Run monitor"), h("div", { class: "lbl" }, "Batch ", hd.batch)),
       h("div", { class: "hd-cell" }, h("div", { class: "lbl" }, "Runs finished"), h("div", { class: "hd-big" }, hd.done, h("span", { class: "slash" }, " / "), hd.total), h("div", { class: "hd-barline" }, hd.bar.el, hd.pct)),
       h("div", { class: "hd-cell" }, h("div", { class: "lbl" }, "Estimated finish"), h("div", { class: "hd-big" }, hd.eta), hd.etaIn),
-      h("div", { class: "hd-cell hd-side" }, hd.failed, hd.night),
+      h("div", { class: "hd-cell hd-side" }, hd.failed, hd.night, hd.modes),
       h("div", { class: "hd-cell live", role: "status" }, hd.dot, hd.live, h("span", { class: "sub" }, "updated ", hd.age, " ago"), hd.tick)))));
+  const MODE_WORD = { off: "Off", spare: "Spare capacity", away: "Away" };
+  const MODE_ASK = { spare: "Start Spare capacity? It runs on free memory until you switch it off and closes nothing.", away: "Start Away? It closes the apps ticked on the Overview page, keeps the PC awake and brings your apps back at the end." };
+  for (const m of ["off", "spare", "away"]) {
+    hd.modes.appendChild(h("button", { class: "m-link ok", type: "button", "data-mode": m, "aria-pressed": "false", onclick: async (e) => {
+      if (m !== "off" && !window.confirm(MODE_ASK[m])) return;
+      await act(e.currentTarget, () => api("/api/overnight/mode", m === "off" ? { mode: m } : { mode: m, confirm: true }), "Requested: " + MODE_WORD[m]);
+    } }, MODE_WORD[m]));
+  }
   hd.failed.addEventListener("click", () => { const a = document.getElementById("m-attention"); if (a) { a.scrollIntoView({ block: "center" }); a.focus({ preventScroll: true }); } });
 
   // 2 progress by machine
@@ -218,7 +226,13 @@ export async function monitor(root) {
     hd.failed.append(icon(t.failed ? SEV.bad.icon : SEV.good.icon, { stroke: true }), h("span", {}, t.failed ? `${t.failed} failed` : "0 failed"));
     const on = d.batch.overnight;
     const ns = on && on.state ? on.state.replace("_", " ") : "";
-    hd.night.textContent = on && on.state && on.state !== "idle" ? "Overnight: " + ns : "Overnight: off";
+    const live = on && ["preflight", "running", "wrapping_up"].includes(on.state);
+    const mode = live ? (on.mode && on.mode !== "off" ? on.mode : "away") : "off";
+    const why = live && /^yielding/.test(on.reason || "") ? " (paused: " + on.reason.replace(/^yielding:\s*/, "") + ")" : "";
+    hd.night.textContent = "Run mode: " + MODE_WORD[mode] + (live ? ", " + ns : "") + why;
+    for (const b of hd.modes.children) b.setAttribute("aria-pressed", b.dataset.mode === mode ? "true" : "false");
+    const ap = on && on.apps ? on.apps : {};
+    if (mode === "away" && ap.still_running && ap.still_running.length) hd.night.textContent += "; could not close " + ap.still_running.map((x) => x.name).join(", ");
   }
 
   function renderProgress(d) {

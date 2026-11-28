@@ -19,7 +19,7 @@ def split_results(results: list[dict], night_ids: set[str], started_iso: str) ->
 
 
 def build_summary(night: dict, results: list[dict], queue_rows: list[dict], steps: list[dict], dropped: list, trimmed: dict,
-                  workers: dict, review_min_rung: int, ended_iso: str, notes: list[str]) -> tuple[str, dict]:
+                  workers: dict, review_min_rung: int, ended_iso: str, notes: list[str], apps: dict | None = None) -> tuple[str, dict]:
     """Returns (markdown, facts) where facts = {runs, failed, to_review}."""
     ids = set(night["job_ids"])
     tonight, before = split_results(results, ids, night["started"])
@@ -77,5 +77,16 @@ def build_summary(night: dict, results: list[dict], queue_rows: list[dict], step
     out += ["- power plan and keep-awake restored" if not night.get("restore_failed") else "- WARNING: could not restore the power plan; check powercfg"]
     for n in notes:
         out.append(f"- {n}")
+    if apps and any(apps.get(k) for k in ("closed", "still_running", "refused", "relaunched", "relaunch_failed", "relaunch_refused", "note")):
+        out += ["", "## Apps", ""]
+        out += [f"- closed: {a['name']}" for a in apps.get("closed", [])]
+        out += [f"- {a['name']}: still running (did not close), left alone" for a in apps.get("still_running", [])]
+        out += [f"- {a['name']}: not touched ({a['reason']})" for a in apps.get("refused", [])]
+        out += [f"- brought back: {a['name']}" for a in apps.get("relaunched", [])]
+        out += [f"- could not bring back {a['name']}: {a['reason']}" for a in apps.get("relaunch_failed", []) + apps.get("relaunch_refused", [])]
+        if apps.get("pending_relaunch"):
+            out.append(f"- {apps['pending_relaunch']} app(s) will be brought back when the session is unlocked")
+        if apps.get("note"):
+            out.append(f"- {apps['note']}")
     out += ["", "Open `sandbox-out/report.md` for the full report, then the review queue.", ""]
     return "\n".join(out), {"runs": len(tonight), "failed": len(failed_rows), "to_review": len(review)}

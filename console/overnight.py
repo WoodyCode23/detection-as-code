@@ -62,6 +62,50 @@ def stop(ctx: Context, by: str) -> dict:
     return {"requested": "stop", "by": by}
 
 
+MODES = ("off", "spare", "away")
+
+
+def set_mode(ctx: Context, mode: str, plan: str, by: str) -> dict:
+    """Off, Spare capacity or Away. Only ever writes the request file (through nightops.api); the controller does the rest."""
+    if mode not in MODES:
+        raise ValueError("mode must be off, spare or away")
+    api = get_api(ctx)
+    if plan and plan not in {p["name"] for p in api.list_plans()}:
+        raise ValueError("unknown plan")
+    if hasattr(api, "request_mode"):
+        api.request_mode(mode, "console", by, plan=plan)
+    elif mode == "off":
+        api.request_stop("console", by)
+    elif mode == "away":
+        api.request_start(plan or api.list_plans()[0]["name"], "console", by)
+    else:
+        raise ValueError("this controller does not have spare capacity mode")
+    return {"requested": mode, "plan": plan, "by": by}
+
+
+def apps(ctx: Context) -> dict:
+    """The running GUI apps (from the controller's last scan) and the apps Away may close. Read-only."""
+    api = get_api(ctx)
+    if not hasattr(api, "running_apps"):
+        return {"supported": False, "apps": [], "allowed": [], "stale": True}
+    run = api.running_apps()
+    allowed = api.read_apps()
+    seen = {a["exe"].lower() for a in run["apps"]}
+    return {"supported": True, "apps": run["apps"], "stale": run["stale"], "age_s": run.get("age_s"),
+            "allowed": allowed, "not_running": [a for a in allowed if a["exe"].lower() not in seen]}
+
+
+def save_apps(ctx: Context, exes: list) -> dict:
+    api = get_api(ctx)
+    if not hasattr(api, "save_apps"):
+        raise ValueError("this controller cannot save the apps list")
+    try:
+        rows = api.save_apps(exes)
+    except Exception as exc:                       # the controller's own refusal (never-close list, bad path) is the message
+        raise ValueError(str(exc)[:300]) from None
+    return {"saved": len(rows), "allowed": rows}
+
+
 def report(ctx: Context) -> dict:
     st = status_only(ctx) or {}
     rel = st.get("morning_report")

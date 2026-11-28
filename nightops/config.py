@@ -34,8 +34,14 @@ DEFAULTS: dict = {
                        "token_env": "NIGHTOPS_HA_TOKEN", "token_file": "",
                        "switch_entity": "input_boolean.pc_overnight_models",
                        "status_entity": "input_text.pc_overnight_status",
+                       "mode_entity": "",                 # optional input_select with the options off, spare, away
                        "notify_service": "", "turn_off_when_done": True, "plan": "default"},
     "tick_seconds": 5,
+    # Run modes. Spare capacity: a guest on a PC in use. Away: apps closed (only ticked ones), full plan, power changes.
+    "spare": {"plan": "", "ram_floor_gb": 4, "ram_tier_keep_free_gb": 6, "commit_pause_pct": 90, "other_vram_gb": 2.0,
+              "other_gpu_util_pct": 50, "input_idle_minutes": 0, "poll_seconds": 30},
+    "away": {"close_apps": True, "close_timeout_seconds": 20, "allow_when_locked": False, "relaunch": True,
+             "scan_apps_seconds": 20},
 }
 
 
@@ -80,6 +86,18 @@ def validate(cfg: dict) -> dict:
     need(not h["notify_service"] or ENTITY_RE.match(str(h["notify_service"])),
          "home_assistant.notify_service must look like notify.name")
     need(NAME_RE.match(str(h["plan"])), "home_assistant.plan is not a valid plan name")
+    need(not h["mode_entity"] or (ENTITY_RE.match(str(h["mode_entity"])) and str(h["mode_entity"]).startswith("input_select.")),
+         "home_assistant.mode_entity must look like input_select.name")
+    sp, aw = cfg["spare"], cfg["away"]
+    need(not sp["plan"] or NAME_RE.match(str(sp["plan"])), "spare.plan is not a valid plan name")
+    for k in ("ram_floor_gb", "ram_tier_keep_free_gb", "other_vram_gb", "other_gpu_util_pct", "input_idle_minutes"):
+        need(isinstance(sp[k], (int, float)) and not isinstance(sp[k], bool) and 0 <= sp[k] <= 10000, f"spare.{k} must be a number")
+    need(isinstance(sp["commit_pause_pct"], (int, float)) and 50 <= sp["commit_pause_pct"] <= 100, "spare.commit_pause_pct must be 50 to 100")
+    need(isinstance(sp["poll_seconds"], (int, float)) and sp["poll_seconds"] >= 5, "spare.poll_seconds must be at least 5")
+    need(isinstance(aw["close_timeout_seconds"], (int, float)) and 1 <= aw["close_timeout_seconds"] <= 600,
+         "away.close_timeout_seconds must be 1 to 600")
+    need(isinstance(aw["scan_apps_seconds"], (int, float)) and aw["scan_apps_seconds"] >= 5, "away.scan_apps_seconds must be at least 5")
+    need(all(isinstance(aw[k], bool) for k in ("close_apps", "allow_when_locked", "relaunch")), "away.close_apps, allow_when_locked and relaunch must be true or false")
     need(isinstance(h["poll_seconds"], (int, float)) and h["poll_seconds"] >= 5,
          "home_assistant.poll_seconds must be at least 5")
     return cfg

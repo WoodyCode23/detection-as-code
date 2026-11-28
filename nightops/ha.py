@@ -71,6 +71,26 @@ class HAClient:
             return Poll("error", detail="bad last_changed")
         return Poll("event", "start" if state == "on" else "stop", ts)
 
+    def poll_mode(self, entity: str) -> Poll:
+        """Read the run-mode input_select. off, spare and away are events; anything else (unavailable, a typo) is not."""
+        if not self.token:
+            return Poll("auth_error", detail="no token configured")
+        if not ENTITY_RE.match(entity):
+            return Poll("error", detail="bad entity id")
+        status, doc = self.http("GET", f"{self.base}/api/states/{entity}", self._headers(), None, self.timeout)
+        if status in (401, 403):
+            return Poll("auth_error", detail=f"HTTP {status}")
+        if status != 200 or not isinstance(doc, dict):
+            return Poll("error", detail=f"HTTP {status}")
+        state = doc.get("state")
+        if state not in ("off", "spare", "away"):
+            return Poll("unavailable", detail=str(state)[:40])
+        try:
+            ts = parse_iso(doc.get("last_changed"))
+        except (ValueError, TypeError):
+            return Poll("error", detail="bad last_changed")
+        return Poll("event", state, ts)        # action carries the mode name here
+
     def _service(self, domain: str, service: str, data: dict) -> bool:
         if not self.token:
             return False
@@ -86,6 +106,11 @@ class HAClient:
         if not ENTITY_RE.match(entity):
             return False
         return self._service("input_boolean", "turn_off", {"entity_id": entity})
+
+    def set_select(self, entity: str, option: str) -> bool:
+        if not ENTITY_RE.match(entity) or option not in ("off", "spare", "away"):
+            return False
+        return self._service("input_select", "select_option", {"entity_id": entity, "option": option})
 
     def notify(self, service: str, message: str) -> bool:
         if not ENTITY_RE.match(service) or not service.startswith("notify."):

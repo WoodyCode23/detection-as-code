@@ -55,27 +55,19 @@ def test_text_grep():
     assert not hits, hits
 
 
-# The one exception: sysstats.py reads this computer's memory, CPU and GPU numbers through ctypes (GlobalMemoryStatusEx,
-# GetSystemTimes, NVML). It is the only file that may import ctypes, and it may not import anything else on the list.
-CTYPES_USER = Path(console.__file__).resolve().parent / "sysstats.py"
-
-
+# The console imports no ctypes at all. Host numbers come from hoststats/ (read-only, the only measuring code in the repo),
+# the apps list comes from nightops-out/apps-running.json written by the controller, and window handling lives in nightops/apps.py.
 def test_forbidden_modules_not_imported():
     bad = []
     for p in FILES:
-        allowed = {"ctypes"} if p == CTYPES_USER else set()
-        bad += [f"{p.name} imports {m}" for m in sorted((_imports(_tree(p)) & FORBIDDEN_MODULES) - allowed)]
+        bad += [f"{p.name} imports {m}" for m in sorted(_imports(_tree(p)) & FORBIDDEN_MODULES)]
     assert not bad, bad
 
 
-def test_ctypes_is_used_only_by_sysstats_and_only_for_read_only_system_information():
-    users = [p.name for p in FILES if "ctypes" in _imports(_tree(p))]
-    assert users == ["sysstats.py"]
-    t = _tree(CTYPES_USER)
-    names = {n.attr for n in ast.walk(t) if isinstance(n, ast.Attribute)}
-    assert names >= {"GlobalMemoryStatusEx", "GetSystemTimes"}
-    assert not names & {"CreateProcessW", "ShellExecuteW", "WinExec", "system", "popen", "LoadLibraryW", "VirtualAlloc", "CreateRemoteThread"}
-    assert "nvidia-smi" not in CTYPES_USER.read_text(encoding="utf-8")  # no shelling out to a tool, ever
+def test_the_console_uses_no_ctypes_and_the_stats_shim_only_reexports():
+    assert [p.name for p in FILES if "ctypes" in _imports(_tree(p))] == []
+    shim = Path(console.__file__).resolve().parent / "sysstats.py"
+    assert {m for m in _imports(_tree(shim))} == {"hoststats"}
 
 
 def _full_names(tree):

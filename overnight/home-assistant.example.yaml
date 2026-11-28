@@ -7,6 +7,21 @@ input_boolean:
     name: PC overnight models
     icon: mdi:brain
 
+# Optional run-mode selector. Set home_assistant.mode_entity in overnight/config.yaml to use it.
+#   off   : nothing runs
+#   spare : models run on spare capacity until you switch it off (apps, power plan and keep-awake are not touched)
+#   away  : closes the apps ticked in the console, runs the full plan, restores everything at the end time
+# The boolean above keeps working: on means away.
+input_select:
+  pc_run_mode:
+    name: PC run mode
+    options:
+      - "off"
+      - "spare"
+      - "away"
+    initial: "off"
+    icon: mdi:sleep
+
 input_text:
   pc_overnight_status:
     name: PC overnight status
@@ -40,8 +55,16 @@ automation:
         target:
           entity_id: input_boolean.pc_overnight_models
 
+# Example: a dashboard or Z-Wave button picks the mode (PLACEHOLDER entity ids as above):
+#   - action: input_select.select_option
+#     target:
+#       entity_id: input_select.pc_run_mode
+#     data:
+#       option: "spare"
+
 # A dashboard card showing the status the PC writes back:
 #   type: entities
 #   entities:
 #     - input_boolean.pc_overnight_models
+#     - input_select.pc_run_mode
 #     - input_text.pc_overnight_status

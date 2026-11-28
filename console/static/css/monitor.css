@@ -257,3 +257,6 @@ body.m-page .tabbar, .tabbar { grid-template-columns: repeat(6, 1fr); }
   .m-frame, .live-dot, .live-tick, .cell.running, .chg, .chart .draw { animation: none !important; }
   body.m-page::after { transform: perspective(540px) rotateX(63deg); }
 }
+
+.hd-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.hd-modes .m-link[aria-pressed="true"] { color: var(--m-cyan); background: rgba(47, 230, 255, 0.12); }

@@ -89,6 +89,19 @@ def cmd_status(args) -> int:
     return 0
 
 
+def make_spare_gate(settings: Settings, reg):
+    """The headroom gate for `worker --spare`: thresholds from <out>/spare.json, numbers from hoststats, sizes from the lineup."""
+    import yaml
+    from hoststats.probe import HostProbe
+
+    from .config import PKG_DIR
+    from .spare import SpareConfig, SpareGate
+    lp = PKG_DIR / "model-lineup.yaml"
+    doc = yaml.safe_load(lp.read_text(encoding="utf-8")) if lp.is_file() else {}
+    lineup = {m["tag"]: m for m in (doc or {}).get("models", []) if isinstance(m, dict) and "tag" in m}
+    return SpareGate(SpareConfig.load(settings.results.parent), HostProbe(), lineup=lineup, registry=reg)
+
+
 def cmd_worker(args) -> int:
     settings, reg, scenarios = _settings(args), _registry(args), load_scenarios()
     if args.name not in settings.workers:
@@ -103,8 +116,14 @@ def cmd_worker(args) -> int:
             print(str(exc), file=sys.stderr)
             return 2
     stop_file = _out_dir(settings) / f"stop-{args.name}.flag"
+    spare = None
+    if args.spare:
+        if until is not None:
+            print("--spare runs until stopped; do not combine it with --until", file=sys.stderr)
+            return 2
+        spare = make_spare_gate(settings, reg)
     worker = Worker(settings.workers[args.name], settings, reg, scenarios, queue, results_store(settings.results),
-                    until=until, stop_file=stop_file)
+                    until=until, stop_file=stop_file, spare=spare)
     summary = worker.run(follow=args.follow, max_jobs=args.max_jobs)
     print(f"worker {args.name}: ran {summary.ran}, yielded {summary.yielded}, failed {summary.failed}"
           + (f", stopped: {summary.stopped}" if summary.stopped else "") + f"; queue {queue.counts()}")
@@ -262,6 +281,7 @@ def main(argv=None) -> int:
     p.add_argument("--follow", action="store_true", help="keep waiting for work and for the window instead of exiting")
     p.add_argument("--max-jobs", type=int)
     p.add_argument("--until", metavar="HH:MM", help="overnight override: ignore the worker's window, claim jobs until this local time, finish the current one, exit")
+    p.add_argument("--spare", action="store_true", help="spare capacity mode: no end time, only jobs that fit the free memory now, yields whenever the PC is needed")
     p.set_defaults(func=cmd_worker)
 
     p = sub.add_parser("grade", help="judge the stated reasons (scripted, or a registry model that is not the model under test)")

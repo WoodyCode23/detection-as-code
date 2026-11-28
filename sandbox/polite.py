@@ -16,14 +16,95 @@ us yield, so another client's model is never touched. Waits use jitter so two gu
 
 from __future__ import annotations
 
+import json
 import random
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .agent.loop import Yield
 from .backends.base import BackendError
 from .backends.http import request_json
 from .clock import SystemClock, TimeWindow, parse_windows
+from .live import write_atomic
+
+_KEEP_RE = re.compile(r"^(-?\d+(?:\.\d+)?)\s*(ms|s|m|h)?$")
+_KEEP_UNIT = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, None: 1}
+
+
+def keepalive_seconds(text, default: float = 300.0) -> float | None:
+    """Ollama's keep_alive ("5m", "30m", "1h", 300, -1) in seconds. None means it never expires (negative values)."""
+    if isinstance(text, (int, float)):
+        return None if text < 0 else float(text)
+    m = _KEEP_RE.match(str(text or "").strip())
+    if not m:
+        return default
+    n = float(m.group(1))
+    return None if n < 0 else n * _KEEP_UNIT[m.group(2)]
+
+
+class LoadStore:
+    """The models THIS worker loaded, kept in a small file so a restart still knows them.
+
+    Entry: {model, host, loaded_at (epoch), keep_alive_s (null = never expires)}. A resident model counts as ours only
+    while a recorded load for the same host is inside its keep_alive window. Entries go when Ollama stops listing the
+    model. A model is never ours just because its name looks familiar."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+
+    def _read(self) -> list[dict]:
+        try:
+            doc = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        rows = doc.get("loads") if isinstance(doc, dict) else None
+        out = []
+        for r in rows if isinstance(rows, list) else []:
+            if isinstance(r, dict) and isinstance(r.get("model"), str) and isinstance(r.get("host"), str)                     and isinstance(r.get("loaded_at"), (int, float)) and (r.get("keep_alive_s") is None or isinstance(r.get("keep_alive_s"), (int, float))):
+                out.append({"model": r["model"], "host": r["host"], "loaded_at": float(r["loaded_at"]), "keep_alive_s": r.get("keep_alive_s")})
+        return out
+
+    def _write(self, rows: list[dict]) -> None:
+        try:
+            write_atomic(self.path, {"loads": rows})
+        except OSError:
+            pass
+
+    @staticmethod
+    def _valid(r: dict, now: float) -> bool:
+        ka = r["keep_alive_s"]
+        return ka is None or now < r["loaded_at"] + ka
+
+    def live_models(self, host: str, now: float) -> set[str]:
+        return {r["model"] for r in self._read() if r["host"] == host and self._valid(r, now)}
+
+    def record(self, host: str, model: str, now: float, keep_alive_s: float | None) -> None:
+        rows = [r for r in self._read() if not (r["host"] == host and r["model"] == model)]
+        rows.append({"model": model, "host": host, "loaded_at": now, "keep_alive_s": keep_alive_s})
+        self._write(rows)
+
+    def touch(self, host: str, model: str, now: float) -> None:
+        rows, hit = self._read(), False
+        for r in rows:
+            if r["host"] == host and r["model"] == model and self._valid(r, now):
+                r["loaded_at"], hit = now, True
+        if hit:
+            self._write(rows)
+
+    def prune(self, host: str, resident: set[str], now: float) -> None:
+        """Drop entries for this host whose model is no longer listed, or whose window has passed."""
+        rows = self._read()
+        keep = [r for r in rows if r["host"] != host or (r["model"] in resident and self._valid(r, now))]
+        if len(keep) != len(rows):
+            self._write(keep)
+
+    def forget(self, host: str, model: str) -> None:
+        rows = self._read()
+        keep = [r for r in rows if not (r["host"] == host and r["model"] == model)]
+        if len(keep) != len(rows):
+            self._write(keep)
 
 
 @dataclass
@@ -54,14 +135,22 @@ class Turn:
 
 
 class PoliteGuest:
-    def __init__(self, host: str, cfg: PoliteConfig, http: Callable = request_json, clock=None, rng: random.Random | None = None):
+    def __init__(self, host: str, cfg: PoliteConfig, http: Callable = request_json, clock=None, rng: random.Random | None = None,
+                 store: LoadStore | None = None):
         self.host = host.rstrip("/")
         self.cfg = cfg
         self.http = http
         self.clock = clock or SystemClock()
         self.rng = rng or random.Random()
         self.quiet: list[TimeWindow] = parse_windows(cfg.quiet_hours)
+        self.store = store
         self.loaded_by_us: set[str] = set()
+        self._touched = 0.0
+        if store is not None:
+            self.loaded_by_us = store.live_models(self.host, self._wall())
+
+    def _wall(self) -> float:
+        return self.clock.now().timestamp()
 
     # -- observations ---------------------------------------------------
     def resident(self) -> tuple[list[str], float]:
@@ -71,7 +160,12 @@ class PoliteGuest:
         took = self.clock.monotonic() - t0
         names = [m.get("name") or m.get("model") or "?" for m in data.get("models", [])]
         # Forget models that have left memory, so a later client's copy is never mistaken for ours.
-        self.loaded_by_us &= set(names)
+        if self.store is not None:
+            now = self._wall()
+            self.loaded_by_us = self.store.live_models(self.host, now) & set(names)
+            self.store.prune(self.host, set(names), now)
+        else:
+            self.loaded_by_us &= set(names)
         return names, took
 
     def in_quiet_hours(self) -> TimeWindow | None:
@@ -104,11 +198,13 @@ class PoliteGuest:
         return ""
 
     # -- the entry points the worker uses --------------------------------
-    def wait_for_turn(self, model: str, on_wait=None) -> Turn:
-        """Block until the GPU is ours to use, or give up after max_wait_seconds.
+    def wait_for_turn(self, model: str, on_wait=None, should_stop=None) -> Turn:
+        """Block until the GPU is ours to use, or give up after max_wait_seconds (or when should_stop() says so).
         on_wait(reason, seconds_until_next_check) is called before every sleep, so a monitor can show the wait."""
         waited = 0.0
         while True:
+            if should_stop is not None and should_stop():
+                return Turn(False, waited, "stop requested")
             reason = self.blocker(model)
             if not reason:
                 # Settle: look again a few seconds later, so we do not race a request that is just starting.
@@ -133,8 +229,18 @@ class PoliteGuest:
         reason = self.blocker(model)
         if reason:
             raise Yield(reason)
+        self.touch(model)
 
-    def note_started(self, model: str, resident_before: list[str]) -> None:
+    def touch(self, model: str, every_s: float = 30.0) -> None:
+        """Our model was just used: its keep_alive window starts again (Ollama does the same on every request)."""
+        if self.store is None or model not in self.loaded_by_us:
+            return
+        now = self._wall()
+        if now - self._touched >= every_s:
+            self._touched = now
+            self.store.touch(self.host, model, now)
+
+    def note_started(self, model: str, resident_before: list[str], keep_alive_s: float | None = 300.0) -> None:
         """After the first model call: if nothing was resident before and our model is now, we loaded it."""
         if not resident_before:
             try:
@@ -143,6 +249,8 @@ class PoliteGuest:
                 return
             if model in names:
                 self.loaded_by_us.add(model)
+                if self.store is not None:
+                    self.store.record(self.host, model, self._wall(), keep_alive_s)
 
     def release(self, model: str) -> bool:
         """Unload a model, but only one we loaded and only if nothing else is resident. Returns True if sent."""
@@ -159,4 +267,6 @@ class PoliteGuest:
         except BackendError:
             return False
         self.loaded_by_us.discard(model)
+        if self.store is not None:
+            self.store.forget(self.host, model)
         return True
