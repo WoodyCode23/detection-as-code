@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DAC Console</title>
+<meta name="description" content="Local review and management console for the detection-as-code repository">
+<meta name="theme-color" content="#04070b">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DAC">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<a class="skip" href="#app">Skip to content</a>
+<header class="top" id="top">
+  <div class="top-row">
+    <button class="back" id="back" type="button" aria-label="Back" hidden>Back</button>
+    <a class="brand" href="#/overview">DAC<span>Console</span></a>
+    <span class="chip demo" id="demo-chip" hidden>Demo data</span>
+    <nav class="nav" id="nav" aria-label="Sections"></nav>
+  </div>
+  <div class="floor" aria-hidden="true"></div>
+  <div class="glow-rule" aria-hidden="true"></div>
+</header>
+<div class="banner" id="banner" role="alert" hidden></div>
+<main id="app" tabindex="-1"></main>
+<nav class="tabbar" id="tabbar" aria-label="Main"></nav>
+<div class="sheet" id="sheet" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="/js/app.js"></script>
+<noscript><p class="noscript">The console needs JavaScript.</p></noscript>
+</body>
+</html>

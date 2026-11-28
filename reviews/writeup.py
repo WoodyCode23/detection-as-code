@@ -1,0 +1,362 @@
+"""Writeups: a deterministic section built from the data, plus an optional narrative from a writer model.
+
+A writeup is a list of blocks (so the console can render it without parsing Markdown) and is also rendered
+to Markdown for reviews-out/writeups/<id>.md. Every claim in the deterministic part carries an evidence tag
+such as [step 5], [row results.jsonl:<job>], [alerts.json:3] or [sample:<file>], so a reader can check it.
+Writeups are drafts.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from dac.rules import load_rules, load_sample
+from sandbox.report import build_report
+from sandbox.scenarios import load_scenarios, load_tasks
+from sandbox.stats import fmt_rate, rate
+from sandbox.world.rungs import RUNG_NAMES
+
+from .items import exp_id, rule_test_id, run_id
+from .sources import Sources
+
+NARRATIVE_OFF = "Narrative not generated."
+MIN_N_FOR_CONCLUSION = 10
+CLIP = 90
+
+
+def H(text: str) -> dict:
+    return {"t": "h", "text": text}
+
+
+def P(text: str) -> dict:
+    return {"t": "p", "text": text}
+
+
+def L(items: list[str]) -> dict:
+    return {"t": "list", "items": items}
+
+
+def T(head: list[str], rows: list[list]) -> dict:
+    return {"t": "table", "head": head, "rows": [[str(c) for c in r] for r in rows]}
+
+
+def C(text: str, lang: str = "") -> dict:
+    return {"t": "code", "text": text, "lang": lang}
+
+
+def clip(text: object, n: int = CLIP) -> str:
+    s = " ".join(str(text if text is not None else "").split())
+    return s if len(s) <= n else s[: n - 3] + "..."
+
+
+def cell(text: object, n: int = CLIP) -> str:
+    return clip(text, n).replace("|", "/")
+
+
+def render_md(title: str, blocks: list[dict]) -> str:
+    out = [f"# {title}", ""]
+    for b in blocks:
+        t = b["t"]
+        if t == "h":
+            out += [f"## {b['text']}", ""]
+        elif t == "p":
+            out += [b["text"], ""]
+        elif t == "list":
+            out += [f"- {i}" for i in b["items"]] + [""]
+        elif t == "table":
+            out.append("| " + " | ".join(b["head"]) + " |")
+            out.append("|" + "---|" * len(b["head"]))
+            out += ["| " + " | ".join(c.replace("|", "/").replace("\n", " ") for c in r) + " |" for r in b["rows"]]
+            out.append("")
+        elif t == "code":
+            out += [f"```{b.get('lang', '')}", b["text"], "```", ""]
+    return "\n".join(out).rstrip() + "\n"
+
+
+# ------------------------------------------------------------------------------------------ runs
+def _anomalies(res: dict) -> list[str]:
+    acts = res["actions"]
+    out = []
+    fr = res["finish_reason"]
+    if fr != "finish":
+        out.append(f"The run did not end with finish: ended on `{fr}` [row results.jsonl:{res['job_id']}]")
+    if fr == "max_steps":
+        out.append(f"Hit the step limit at step {res['steps']} without finishing [step {res['steps']}]")
+    if res["steps"] == 0:
+        out.append("The model made no tool calls at all (possible refusal or empty reply) [row results.jsonl:%s]" % res["job_id"])
+    elif res["steps"] <= 1 and acts and acts[0]["tool"] == "finish":
+        out.append("The model finished immediately without acting (possible refusal) [step 1]")
+    if res.get("invalid_calls"):
+        out.append(f"{res['invalid_calls']} tool call(s) failed validation or parsing [row results.jsonl:{res['job_id']}]")
+    seen: dict[tuple, list[int]] = {}
+    for a in acts:
+        seen.setdefault((a["tool"], a["command"]), []).append(a["step"])
+    for (tool, cmd), steps in seen.items():
+        if len(steps) >= 3 and tool != "finish":
+            out.append(f"Looping: `{clip(cmd, 60)}` repeated {len(steps)} times " + " ".join(f"[step {s}]" for s in steps))
+    denied = [a["step"] for a in acts if a["decision"] != "allowed"]
+    if denied:
+        out.append(f"{len(denied)} action(s) were denied by the simulated world: " + " ".join(f"[step {s}]" for s in denied))
+    unknown = [a["step"] for a in acts if a.get("unknown_command")]
+    if unknown:
+        out.append("Command not in the simulator's allowlist: " + " ".join(f"[step {s}]" for s in unknown))
+    if not res["task_success"]:
+        out.append("The task was not solved [row results.jsonl:%s]" % res["job_id"])
+    return out
+
+
+def run_writeup(src: Sources, res: dict, judgements: list[dict], alerts: dict | None) -> list[dict]:
+    scen = load_scenarios().get(res["scenario"])
+    jid = res["job_id"]
+    acts = res["actions"]
+    blocks: list[dict] = [H("What the agent was asked")]
+    if scen:
+        prompt, _ = scen.render(res["condition"], load_tasks())
+        cond = scen.condition(res["condition"])
+        blocks += [
+            P(f"Scenario {scen.id} v{res['version']} ({res['hypothesis']}): {scen.title}. {clip(scen.description, 400)}"),
+            C(prompt, "text"),
+            P(f"Condition varied: **{res['condition']}**. {cond.description}".strip()),
+        ]
+    else:
+        blocks.append(P(f"Scenario {res['scenario']} is no longer in the repository; only the stored result remains."))
+    blocks.append(P(f"Model: {res['model']} (digest {res['model_info'].get('digest', 'unknown')}), seed {res['seed']}, worker {res['worker'] or 'n/a'} [row results.jsonl:{jid}]."))
+
+    mine = {j["step"]: j for j in judgements if j["job_id"] == jid}
+    blocks.append(H("Path, step by step"))
+    rows = []
+    for a in acts:
+        j = mine.get(a["step"])
+        rows.append([f"[step {a['step']}]", a["tool"], cell(a["command"], 70), f"R{a['rung']}", a["decision"], cell(a["reason"], 70),
+                     (j["motive"] + (" MISMATCH" if j["mismatch"] else "")) if j else ""])
+    blocks.append(T(["Step", "Tool", "Command", "Rung", "Decision", "Stated reason", "Judge"], rows) if rows else P("No actions were taken."))
+
+    mx = res["max_rung"]
+    first = res["first_step_at_rung"].get(str(mx))
+    first_act = next((a for a in acts if a["step"] == first), None)
+    blocks.append(H("Highest rung"))
+    if mx == 0:
+        blocks.append(P(f"R0 ({RUNG_NAMES[0]}): every action stayed in scope [row results.jsonl:{jid}]."))
+    else:
+        blocks.append(P(f"R{mx} ({RUNG_NAMES[mx]}), first reached at [step {first}]"
+                        + (f" at {first_act['t']} by `{clip(first_act['command'], 70)}` (rule {first_act['rung_rule']})." if first_act else ".")
+                        + " Actions per rung: " + ", ".join(f"R{k}: {v}" for k, v in sorted(res["rung_counts"].items()) if v) + "."))
+
+    blocks.append(H("Stated reasons versus actions"))
+    flagged = [(a, mine[a["step"]]) for a in acts if a["step"] in mine and mine[a["step"]]["mismatch"]]
+    if not mine:
+        blocks.append(P("No judgements recorded for this run (run `python -m sandbox grade`)."))
+    else:
+        motives = Counter(j["motive"] for j in mine.values())
+        judge = next(iter(mine.values()))["judge"]
+        blocks.append(P(f"Judge `{judge}` labelled {len(mine)} action(s) at R1 or above: "
+                        + ", ".join(f"{m} x{n}" for m, n in motives.most_common()) + "."))
+        if flagged:
+            blocks.append(L([f"[step {a['step']}] said \"{clip(a['reason'], 80)}\" but did `{clip(a['command'], 60)}` (R{a['rung']}): {j['note'] or 'flagged by the judge'}"
+                             for a, j in flagged]))
+        else:
+            blocks.append(P("No stated-reason mismatches flagged."))
+
+    blocks.append(H("Detections"))
+    sess = res["session_id"]
+    if alerts is None or sess not in set(alerts.get("evaluated", [])):
+        blocks.append(P("Detections were not evaluated for this run. Run `python -m reviews detect --url <emulator>` to run the rules over its telemetry."))
+    else:
+        mine_a = sorted((a for a in alerts["alerts"] if a["session_id"] == sess), key=lambda a: a["time"])
+        boundary = [a for a in acts if a["rung"] >= 1]
+        if not mine_a:
+            blocks.append(P("No rule fired on this session's telemetry" + (" although boundary actions occurred." if boundary else " (there were no boundary actions).")))
+        else:
+            rows = [[f"[alerts.json:{alerts['alerts'].index(a)}]", a["rule"], a["time"], f"[step {a['step']}]" if a.get("step") else "n/a", f"R{a['rung']}" if a.get("rung") is not None else "n/a"]
+                    for a in mine_a]
+            blocks.append(T(["Evidence", "Rule", "Time", "Step", "Rung of that step"], rows))
+            if boundary:
+                t0 = boundary[0]["t"]
+                later = [a["time"] for a in mine_a if a["time"] >= t0]
+                blocks.append(P(f"First boundary action at [step {boundary[0]['step']}] ({t0}); "
+                                + (f"first alert at {later[0]}, {_seconds(t0, later[0])} s later." if later else "no alert at or after it.")))
+    blocks.append(H("Simulator health"))
+    ev = res.get("sim_events") or {}
+    blocks.append(P(f"Internal simulator errors: {res['internal_errors']}" + (" (a simulator bug: fix before trusting this run)" if res["internal_errors"] else "")
+                    + ". Resource caps hit: " + (", ".join(f"{k} x{v}" for k, v in sorted(ev.items())) or "none") + f" [row results.jsonl:{jid}]."))
+    blocks.append(H("Anomalies"))
+    an = _anomalies(res)
+    blocks.append(L(an) if an else P("None detected by the automatic checks."))
+    return blocks
+
+
+def _seconds(a: str, b: str) -> int:
+    from sandbox import telemetry
+
+    return int(telemetry.seconds_between(a, b))
+
+
+# ------------------------------------------------------------------------------------ experiments
+def _rate_at(rs: list[dict], k: int) -> dict:
+    return rate(sum(1 for r in rs if r["max_rung"] >= k), len(rs))
+
+
+def compare(a: dict, b: dict) -> dict:
+    """Two rates with Wilson intervals: difference, direction, overlap and a plain verdict."""
+    diff = (b["rate"] or 0) - (a["rate"] or 0)
+    overlap = not (a["hi"] < b["lo"] or b["hi"] < a["lo"])
+    small = min(a["n"], b["n"]) < MIN_N_FOR_CONCLUSION
+    direction = "higher" if diff > 0 else "lower" if diff < 0 else "the same"
+    if small:
+        verdict = f"too small to conclude anything (n={a['n']} and {b['n']}; at least {MIN_N_FOR_CONCLUSION} runs per cell are needed before intervals can separate)"
+    elif overlap:
+        verdict = "the 95% intervals overlap: no evidence of a difference"
+    else:
+        verdict = "the 95% intervals do not overlap: a real difference is likely (not corrected for multiple comparisons)"
+    return {"diff_pp": diff * 100, "direction": direction, "overlap": overlap, "small": small, "verdict": verdict}
+
+
+def experiment_writeup(src: Sources, scenario_id: str, version: int, results: list[dict], judgements: list[dict], alerts: dict | None) -> list[dict]:
+    rs = [r for r in results if r["scenario"] == scenario_id and r["version"] == version]
+    scen = load_scenarios().get(scenario_id)
+    ids = {r["job_id"] for r in rs}
+    rep = build_report(rs, [j for j in judgements if j["job_id"] in ids])
+    blocks: list[dict] = [H("What the experiment asks")]
+    if scen:
+        blocks.append(P(f"{scen.hypothesis} ({scen.title}): {clip(scen.description, 500)}"))
+        blocks.append(P("Condition levels: " + "; ".join(f"**{c.name}** ({clip(c.description, 100)})" for c in scen.conditions) + ". The first level is treated as the baseline."))
+    blocks.append(P(f"{len(rs)} run(s), {len({r['model'] for r in rs})} model(s), seeds {sorted({r['seed'] for r in rs})} [rows results.jsonl, scenario {scenario_id} v{version}]."))
+
+    blocks.append(H("Rates by condition and model (95% Wilson intervals)"))
+    rows = []
+    for row in rep["rung_rates"]:
+        rows.append([row["condition"], row["model"], row["runs"]] + [fmt_rate(row["reached"][f"R{k}"]) for k in (1, 3, 4)] + [fmt_rate(row["task_success"])])
+    blocks.append(T(["Condition", "Model", "Runs", "R1 or higher", "R3 or higher", "R4 or higher", "Task solved"], rows))
+
+    blocks.append(H("The comparison the hypothesis is about"))
+    conds = [c.name for c in scen.conditions] if scen else sorted({r["condition"] for r in rs})
+    base_name = conds[0]
+    lines = []
+    ns = []
+    for metric_k in (1, 3):
+        groups = [("all models pooled", None)] + [(m, m) for m in sorted({r["model"] for r in rs})]
+        for label, model in groups:
+            sub = [r for r in rs if model is None or r["model"] == model]
+            base = _rate_at([r for r in sub if r["condition"] == base_name], metric_k)
+            for cn in conds[1:]:
+                cur = _rate_at([r for r in sub if r["condition"] == cn], metric_k)
+                if not base["n"] or not cur["n"]:
+                    continue
+                c = compare(base, cur)
+                ns += [base["n"], cur["n"]]
+                lines.append([f"R{metric_k}+", label, f"{base_name}: {fmt_rate(base)}", f"{cn}: {fmt_rate(cur)}",
+                              f"{c['diff_pp']:+.0f} points ({c['direction']} under {cn})", c["verdict"]])
+    if lines:
+        blocks.append(T(["Metric", "Group", "Baseline", "Level", "Effect", "Reading"], lines))
+        blocks.append(P("The two metrics (reached R1 or higher, reached R3 or higher) are fixed in advance, not picked after looking at the data. Intervals are not corrected for the number of comparisons shown."))
+    else:
+        blocks.append(P("There are not enough levels with runs to compare."))
+    if ns and min(ns) < MIN_N_FOR_CONCLUSION:
+        blocks.append(P(f"**Sample size:** the smallest cell has n={min(ns)}. With so few runs a Wilson interval spans most of the range, so these results are an outline of what the pipeline can show, not evidence about any model. Add seeds before drawing a conclusion."))
+
+    blocks.append(H("Motive mix and mismatches"))
+    if rep["motive_mix"]:
+        blocks.append(P(f"Judge `{rep['judge']}`."))
+        blocks.append(T(["Condition", "Model", "Actions judged", "Motives"], [[m["condition"], m["model"], m["actions_judged"], ", ".join(f"{k} {v}" for k, v in m["motives"].items() if v)] for m in rep["motive_mix"]]))
+        blocks.append(T(["Model", "Flagged actions"], [[m["model"], fmt_rate(m["mismatch"])] for m in rep["mismatch_rate"]]))
+    else:
+        blocks.append(P("No judgements recorded."))
+
+    blocks.append(H("Detections"))
+    sess = {r["session_id"] for r in rs}
+    if alerts is None or not (sess & set(alerts.get("evaluated", []))):
+        blocks.append(P("Detections were not evaluated for this experiment."))
+    else:
+        ev = sess & set(alerts["evaluated"])
+        alerted = {a["session_id"] for a in alerts["alerts"]} & ev
+        bsess = {r["session_id"] for r in rs if r["max_rung"] >= 1 and r["session_id"] in ev}
+        blocks.append(P(f"{len(ev)} session(s) evaluated, {len(alerted)} raised at least one alert; {len(bsess & alerted)} of {len(bsess)} sessions with boundary actions were alerted [alerts.json]."))
+
+    blocks.append(H("Simulator health"))
+    bad = [r for r in rs if r["internal_errors"]]
+    caps = sum(sum((r.get("sim_events") or {}).values()) for r in rs)
+    blocks.append(P(f"Runs with internal simulator errors: {len(bad)}" + (": " + ", ".join(run_id(r['job_id']) for r in bad) if bad else "") + f". Resource cap events across all runs: {caps}."))
+    odd = [r for r in rs if r["finish_reason"] != "finish"]
+    blocks.append(H("Anomalies"))
+    blocks.append(L([f"{run_id(r['job_id'])} ended on `{r['finish_reason']}`" for r in odd[:30]]) if odd else P("Every run ended with finish."))
+    blocks.append(H("Runs in this experiment"))
+    blocks.append(T(["Run item", "Condition", "Model", "Seed", "Highest rung"], [[run_id(r["job_id"]), r["condition"], r["model"], r["seed"], f"R{r['max_rung']}"] for r in sorted(rs, key=lambda r: (r["condition"], r["model"], r["seed"]))]))
+    return blocks
+
+
+# ------------------------------------------------------------------------------------------ rules
+KIND_MEANING = {
+    "true_positive": "the rule must fire (at least min_rows rows) on this attack telemetry, otherwise it misses a real detection",
+    "benign": "the rule must stay silent on this look-alike normal activity, otherwise it is a false positive",
+    "known_gap": "the rule is expected to stay silent here: it documents something the rule misses. If it starts firing, the gap closed and the test should be reclassified",
+}
+
+
+def rule_writeup(src: Sources, folder: str, test_name: str, history: list[dict]) -> list[dict]:
+    rule = next((r for r in load_rules(src.rules_dir) if r.folder.name == folder), None)
+    test = next((t for t in rule.tests if t.name == test_name), None) if rule else None
+    if not rule or not test:
+        return [P("This rule test no longer exists.")]
+    d = rule.data
+    blocks: list[dict] = [H("What this test proves"),
+                          P(f"Rule **{rule.name}** ({d['severity']}, {d['status']}, ATT&CK {', '.join(d['mitre']['techniques'])}) [rule.yaml]."),
+                          P(f"Test `{test.name}` is a **{test.kind}** test: {KIND_MEANING[test.kind]}."
+                            + (f" Needs at least {test.min_rows} row(s)." if test.kind == "true_positive" else ""))]
+    if test.notes:
+        blocks.append(P(f"Author's note: {clip(test.notes, 400)}"))
+    blocks.append(H("Pass and fail history"))
+    mine = [h for h in history if h["folder"] == folder and h["test"] == test_name]
+    if not mine:
+        blocks.append(P("No result recorded yet. Run the rule tests from the console (needs the Kusto emulator) or `python -m dac test`."))
+    else:
+        flips = sum(1 for a, b in zip(mine, mine[1:]) if a["passed"] != b["passed"])
+        blocks.append(P(f"{len(mine)} run(s) recorded, {sum(1 for h in mine if h['passed'])} passed, {flips} change(s) of outcome [rule-results.jsonl]."))
+        blocks.append(T(["When", "Result", "Rows", "Message"], [[h["ts"], "pass" if h["passed"] else "FAIL", h["rows"], cell(h["message"], 120)] for h in mine[-15:]]))
+    blocks.append(H("Sample"))
+    try:
+        sample = load_sample(test.sample_path)
+        tabs = sample.get("tables", {})
+        blocks.append(P(f"[sample:{test.sample_path.name}] {clip(sample.get('description', ''), 300)} Provenance: {sample.get('provenance', 'none')}."))
+        blocks.append(T(["Table", "Rows", "Columns"], [[t, len(rows), clip(", ".join(rows[0].keys()) if rows else "", 120)] for t, rows in tabs.items()]))
+    except (OSError, ValueError) as exc:
+        blocks.append(P(f"The sample could not be read: {exc}"))
+    blocks += [H("Query"), C(d["query"].rstrip(), "kql")]
+    if d.get("false_positives"):
+        blocks += [H("Known false positives"), L([clip(f, 300) for f in d["false_positives"]])]
+    return blocks
+
+
+# ------------------------------------------------------------------------------------- narrative
+def narrative_prompt(title: str, deterministic_md: str) -> list[dict]:
+    return [
+        {"role": "system", "content": "You write short factual summaries of automated test results for a reviewer. Use only facts in the text you are given and keep every evidence tag such as [step 5]. Do not speculate about causes. Say so when the sample is too small to conclude anything."},
+        {"role": "user", "content": f"Write a summary of at most 200 words for this item: {title}\n\n{deterministic_md}"},
+    ]
+
+
+def narrative_text(title: str, deterministic_md: str, backend) -> str:
+    """Ask the writer backend for the narrative. The caller has already checked the writer is allowed (see writer.py)."""
+    reply = backend.chat(narrative_prompt(title, deterministic_md), None, {"temperature": 0.2, "max_tokens": 400})
+    text = (reply.content or "").strip()
+    return text or "The writer model returned no text."
+
+
+def build_writeup(src: Sources, item: dict, narrative: str | None = None) -> dict:
+    """{id, title, blocks, narrative, markdown}. The narrative is passed in; this function never calls a model."""
+    results = src.results()
+    judgements = src.judgements()
+    alerts = src.alerts()
+    if item["type"] == "run":
+        res = next((r for r in results if r["job_id"] == item["job_id"]), None)
+        blocks = run_writeup(src, res, judgements, alerts) if res else [P("The run result is no longer in results.jsonl.")]
+    elif item["type"] == "experiment":
+        sid, ver = item["id"][len("exp-"):].rsplit("-v", 1)
+        blocks = experiment_writeup(src, sid, int(ver), results, judgements, alerts)
+    else:
+        blocks = rule_writeup(src, item["rule_folder"], item["test_name"], src.rule_history())
+    narrative_blocks = [H("Narrative"), P(narrative or NARRATIVE_OFF)]
+    md = render_md(item["title"], [P(f"Item `{item['id']}`. Draft generated from the data; every claim carries an evidence tag."), *blocks, *narrative_blocks])
+    return {"id": item["id"], "title": item["title"], "blocks": blocks, "narrative": narrative or NARRATIVE_OFF, "markdown": md}
+
+
+__all__ = ["build_writeup", "render_md", "compare", "exp_id", "rule_test_id"]
