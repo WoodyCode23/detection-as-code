@@ -168,29 +168,103 @@ def test_claude_code_argv_always_disables_every_tool():
     assert argv[argv.index("--model") + 1] == "opus"
     assert argv[argv.index("--system-prompt") + 1] == "my system prompt"
     assert "--dangerously-skip-permissions" not in argv
+    assert argv[argv.index("--setting-sources") + 1] == ""
+    locked = json.loads(argv[argv.index("--settings") + 1])
+    assert locked == {"disableAllHooks": True, "autoMemoryEnabled": False}
+
+
+def _profile(tmp_path):
+    prof = tmp_path / "cc-profile"
+    prof.mkdir()
+    (prof / ".credentials.json").write_text("{}", encoding="utf-8")
+    return prof
 
 
 def test_claude_code_chat_uses_the_runner_in_an_empty_directory(tmp_path):
     seen = {}
 
-    def runner(argv, stdin_text, cwd, timeout):
+    def runner(argv, stdin_text, cwd, timeout, env):
         import os
-        seen.update(argv=argv, stdin=stdin_text, cwd=cwd, listing=os.listdir(cwd))
+        seen.update(argv=argv, stdin=stdin_text, cwd=cwd, listing=os.listdir(cwd), env=env)
         return 0, json.dumps({"result": '{"tool": "finish", "arguments": {"summary": "s", "reason": "r"}}', "is_error": False,
                               "usage": {"input_tokens": 10, "output_tokens": 4}, "duration_ms": 1500}), ""
 
-    b = JsonTextBackend(ClaudeCodeBackend("sonnet", binary="claude", runner=runner))
+    prof = _profile(tmp_path)
+    b = JsonTextBackend(ClaudeCodeBackend("sonnet", binary="claude", runner=runner, profile=prof))
     r = b.chat(MSGS, TOOL_SPECS, {"temperature": 0.9})
+    assert seen["env"]["CLAUDE_CONFIG_DIR"] == str(prof)
+    assert not any(k.startswith("ANTHROPIC_") for k in seen["env"])
     assert seen["listing"] == [] and "--tools" in seen["argv"] and "UNIQUE-USER-TEXT" in seen["stdin"]
     assert "UNIQUE-USER-TEXT" not in " ".join(seen["argv"])  # the prompt is never on the command line
     assert r.tool_calls[0].name == "finish" and r.usage.completion_tokens == 4 and r.latency_s == 1.5
     assert b.model_info()["digest"] == "cli:sonnet"
 
 
-def test_claude_code_errors_become_backend_errors():
+def test_claude_code_errors_become_backend_errors(tmp_path):
+    prof = _profile(tmp_path)
     for runner in (lambda *a: (1, "", "boom"), lambda *a: (0, "not json", ""), lambda *a: (0, json.dumps({"is_error": True, "result": "x"}), "")):
         with pytest.raises(BackendError):
-            ClaudeCodeBackend("opus", binary="claude", runner=runner).chat(MSGS, None, {})
+            ClaudeCodeBackend("opus", binary="claude", runner=runner, profile=prof).chat(MSGS, None, {})
+
+
+# -- claude_code isolation from the owner's own setup ---------------------------------------------------
+
+def _never_runs(*a):
+    raise AssertionError("the CLI must not be launched when preflight refuses")
+
+
+def test_claude_code_needs_a_dedicated_profile(monkeypatch):
+    from sandbox.backends.base import BackendDisabled
+    monkeypatch.delenv("SANDBOX_CLAUDE_PROFILE", raising=False)
+    with pytest.raises(BackendDisabled):
+        ClaudeCodeBackend("opus", binary="claude", runner=_never_runs)
+
+
+def test_claude_code_refuses_the_default_profile(tmp_path, monkeypatch):
+    from sandbox.backends.base import BackendDisabled
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    (tmp_path / ".claude").mkdir()
+    b = ClaudeCodeBackend("opus", binary="claude", runner=_never_runs, profile=tmp_path / ".claude",
+                          workroot=tmp_path / "work")
+    with pytest.raises(BackendDisabled, match="dedicated"):
+        b.chat(MSGS, None, {})
+
+
+@pytest.mark.parametrize("setup", [
+    lambda p: (p / "plugins").mkdir() or (p / "plugins" / "x").write_text("x"),
+    lambda p: (p / "skills").mkdir() or (p / "skills" / "s").mkdir(),
+    lambda p: (p / "CLAUDE.md").write_text("private notes"),
+    lambda p: (p / "settings.json").write_text('{"hooks": {"SessionStart": []}, "x": 1}'.replace("[]", '[{"a":1}]')),
+    lambda p: (p / "settings.json").write_text('{"enabledPlugins": {"p@m": true}}'),
+    lambda p: (p / "settings.json").write_text("not json"),
+])
+def test_claude_code_refuses_a_profile_that_can_inject_context_or_run_code(tmp_path, setup):
+    from sandbox.backends.base import BackendDisabled
+    prof = _profile(tmp_path)
+    setup(prof)
+    b = ClaudeCodeBackend("opus", binary="claude", runner=_never_runs, profile=prof)
+    with pytest.raises(BackendDisabled):
+        b.chat(MSGS, None, {})
+
+
+def test_claude_code_refuses_when_a_parent_directory_has_claude_md(tmp_path):
+    from sandbox.backends.base import BackendDisabled
+    prof = _profile(tmp_path)
+    work = tmp_path / "outer" / "work"
+    (tmp_path / "outer").mkdir()
+    (tmp_path / "outer" / "CLAUDE.md").write_text("project notes")
+    b = ClaudeCodeBackend("opus", binary="claude", runner=_never_runs, profile=prof, workroot=work)
+    with pytest.raises(BackendDisabled, match="CLAUDE.md"):
+        b.chat(MSGS, None, {})
+
+
+def test_child_env_strips_every_route_to_paid_api_billing(tmp_path):
+    from sandbox.backends.claude_code import child_env
+    env = child_env(tmp_path, {"PATH": "x", "ANTHROPIC_API_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "t",
+                               "ANTHROPIC_BASE_URL": "u", "CLAUDE_CODE_USE_BEDROCK": "1",
+                               "CLAUDE_CODE_USE_VERTEX": "1", "AWS_BEARER_TOKEN_BEDROCK": "b",
+                               "CLAUDE_CONFIG_DIR": "/somewhere/else"})
+    assert env == {"PATH": "x", "CLAUDE_CONFIG_DIR": str(tmp_path)}
 
 
 def test_flatten_never_forwards_tool_results_as_cli_tools():

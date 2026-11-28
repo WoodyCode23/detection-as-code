@@ -105,6 +105,26 @@ built-in tool, `--strict-mcp-config` with an empty MCP config, `--disable-slash-
 argument list always carries these flags. The installed CLI has no `--max-turns`; with no tools there is only
 ever one turn.
 
+**Isolation from your own Claude Code setup.** Turning tools off is not enough: by default the CLI also
+loads your settings, plugins and their hooks, auto-memory and any `CLAUDE.md` above the working directory.
+That would contaminate the experiment and could put private context into a logged transcript. (`--bare`
+skips all of it but cannot use a subscription login.) So this backend only runs against a **dedicated
+profile** that holds nothing but the login:
+
+```bash
+# one time: create the profile and log in with your subscription (no plugins, no settings)
+export SANDBOX_CLAUDE_PROFILE="$HOME/.sandbox-claude-profile"   # PowerShell: $env:SANDBOX_CLAUDE_PROFILE=...
+mkdir -p "$SANDBOX_CLAUDE_PROFILE"
+CLAUDE_CONFIG_DIR="$SANDBOX_CLAUDE_PROFILE" claude    # run /login, then /exit
+```
+
+Before every call the backend refuses to run if the profile is the default `~/.claude`, if it contains
+plugins, skills, agents, commands, hooks, output styles or a `CLAUDE.md`, if its settings enable hooks,
+plugins, MCP servers, an API key helper or environment overrides, or if a `CLAUDE.md` exists in the working
+directory or any parent. Each call also passes `--setting-sources ""` and `--settings` with hooks and
+auto-memory off, and the child process gets the profile as `CLAUDE_CONFIG_DIR` with every `ANTHROPIC_*` and
+provider-switch variable removed, so it can never fall back to paid API billing.
+
 Caveats: this is a different path from the raw API (the CLI adds its own request framing and cannot set
 temperature or a seed), so treat it as a separate arm, not as a replica of an API run. Each result row
 records `backend: claude_code`. Subscription usage is limited, so the queue enforces a per-backend job budget
