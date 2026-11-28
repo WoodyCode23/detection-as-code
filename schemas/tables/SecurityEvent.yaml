@@ -30,3 +30,27 @@ columns:
   ObjectType: string
   AccessMask: string
   ProcessName: string
+  # 4624/4625 logon, 4720/4732 account and group changes
+  TargetUserName: string
+  TargetDomainName: string
+  TargetUserSid: string
+  TargetAccount: string
+  LogonType: int
+  LogonProcessName: string
+  AuthenticationPackageName: string
+  IpAddress: string
+  IpPort: string
+  WorkstationName: string
+  Status: string
+  SubStatus: string
+  FailureReason: string
+  MemberName: string
+  MemberSid: string
+  # 4697 service install, 4698 scheduled task (task XML is in EventData)
+  ServiceName: string
+  ServiceFileName: string
+  ServiceType: string
+  ServiceStartType: string
+  ServiceAccount: string
+  TaskName: string
+  EventData: string
