@@ -29,7 +29,7 @@ export class Unreachable extends Error {}
 let onOffline = () => {};
 export function setOfflineHandler(fn) { onOffline = fn; }
 
-export async function api(path, body) {
+export async function api(path, body, retried) {
   const opts = { credentials: "same-origin", cache: "no-store" };
   if (body !== undefined) {
     opts.method = "POST";
@@ -41,6 +41,12 @@ export async function api(path, body) {
   onOffline(false);
   let data = null;
   try { data = await r.json(); } catch (e) { data = null; }
+  // The console makes a new CSRF token each time it starts. A page opened before a restart still holds the old one:
+  // fetch the current token from the console (same origin only) and try once more, instead of failing every button.
+  if (r.status === 403 && body !== undefined && !retried && data && /csrf/i.test(data.error || "")) {
+    try { await loadSession(); } catch (e) { /* fall through to the error below */ }
+    if (state.csrf) return api(path, body, true);
+  }
   if (!r.ok) { const err = new Error((data && data.error) || `request failed (${r.status})`); err.status = r.status; throw err; }
   return data;
 }

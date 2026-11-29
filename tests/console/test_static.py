@@ -223,3 +223,9 @@ def test_monitor_js_helpers_run_in_node():
     out = json.loads(res.stdout)
     assert out["cells"] == ["done"] * 3 + ["censored", "failed", "running"] + ["pending"] * 4
     assert out["n"] == 20 and out["small"] == 18 and out["d1"] == "45 s" and out["d2"] == "2 h 05 min" and out["t"] == "02:05"
+
+
+def test_a_stale_csrf_token_is_refreshed_once_not_retried_forever():
+    util = (STATIC / "js" / "util.js").read_text(encoding="utf-8") if "STATIC" in globals() else open("console/static/js/util.js", encoding="utf-8").read()
+    assert "r.status === 403" in util and "/csrf/i.test" in util and "!retried" in util and "api(path, body, true)" in util
+    assert "await loadSession()" in util

@@ -6,7 +6,7 @@ var SHELL = [
   "/fonts/Orbitron.ttf", "/fonts/JetBrainsMono-400.woff2", "/fonts/JetBrainsMono-700.woff2", "/fonts/ChakraPetch-500.woff2", "/fonts/ChakraPetch-700.woff2", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"
 ];
 var CACHE_PREFIX = "dac-console-shell-";
-var CACHE_VERSION = "v7";
+var CACHE_VERSION = "v8";
 
 // "network-only": never touch the cache. "shell": network first, cache copy only for offline.
 // "pass": leave the request alone.
