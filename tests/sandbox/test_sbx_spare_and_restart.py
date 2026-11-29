@@ -460,3 +460,42 @@ def test_a_model_that_was_already_resident_is_not_claimed(tmp_path):
     g = guard_with_store(store, clock, ollama)
     g.note_started("x", ["x"], 1800)                       # someone else's copy was there first: not ours
     assert not store.exists() or json.loads(store.read_text())["loads"] == []
+
+
+def test_a_load_is_claimed_before_the_first_call_and_survives_while_loading(tmp_path):
+    """Seen live: the first reply had not come back yet when a spare-mode check or a sibling slot looked at /api/ps, so
+    the model we were loading was never recorded and was later treated as another client's for its whole keep_alive."""
+    clock = FakeClock(datetime(2026, 11, 28, 14, 0))
+    store = tmp_path / "live" / "desk.loads.json"
+    ollama = Ollama(clock)
+    g = guard_with_store(store, clock, ollama)
+    g.claim_load("m", [], 1800)                            # about to load m: ours from now on
+    assert g.blocker("m") == ""                            # a sibling slot checking while m loads: not a stranger, not pruned
+    assert {r["model"] for r in json.loads(store.read_text())["loads"]} == {"m"}
+    ollama.ps = ["m"]                                      # loaded
+    clock.advance(60)
+    again = guard_with_store(store, clock, ollama)         # restart
+    assert again.loaded_by_us == {"m"} and again.blocker("other") == ""
+
+
+def test_a_claim_for_a_load_that_never_happened_expires(tmp_path):
+    clock = FakeClock(datetime(2026, 11, 28, 14, 0))
+    store = tmp_path / "desk.loads.json"
+    ollama = Ollama(clock)
+    g = guard_with_store(store, clock, ollama)
+    g.claim_load("m", [], 1800)
+    clock.advance(200)                                     # past the load grace, never listed: the call failed
+    g.blocker("m")
+    assert json.loads(store.read_text())["loads"] == []
+    ollama.ps = ["m"]                                      # now someone else loads m
+    assert "another client's model is loaded: m" in guard_with_store(store, clock, ollama).blocker("x")
+
+
+def test_claim_does_not_take_a_model_that_was_already_resident(tmp_path):
+    clock = FakeClock(datetime(2026, 11, 28, 14, 0))
+    store = tmp_path / "desk.loads.json"
+    ollama = Ollama(clock)
+    ollama.ps = ["x"]
+    g = guard_with_store(store, clock, ollama)
+    g.claim_load("x", ["x"], 1800)
+    assert "x" not in g.loaded_by_us

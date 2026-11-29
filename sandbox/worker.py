@@ -377,6 +377,8 @@ class Worker:
                     used.append((guard, spec.model))
         try:
             resident_before = guard.resident()[0] if guard else []
+            if guard:
+                guard.claim_load(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
             backend = self.backend_factory(spec, job.spec.seed)
             info = self._model_info(spec, backend)
             calls = {"n": 0}

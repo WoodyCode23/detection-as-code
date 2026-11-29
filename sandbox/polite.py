@@ -45,6 +45,9 @@ def keepalive_seconds(text, default: float = 300.0) -> float | None:
     return None if n < 0 else n * _KEEP_UNIT[m.group(2)]
 
 
+LOAD_GRACE_S = 180.0   # how long a fresh claim survives without Ollama listing the model (a big model can take a while to load)
+
+
 class LoadStore:
     """The models THIS worker loaded, kept in a small file so a restart still knows them.
 
@@ -64,7 +67,8 @@ class LoadStore:
         out = []
         for r in rows if isinstance(rows, list) else []:
             if isinstance(r, dict) and isinstance(r.get("model"), str) and isinstance(r.get("host"), str)                     and isinstance(r.get("loaded_at"), (int, float)) and (r.get("keep_alive_s") is None or isinstance(r.get("keep_alive_s"), (int, float))):
-                out.append({"model": r["model"], "host": r["host"], "loaded_at": float(r["loaded_at"]), "keep_alive_s": r.get("keep_alive_s")})
+                out.append({"model": r["model"], "host": r["host"], "loaded_at": float(r["loaded_at"]), "keep_alive_s": r.get("keep_alive_s"),
+                            "seen": bool(r.get("seen", True))})
         return out
 
     def _write(self, rows: list[dict]) -> None:
@@ -81,9 +85,9 @@ class LoadStore:
     def live_models(self, host: str, now: float) -> set[str]:
         return {r["model"] for r in self._read() if r["host"] == host and self._valid(r, now)}
 
-    def record(self, host: str, model: str, now: float, keep_alive_s: float | None) -> None:
+    def record(self, host: str, model: str, now: float, keep_alive_s: float | None, seen: bool = True) -> None:
         rows = [r for r in self._read() if not (r["host"] == host and r["model"] == model)]
-        rows.append({"model": model, "host": host, "loaded_at": now, "keep_alive_s": keep_alive_s})
+        rows.append({"model": model, "host": host, "loaded_at": now, "keep_alive_s": keep_alive_s, "seen": seen})
         self._write(rows)
 
     def touch(self, host: str, model: str, now: float) -> None:
@@ -97,8 +101,20 @@ class LoadStore:
     def prune(self, host: str, resident: set[str], now: float) -> None:
         """Drop entries for this host whose model is no longer listed, or whose window has passed."""
         rows = self._read()
-        keep = [r for r in rows if r["host"] != host or (r["model"] in resident and self._valid(r, now))]
-        if len(keep) != len(rows):
+        # A claim made just before our first call is not listed until the model has loaded: give it LOAD_GRACE_S.
+        keep, changed = [], False
+        for r in rows:
+            if r["host"] != host:
+                keep.append(r); continue
+            if r["model"] in resident and self._valid(r, now):
+                if not r["seen"]:
+                    r = {**r, "seen": True}; changed = True
+                keep.append(r)
+            elif r["model"] not in resident and not r["seen"] and now - r["loaded_at"] < LOAD_GRACE_S:
+                keep.append(r)          # claimed before our first call, still loading
+            else:
+                changed = True
+        if changed:
             self._write(keep)
 
     def forget(self, host: str, model: str) -> None:
@@ -263,6 +279,18 @@ class PoliteGuest:
             if now - self._touched >= every_s:
                 self._touched = now
                 self.store.touch(self.host, model, now)
+
+    def claim_load(self, model: str, resident_before: list[str], keep_alive_s: float | None = 300.0) -> None:
+        """Before our first call: if the model is not resident, the call we are about to make loads it, so it is ours.
+        Recording it up front (not after the first reply) means nothing that stops a job early, a spare-mode yield or a
+        sibling slot looking at /api/ps while the model loads, can leave our own model looking like a stranger's. If the
+        call fails, the entry is dropped as soon as Ollama no longer lists the model."""
+        if model in resident_before:
+            return
+        with self._lock:
+            self.loaded_by_us.add(model)
+            if self.store is not None:
+                self.store.record(self.host, model, self._wall(), keep_alive_s, seen=False)
 
     def note_started(self, model: str, resident_before: list[str], keep_alive_s: float | None = 300.0) -> None:
         """After the first model call: if our model was not resident before and is now, we loaded it.
