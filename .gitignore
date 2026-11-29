@@ -39,4 +39,8 @@ nightops-out/
 
 # event watcher: real policy and its state, events and logs
 watch/config.yaml
+
+# virtual security team (soc/): real config, cases, queue, golden set and exports
+soc/config.yaml
+soc-out/
 watch-out/

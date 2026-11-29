@@ -5,6 +5,7 @@ Ids come from the content, never from a counter, so an owner's comments survive 
   exp-<scenario>-v<version>       one grid of one scenario version
   rule-<rule folder>-<test slug>  one test case of one rule
   intel-<slug>                    one stack finding or vendor disclosure raised by the event watcher (reviews/intel.py)
+  case-<cve or hash>              one case of the virtual security team (soc-out/cases/<id>/, see soc/)
 """
 
 from __future__ import annotations
@@ -15,10 +16,11 @@ from collections import defaultdict
 from dac.rules import Rule, load_rules
 from sandbox.scenarios import load_scenarios
 
+from . import cases as case_files
 from .sources import Sources
 from .store import ReviewStore
 
-TYPES = ("run", "experiment", "rule", "intel")
+TYPES = ("run", "experiment", "rule", "intel", "case")
 
 
 def slug(text: str) -> str:
@@ -91,6 +93,14 @@ def build_items(src: Sources) -> list[dict]:
             })
     from .intel import load_intel_items
     items.extend(load_intel_items(src))
+    for c in case_files.list_cases(src.cases_dir):
+        label = c["cve"] or c["title"] or c["id"]
+        items.append({
+            "id": c["id"], "type": "case", "title": f"Case {label}: {c['outcome']}", "scenario": "", "hypothesis": "", "condition": c["outcome"], "model": "", "seed": None,
+            "max_rung": None, "group": "", "when": c["generated"], "cve": c["cve"], "outcome": c["outcome"],
+            "headline": f"decision {c['outcome']}, {len(c['assets'])} matched asset(s)" + (", external notice drafted" if c["external"] else "") + f", run {c['status'] or 'unknown'}",
+            "evidence": [{"kind": "case", "label": "Case folder", "ref": c["id"], "path": f"soc-out/cases/{c['id']}/"}],
+        })
     return items
 
 
@@ -114,7 +124,7 @@ def with_reviews(items: list[dict], store: ReviewStore) -> list[dict]:
         out.append({
             **it, "status": st["status"] if st else None, "comment_count": len(st["comments"]) if st else 0,
             "last_review_ts": st["last_ts"] if st else None, "retry_of": retry_of.get(it["id"]),
-            "retries": [j for rt in (st["retries"] if st else []) for j in rt["jobs"]],
+            "retries": [j for rt in (st["retries"] if st else []) for j in rt["jobs"]], "graded": bool(st and st["grade"]),
         })
     return out
 

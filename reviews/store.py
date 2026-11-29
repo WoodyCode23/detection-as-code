@@ -1,7 +1,7 @@
 """The owner's review notes: an append-only JSONL file (reviews-out/reviews.jsonl).
 
 Events: status (set an item's status), comment (new, optionally a reply), edit (new text for a comment),
-retry (jobs queued because of an item). Nothing is rewritten; the current state is folded from the events.
+retry (jobs queued because of an item), grade (a structured grade of a virtual security team case). Nothing is rewritten; the current state is folded from the events.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ class ReviewStore:
         items: dict[str, dict] = {}
         by_cid: dict[str, dict] = {}
         for ev in self.events():
-            it = items.setdefault(ev["item"], {"status": None, "status_ts": None, "status_by": None, "comments": [], "retries": [], "last_ts": ev["ts"]})
+            it = items.setdefault(ev["item"], {"status": None, "status_ts": None, "status_by": None, "comments": [], "retries": [], "grade": None, "grades": [], "last_ts": ev["ts"]})
             it["last_ts"] = max(it["last_ts"], ev["ts"])
             kind = ev["ev"]
             if kind == "status":
@@ -54,12 +54,16 @@ class ReviewStore:
                 c = by_cid[ev["cid"]]
                 c["history"].append(c["text"])
                 c["text"], c["edited_ts"], c["edited_by"] = ev["text"], ev["ts"], ev.get("author", "local")
+            elif kind == "grade":
+                g = {"ts": ev["ts"], "author": ev.get("author", "local"), **ev["grade"]}
+                it["grade"] = g  # the latest grade wins; earlier ones stay in `grades`
+                it["grades"].append(g)
             elif kind == "retry":
                 it["retries"].append({"ts": ev["ts"], "author": ev.get("author", "local"), "mode": ev["mode"], "jobs": ev["jobs"], "detail": ev.get("detail", "")})
         return items
 
     def for_item(self, item_id: str) -> dict:
-        return self.state().get(item_id) or {"status": None, "status_ts": None, "status_by": None, "comments": [], "retries": [], "last_ts": None}
+        return self.state().get(item_id) or {"status": None, "status_ts": None, "status_by": None, "comments": [], "retries": [], "grade": None, "grades": [], "last_ts": None}
 
     # -- writing ------------------------------------------------------------------------------
     def _append(self, ev: dict) -> dict:
@@ -93,6 +97,11 @@ class ReviewStore:
         if cid not in {c["cid"] for c in self.for_item(item)["comments"]}:
             raise ReviewError("no such comment on this item")
         return self._append({"ev": "edit", "item": item, "cid": cid, "text": text, "author": author})
+
+    def record_grade(self, item: str, grade: dict, author: str = "local") -> dict:
+        """A structured grade (see reviews/grades.py). The shape is validated here; whether its ids exist is the caller's job."""
+        from .grades import validate_grade
+        return self._append({"ev": "grade", "item": item, "grade": validate_grade(grade), "author": author})
 
     def record_retry(self, item: str, mode: str, jobs: list[str], detail: str = "", author: str = "local") -> dict:
         return self._append({"ev": "retry", "item": item, "mode": mode, "jobs": jobs, "detail": detail, "author": author})

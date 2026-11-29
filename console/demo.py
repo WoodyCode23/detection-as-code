@@ -279,14 +279,25 @@ def _soar(state: Path) -> None:
         sim.simulate(incident, sim.Script.load(dec), state_dir=state, feedback_dir=state.parent / "feedback")
 
 
+def _soc(src: Sources, root: Path) -> None:
+    """Three scripted cases of the virtual security team, from the committed synthetic feed fixtures. No model, no network."""
+    from soc.facts import FixtureClient
+    from soc.paths import SocPaths
+    from soc.service import Team
+    team = Team(paths=SocPaths(root=root / "soc"), client=FixtureClient(REPO_ROOT / "soc" / "fixtures"), scripted=True, sources=src, catalog=[], playbooks=[])
+    for cve in ("CVE-2025-90003", "CVE-2025-90002", "CVE-2025-90001"):
+        team.run_source(cve)
+
+
 def build_demo_context(seeds: tuple = (1, 2, 3)) -> Context:
     root = Path(tempfile.mkdtemp(prefix="dac-console-demo-"))
     src = Sources(repo=REPO_ROOT, sandbox_dir=root / "sandbox", reviews_dir=root / "reviews", rules_dir=REPO_ROOT / "detections",
-                  registry_path=EXAMPLE_PATH, findings_dir=root / "findings")
+                  registry_path=EXAMPLE_PATH, findings_dir=root / "findings", soc_dir=root / "soc")
     _sandbox(root, seeds)
     _detections(src)
     _rule_history(src)
     _reviews(src)
+    _soc(src, root)
     _intel(root / "intel")
     _soar(root / "soar" / "state")
     _busy_queue(root)

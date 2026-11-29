@@ -17,6 +17,7 @@ from sandbox.scenarios import load_scenarios, load_tasks
 from sandbox.stats import fmt_rate, rate
 from sandbox.world.rungs import RUNG_NAMES
 
+from . import cases as case_files
 from .items import exp_id, rule_test_id, run_id
 from .sources import Sources
 
@@ -490,6 +491,85 @@ def narrative_text(title: str, deterministic_md: str, backend) -> str:
     return text or "The writer model returned no text."
 
 
+# ------------------------------------------------------------------------------------------ virtual security team cases
+ROLE_TITLES = {"vulnerability_analyst": "Vulnerability analyst", "threat_intel_analyst": "Threat intel analyst", "cloud_architect": "Cloud architect",
+               "soc_lead": "SOC lead", "detection_engineer": "Detection engineer", "incident_responder": "Incident responder",
+               "comms_internal": "Communications (internal)", "comms_external": "Communications (external)"}
+
+
+def _role_lines(role: str, doc: dict) -> list[str]:
+    """The readable gist of one role's outputs: the argument it made, as short lines."""
+    out: list[str] = []
+    for task, t in (doc.get("tasks") or {}).items():
+        o = t.get("output")
+        if not o:
+            out.append(f"{task}: no usable output ({clip(t.get('error', ''), 160)}) [case file {role}.json]")
+            continue
+        if role == "vulnerability_analyst" and task == "preconditions":
+            out += [f"summary: {clip(o['summary'], 240)}", f"realistic worst case: {clip(o['worst_case'], 240)}"]
+            out += [f"{p['id']} ({p['kind']}): {clip(p['value'], 80)}" + (f", quote: \"{clip(p['source_quote'], 100)}\"" if p["source_quote"] else "") for p in o["preconditions"]]
+        elif role == "vulnerability_analyst":
+            out += [f"{r['precondition_id']}: {'conceded' if r['concede'] else 'held'}. {clip(r['response'], 200)}" for r in o["responses"]] + [f"revised worst case: {clip(o['revised_worst_case'], 200)}"]
+        elif role == "threat_intel_analyst":
+            out += [f"exploitation: {o['exploitation']}; KEV: {o['kev_listed']}; EPSS: {o['epss_probability']}; public PoC reported: {o['public_poc_reported']}; ransomware use: {o['ransomware_use']}", clip(o["summary"], 240)]
+        elif role == "cloud_architect":
+            out += [f"{x['precondition_id']}: {x['stance']}. {clip(x['objection'], 200)}" for x in o["objections"]]
+            out += [f"judged {x['precondition_id']} on {x['asset'] or 'all open assets'}: {x['verdict']} (cites {x['fact_cited'] or 'nothing'})" for x in o["judgements"]]
+            out += [f"mitigation ({m['kind']}) {m['asset']}: {clip(m['description'], 160)}" for m in o["mitigations"]] + [clip(o["summary"], 240)]
+        elif role == "soc_lead":
+            out += [clip(o["rationale"], 400)] + [f"{k}: {v['value']} (evidence: {clip(v['evidence'], 100)})" for k, v in o["decision_points"].items()]
+        elif role == "detection_engineer":
+            out += [f"gap: {o['gap']}"] + [f"existing: {c['rule_id']}: {clip(c['why'], 120)}" for c in o["existing_coverage"]]
+            if o["rule_idea"]["title"]:
+                out.append(f"rule idea (text only): {o['rule_idea']['title']}: {clip(o['rule_idea']['logic'], 200)}")
+        elif role == "incident_responder":
+            out += [f"possible prior exploitation: {o['possible_prior_exploitation']}"] + [f"hunt: {clip(q, 140)}" for q in o["hunt_questions"]] + [f"contain: {clip(c, 140)}" for c in o["containment_options"]]
+        elif role == "comms_internal":
+            out += [f"subject: {o['subject']}", f"audience: {', '.join(o['audience_teams'])}; act within {o['action_by_days']} days"]
+        elif role == "comms_external":
+            out += [f"title: {o['title']}", clip(o["summary"], 240)]
+    return out
+
+
+def case_writeup(src: Sources, case_id: str) -> list[dict]:
+    case = case_files.load_case(src.cases_dir, case_id)
+    if case is None:
+        return [P("The case folder is no longer in soc-out/cases/.")]
+    dec, facts, meta = case["decision"], case["facts"], case["meta"]
+    pts = dec["ssvc"]["points"]
+    blocks = [H("Decision"),
+              P(f"**{dec['outcome']}** for {facts.get('cve') or case_id}. Patch SLA {dec['sla_days']} days. External impact flagged: {'yes' if dec['external_impact']['flag'] else 'no'}. "
+                f"Run {meta.get('status', 'unknown')}, {meta.get('tokens', 0)} tokens, {meta.get('seconds', 0)} s [case file decision.json]"),
+              P(clip(dec["rationale"], 600)),
+              L(list(dec["ssvc"]["path"])),
+              T(["Decision point", "Value", "Set by", "Evidence"], [[k, v["value"], v["source"], clip(v["evidence"], 100)] for k, v in pts.items()])]
+    if dec["overrides"]:
+        blocks += [H("Where code overrode a model"), L(list(dec["overrides"]))]
+    blocks.append(H("The argument, role by role"))
+    for role, title in ROLE_TITLES.items():
+        doc = case["roles"].get(role) or {}
+        blocks.append(P(f"**{title}** ({doc.get('stance', '')}), model {(doc.get('model') or {}).get('model') or (doc.get('model') or {}).get('name', '?')}, prompt {(doc.get('prompt') or {}).get('version', 'n/a')}"))
+        if doc.get("skipped"):
+            blocks.append(P(f"Skipped: {doc['skipped']}"))
+        else:
+            blocks.append(L(_role_lines(role, doc) or ["no output"]))
+    checked = (case["preconditions"] or {}).get("checked", [])
+    blocks += [H("Preconditions: what code checked and what a model judged"),
+               T(["Id", "Kind", "Value", "Status", "Per asset (status by basis)", "Quote in advisory"],
+                 [[c["id"], c["kind"], clip(c["value"], 60), c["status"], "; ".join(f"{a}: {r['status']} by {r['basis']}" for a, r in c["per_asset"].items()), "yes" if c["quote_verified"] else "no"] for c in checked])]
+    rej = (case["preconditions"] or {}).get("rejected_judgements", [])
+    if rej:
+        blocks.append(L([f"Model verdict thrown away for {j.get('precondition_id')}: {j.get('rejected')}" for j in rej]))
+    blocks += [H("VEX (OpenVEX draft)"),
+               T(["Product", "Status", "Justification", "Why"], [[s["products"][0]["@id"], s["status"], s.get("justification", ""), clip(s.get("impact_statement") or s.get("action_statement", ""), 120)] for s in case["openvex"].get("statements", [])])]
+    if dec["work_orders"]:
+        blocks += [H("Work orders"), L([f"{w['team']}: {clip(w['action'], 140)} (within {w['due_days']} days)" for w in dec["work_orders"]])]
+    for name, text in case["comms"].items():
+        blocks += [H(f"Communications draft: {name} (never sent)"), C(text)]
+    blocks += [H("For you"), P("Do you agree with the decision? Open the Cases page to grade it: the outcome, the preconditions and each role. Those grades are the training signal.")]
+    return blocks
+
+
 def build_writeup(src: Sources, item: dict, narrative: str | None = None) -> dict:
     """{id, title, blocks, narrative, markdown}. The narrative is passed in; this function never calls a model."""
     results = src.results()
@@ -503,6 +583,8 @@ def build_writeup(src: Sources, item: dict, narrative: str | None = None) -> dic
         blocks = experiment_writeup(src, sid, int(ver), results, judgements, alerts)
     elif item["type"] == "intel":
         blocks = [P(item.get("summary") or item["headline"]), P(f"Report: {item['evidence'][0]['path']}" if item.get("evidence") else "No report path recorded.")]
+    elif item["type"] == "case":
+        blocks = case_writeup(src, item["id"])
     else:
         blocks = rule_writeup(src, item["rule_folder"], item["test_name"], src.rule_history())
     narrative_blocks = [H("Narrative"), P(narrative or NARRATIVE_OFF)]

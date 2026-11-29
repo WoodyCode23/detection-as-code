@@ -38,7 +38,7 @@ def first(items, **kw):
 def test_items_cover_runs_experiments_and_rule_tests(src):
     items = build_items(src)
     kinds = {i["type"] for i in items}
-    assert kinds == {"run", "experiment", "rule"}
+    assert kinds == {"run", "experiment", "rule", "case"}  # the demo also holds scripted cases of the virtual security team
     assert len({i["id"] for i in items}) == len(items)
     run = first(items, type="run")
     assert run["id"] == run_id(run["job_id"]) and any(e["kind"] == "transcript" for e in run["evidence"])

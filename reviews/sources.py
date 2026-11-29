@@ -11,6 +11,7 @@ from sandbox.results import judgements_store, results_store
 
 DEFAULT_SANDBOX_DIR = REPO_ROOT / "sandbox-out"
 DEFAULT_REVIEWS_DIR = REPO_ROOT / "reviews-out"
+DEFAULT_SOC_DIR = REPO_ROOT / "soc-out"
 FINDINGS_DIR = REPO_ROOT / "docs" / "findings"
 
 
@@ -22,6 +23,7 @@ class Sources:
     rules_dir: Path = DETECTIONS_DIR
     registry_path: Path | None = None  # None: sandbox's default (models.yaml if present, else the example)
     findings_dir: Path = FINDINGS_DIR
+    soc_dir: Path = DEFAULT_SOC_DIR  # the virtual security team's output (soc-out/), see soc/
 
     # sandbox outputs
     @property
@@ -72,6 +74,11 @@ class Sources:
     @property
     def open_items_path(self) -> Path:
         return self.reviews_dir / "open-items.md"
+
+    # virtual security team outputs
+    @property
+    def cases_dir(self) -> Path:
+        return self.soc_dir / "cases"
 
     # loaders
     def results(self) -> list[dict]:

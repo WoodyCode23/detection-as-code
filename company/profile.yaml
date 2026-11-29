@@ -1,0 +1,333 @@
+# Corranmoor Freight and Logistics: a FICTIONAL regional freight company.
+# Everything here (the company, its network, its people) is invented for the
+# virtual security team (docs/soc-agents.md). Product names are public software
+# names, used only so findings from public feeds can land on real-looking assets.
+schema_version: 1
+
+organisation:
+  name: Corranmoor Freight and Logistics
+  sector: freight and logistics
+  size: "about 650 staff, 9 depots, 120 trucks"
+  risk_appetite: moderate
+  risk_notes: >
+    Depot dispatch and the warehouse management system must stay up during the
+    day shift. Customer booking and tracking data is contractually sensitive.
+    Tolerates short planned outages in the maintenance windows, not at peaks.
+  patch_sla_days:
+    Track: 90
+    "Track*": 45
+    Attend: 14
+    Act: 2
+  change_windows:
+    - {name: "Standard", days: [Tue, Thu], start: "22:00", end: "02:00", applies_to: [corporate, dmz, management]}
+    - {name: "Depot maintenance", days: [Sun], start: "01:00", end: "05:00", applies_to: [production]}
+    - {name: "Emergency", days: [], start: "", end: "", applies_to: [internet_edge, dmz, corporate, production, management], notes: "Act outcomes only, approved by the SOC lead and the IT director."}
+
+zones:
+  - {id: internet, name: Internet, description: "Untrusted external networks"}
+  - {id: internet_edge, name: Internet edge, description: "Border firewalls, VPN concentrators and reverse proxies"}
+  - {id: dmz, name: DMZ, description: "Public booking portal, tracking API, mail relay"}
+  - {id: corporate, name: Corporate, description: "Office and depot staff workstations, file and print, identity"}
+  - {id: production, name: Production, description: "Warehouse management, dispatch, depot scanners, telematics ingest"}
+  - {id: management, name: Management, description: "Hypervisors, backup, monitoring, admin jump hosts"}
+
+# Directed reachability: "from" can open connections to "to" (on the listed services).
+reachability:
+  - {from: internet, to: internet_edge, services: [https, vpn]}
+  - {from: internet_edge, to: dmz, services: [https, smtp]}
+  - {from: dmz, to: production, services: [postgres]}
+  - {from: corporate, to: dmz, services: [https, ssh]}
+  - {from: corporate, to: production, services: [https, smb]}
+  - {from: corporate, to: internet_edge, services: [https]}
+  - {from: production, to: corporate, services: [smb, https]}
+  - {from: management, to: corporate, services: [ssh, rdp, https, smb]}
+  - {from: management, to: dmz, services: [ssh, https]}
+  - {from: management, to: production, services: [ssh, https, smb]}
+  - {from: internet_edge, to: corporate, services: [https]}
+
+teams:
+  - {id: it-ops, name: IT Operations, lead: p-hale, mailbox: it-ops@corranmoor.example, covers: [corporate, management]}
+  - {id: depot-systems, name: Depot Systems, lead: p-okoro, mailbox: depot-systems@corranmoor.example, covers: [production]}
+  - {id: web-platform, name: Web Platform, lead: p-lindqvist, mailbox: web-platform@corranmoor.example, covers: [dmz, internet_edge]}
+  - {id: security, name: Security Office, lead: p-brandt, mailbox: security@corranmoor.example, covers: []}
+  - {id: comms, name: Corporate Communications, lead: p-vasquez, mailbox: comms@corranmoor.example, covers: []}
+  - {id: customer-service, name: Customer Service, lead: p-nakamura, mailbox: customer-service@corranmoor.example, covers: []}
+
+people:
+  - {id: p-hale, name: Imogen Hale, role: Head of IT Operations, team: it-ops}
+  - {id: p-okoro, name: Tobiah Okoro, role: Depot Systems Manager, team: depot-systems}
+  - {id: p-lindqvist, name: Saskia Lindqvist, role: Web Platform Lead, team: web-platform}
+  - {id: p-brandt, name: Rowan Brandt, role: Security Officer, team: security}
+  - {id: p-vasquez, name: Marisol Vasquez, role: Communications Manager, team: comms}
+  - {id: p-nakamura, name: Kenji Nakamura, role: Customer Service Manager, team: customer-service}
+  - {id: p-ashdown, name: Perpetua Ashdown, role: IT Director, team: it-ops}
+
+assets:
+  - id: edge-fw-01
+    name: edge-fw-01
+    role: Border firewall and VPN concentrator
+    kind: appliance
+    zone: internet_edge
+    owner_team: web-platform
+    criticality: 5
+    exposure: internet
+    exposed_services: [vpn, https]
+    software:
+      - {vendor: openvpn, product: openvpn, version: "2.6.3", cpe: "cpe:2.3:a:openvpn:openvpn:*:*:*:*:*:*:*:*", features: [tls_auth, client_certificates], config: {mfa_on_vpn: true, management_ui_exposed: false}}
+
+  - id: edge-proxy-01
+    name: edge-proxy-01
+    role: Reverse proxy for the booking portal and tracking API
+    kind: server
+    os: Debian 12
+    zone: internet_edge
+    owner_team: web-platform
+    criticality: 5
+    exposure: internet
+    exposed_services: [https]
+    software:
+      - {vendor: f5, product: nginx, version: "1.24.0", cpe: "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*", features: [reverse_proxy, http2, tls13], config: {http3_enabled: false, stub_status_exposed: false, mp4_module_enabled: false}}
+      - {vendor: openbsd, product: openssh, version: "9.2", cpe: "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", features: [pubkey_auth], config: {password_auth: false, exposed_to_internet: false}}
+
+  - id: web-portal-01
+    name: web-portal-01
+    role: Customer booking portal (application server)
+    kind: server
+    os: Ubuntu Server 22.04
+    zone: dmz
+    owner_team: web-platform
+    criticality: 5
+    exposure: internet
+    exposed_services: [https]
+    software:
+      - {vendor: apache, product: tomcat, version: "9.0.71", cpe: "cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*", features: [ajp_connector_disabled, manager_app_disabled], config: {ajp_enabled: false, manager_app_enabled: false, partial_put_enabled: false, default_servlet_writes: false}}
+      - {vendor: oracle, product: openjdk, version: "17.0.6", cpe: "cpe:2.3:a:oracle:openjdk:*:*:*:*:*:*:*:*", features: [], config: {}}
+
+  - id: tracking-api-01
+    name: tracking-api-01
+    role: Shipment tracking API
+    kind: server
+    os: Ubuntu Server 22.04
+    zone: dmz
+    owner_team: web-platform
+    criticality: 4
+    exposure: internet
+    exposed_services: [https]
+    software:
+      - {vendor: nodejs, product: node.js, version: "18.19.0", cpe: "cpe:2.3:a:nodejs:node.js:*:*:*:*:*:*:*:*", features: [https_server], config: {permission_model_enabled: false}}
+      - {vendor: expressjs, product: express, version: "4.18.2", ecosystem: npm, package: express, features: [json_body_parser], config: {}}
+
+  - id: mail-relay-01
+    name: mail-relay-01
+    role: Outbound and inbound mail relay
+    kind: server
+    os: Debian 12
+    zone: dmz
+    owner_team: web-platform
+    criticality: 3
+    exposure: internet
+    exposed_services: [smtp]
+    software:
+      - {vendor: postfix, product: postfix, version: "3.7.4", cpe: "cpe:2.3:a:postfix:postfix:*:*:*:*:*:*:*:*", features: [starttls], config: {smtp_smuggling_mitigated: false, long_term_logging: true}}
+
+  - id: wms-db-01
+    name: wms-db-01
+    role: Warehouse management system database
+    kind: server
+    os: Debian 12
+    zone: production
+    owner_team: depot-systems
+    criticality: 5
+    exposure: lan
+    exposed_services: [postgres]
+    software:
+      - {vendor: postgresql, product: postgresql, version: "15.2", cpe: "cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*", features: [scram_auth, pg_stat_statements], config: {listen_beyond_localhost: true, trust_auth_in_hba: false, extension_install_by_non_superuser: false}}
+
+  - id: wms-app-01
+    name: wms-app-01
+    role: Warehouse management application server
+    kind: server
+    os: Windows Server 2022
+    zone: production
+    owner_team: depot-systems
+    criticality: 5
+    exposure: lan
+    exposed_services: [https, smb]
+    software:
+      - {vendor: microsoft, product: windows_server_2022, version: "10.0.20348", cpe: "cpe:2.3:o:microsoft:windows_server_2022:-:*:*:*:*:*:*:*", features: [smb_server, rdp], config: {smb_signing_required: true, smbv1_enabled: false, rdp_nla_required: true, interactive_users: false}}
+      - {vendor: jenkins, product: jenkins, version: "2.401.1", cpe: "cpe:2.3:a:jenkins:jenkins:*:*:*:*:*:*:*:*", features: [cli_enabled_http], config: {cli_enabled: true, anonymous_read: false, script_console_exposed: false}}
+
+  - id: dispatch-app-01
+    name: dispatch-app-01
+    role: Dispatch and route planning application
+    kind: server
+    os: Windows Server 2022
+    zone: production
+    owner_team: depot-systems
+    criticality: 5
+    exposure: lan
+    exposed_services: [https]
+    software:
+      - {vendor: microsoft, product: windows_server_2022, version: "10.0.20348", cpe: "cpe:2.3:o:microsoft:windows_server_2022:-:*:*:*:*:*:*:*", features: [smb_server, rdp], config: {smb_signing_required: true, smbv1_enabled: false, rdp_nla_required: true, interactive_users: false}}
+      - {vendor: python, product: python, version: "3.10.12", cpe: "cpe:2.3:a:python:python:*:*:*:*:*:*:*:*", features: [], config: {}}
+
+  - id: depot-scan-gw-01
+    name: depot-scan-gw-01
+    role: Handheld scanner gateway for the depots
+    kind: server
+    os: Ubuntu Server 22.04
+    zone: production
+    owner_team: depot-systems
+    criticality: 4
+    exposure: lan
+    exposed_services: [https]
+    software:
+      - {vendor: f5, product: nginx, version: "1.18.0", cpe: "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*", features: [reverse_proxy], config: {http3_enabled: false, stub_status_exposed: true, mp4_module_enabled: false}}
+
+  - id: telematics-ingest-01
+    name: telematics-ingest-01
+    role: Truck telematics ingest service
+    kind: server
+    os: Ubuntu Server 22.04
+    zone: production
+    owner_team: depot-systems
+    criticality: 4
+    exposure: lan
+    exposed_services: [https]
+    software:
+      - {vendor: grafana, product: grafana, version: "10.1.5", cpe: "cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*", features: [dashboards, public_dashboards], config: {public_dashboards_enabled: false, anonymous_auth: false, sso_enforced: true}}
+      - {vendor: docker, product: docker_engine, version: "24.0.7", cpe: "cpe:2.3:a:docker:docker:*:*:*:*:*:*:*:*", features: [], config: {api_socket_exposed_tcp: false}}
+
+  - id: ad-dc-01
+    name: ad-dc-01
+    role: Domain controller (identity)
+    kind: server
+    os: Windows Server 2022
+    zone: corporate
+    owner_team: it-ops
+    criticality: 5
+    exposure: lan
+    exposed_services: [ldap, kerberos, smb]
+    software:
+      - {vendor: microsoft, product: windows_server_2022, version: "10.0.20348", cpe: "cpe:2.3:o:microsoft:windows_server_2022:-:*:*:*:*:*:*:*", features: [smb_server, active_directory], config: {smb_signing_required: true, smbv1_enabled: false, print_spooler_enabled: false, interactive_users: false}}
+
+  - id: file-srv-01
+    name: file-srv-01
+    role: Office file and print server
+    kind: server
+    os: Ubuntu Server 22.04
+    zone: corporate
+    owner_team: it-ops
+    criticality: 3
+    exposure: lan
+    exposed_services: [smb]
+    software:
+      - {vendor: samba, product: samba, version: "4.17.5", cpe: "cpe:2.3:a:samba:samba:*:*:*:*:*:*:*:*", features: [smb_server, spoolss], config: {smb_signing_required: false, smbv1_enabled: false, guest_access: false, spoolss_enabled: true}}
+
+  - id: office-ws-pool
+    name: office-ws-pool
+    role: Office workstations (pool of about 380 machines)
+    kind: workstation
+    os: Windows 11 23H2
+    zone: corporate
+    owner_team: it-ops
+    criticality: 3
+    exposure: lan
+    exposed_services: []
+    software:
+      - {vendor: microsoft, product: windows_11_23h2, version: "10.0.22631", cpe: "cpe:2.3:o:microsoft:windows_11_23h2:-:*:*:*:*:*:*:*", features: [smb_client, rdp_client], config: {interactive_users: true, smb_signing_required: true}}
+      - {vendor: igor_pavlov, product: 7-zip, version: "23.01", cpe: "cpe:2.3:a:7-zip:7-zip:*:*:*:*:*:*:*:*", features: [archive_extraction], config: {interactive_users: true}}
+      - {vendor: mozilla, product: firefox, version: "121.0", cpe: "cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*", features: [web_browser], config: {interactive_users: true}}
+
+  - id: depot-kiosk-pool
+    name: depot-kiosk-pool
+    role: Depot shared kiosks (about 40 machines)
+    kind: workstation
+    os: Windows 10 22H2
+    zone: production
+    owner_team: depot-systems
+    criticality: 2
+    exposure: lan
+    exposed_services: []
+    software:
+      - {vendor: microsoft, product: windows_10_22h2, version: "10.0.19045", cpe: "cpe:2.3:o:microsoft:windows_10_22h2:-:*:*:*:*:*:*:*", features: [smb_client], config: {interactive_users: true, smb_signing_required: false}}
+      - {vendor: mozilla, product: firefox, version: "115.6.0", cpe: "cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*", features: [web_browser], config: {interactive_users: true}}
+
+  - id: hv-cluster-01
+    name: hv-cluster-01
+    role: Virtualisation cluster node
+    kind: hypervisor
+    os: Debian 12
+    zone: management
+    owner_team: it-ops
+    criticality: 5
+    exposure: lan
+    exposed_services: [https, ssh]
+    software:
+      - {vendor: proxmox, product: virtual_environment, version: "8.1.4", cpe: "cpe:2.3:a:proxmox:virtual_environment:*:*:*:*:*:*:*:*", features: [web_ui, api], config: {web_ui_reachable_from_corporate: false, mfa_on_web_ui: true}}
+      - {vendor: openbsd, product: openssh, version: "9.2", cpe: "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", features: [pubkey_auth], config: {password_auth: false, exposed_to_internet: false}}
+
+  - id: backup-srv-01
+    name: backup-srv-01
+    role: Backup server
+    kind: server
+    os: Debian 12
+    zone: management
+    owner_team: it-ops
+    criticality: 5
+    exposure: lan
+    exposed_services: [https, ssh]
+    software:
+      - {vendor: borgbackup, product: borgbackup, version: "1.2.4", cpe: "cpe:2.3:a:borgbackup:borgbackup:*:*:*:*:*:*:*:*", features: [append_only_repos], config: {}}
+      - {vendor: openbsd, product: openssh, version: "9.2", cpe: "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*", features: [pubkey_auth], config: {password_auth: false, exposed_to_internet: false}}
+
+  - id: monitor-01
+    name: monitor-01
+    role: Monitoring and log collection
+    kind: server
+    os: Ubuntu Server 22.04
+    zone: management
+    owner_team: it-ops
+    criticality: 3
+    exposure: lan
+    exposed_services: [https]
+    software:
+      - {vendor: grafana, product: grafana, version: "9.5.2", cpe: "cpe:2.3:a:grafana:grafana:*:*:*:*:*:*:*:*", features: [dashboards], config: {public_dashboards_enabled: false, anonymous_auth: false, sso_enforced: true}}
+      - {vendor: elastic, product: logstash, version: "8.9.1", cpe: "cpe:2.3:a:elastic:logstash:*:*:*:*:*:*:*:*", features: [beats_input], config: {}}
+
+  - id: jump-host-01
+    name: jump-host-01
+    role: Administrator jump host
+    kind: server
+    os: Windows Server 2022
+    zone: management
+    owner_team: it-ops
+    criticality: 5
+    exposure: lan
+    exposed_services: [rdp]
+    software:
+      - {vendor: microsoft, product: windows_server_2022, version: "10.0.20348", cpe: "cpe:2.3:o:microsoft:windows_server_2022:-:*:*:*:*:*:*:*", features: [rdp], config: {rdp_nla_required: true, smb_signing_required: true, interactive_users: true}}
+      - {vendor: putty, product: putty, version: "0.79", cpe: "cpe:2.3:a:putty:putty:*:*:*:*:*:*:*:*", features: [ssh_client], config: {interactive_users: true}}
+
+  - id: depot-printer-fleet
+    name: depot-printer-fleet
+    role: Depot label printers and print servers
+    kind: appliance
+    os: embedded
+    zone: production
+    owner_team: depot-systems
+    criticality: 2
+    exposure: lan
+    exposed_services: [https]
+    software:
+      - {vendor: cups, product: cups, version: "2.4.2", cpe: "cpe:2.3:a:openprinting:cups:*:*:*:*:*:*:*:*", features: [ipp, browsed_disabled], config: {cups_browsed_enabled: false, ipp_everywhere: true}}
+
+controls:
+  - {id: ctl-edr, type: edr, name: "Endpoint detection and response", mode: enforcing, covers: [office-ws-pool, wms-app-01, dispatch-app-01, ad-dc-01, jump-host-01, depot-kiosk-pool], mitigates: [malware, credential_theft, lateral_movement, process_injection]}
+  - {id: ctl-waf, type: waf, name: "Web application firewall on the edge proxy", mode: enforcing, covers: [edge-proxy-01, web-portal-01, tracking-api-01], mitigates: [injection, path_traversal, deserialization, request_smuggling]}
+  - {id: ctl-mfa-vpn, type: mfa, name: "MFA on VPN and administrator logons", mode: enforcing, covers: [edge-fw-01, jump-host-01, hv-cluster-01, ad-dc-01], mitigates: [credential_stuffing, stolen_credentials]}
+  - {id: ctl-seg-prod, type: segmentation, name: "Production zone firewall segmentation", mode: enforcing, covers: [wms-db-01, wms-app-01, dispatch-app-01, depot-scan-gw-01, telematics-ingest-01, depot-printer-fleet, depot-kiosk-pool], mitigates: [lateral_movement, network_exposure]}
+  - {id: ctl-seg-mgmt, type: segmentation, name: "Management zone only reachable from jump hosts", mode: enforcing, covers: [hv-cluster-01, backup-srv-01, monitor-01], mitigates: [lateral_movement, network_exposure]}
+  - {id: ctl-egress-dmz, type: egress_filtering, name: "Default-deny egress from the DMZ", mode: enforcing, covers: [web-portal-01, tracking-api-01, mail-relay-01, edge-proxy-01], mitigates: [command_and_control, data_exfiltration, remote_payload_fetch]}
+  - {id: ctl-egress-prod, type: egress_filtering, name: "Egress allowlist from production", mode: monitor, covers: [wms-app-01, dispatch-app-01, telematics-ingest-01], mitigates: [command_and_control, data_exfiltration]}
+  - {id: ctl-logging, type: logging, name: "Central log collection with 90 day retention", mode: enforcing, covers: [edge-fw-01, edge-proxy-01, web-portal-01, tracking-api-01, wms-db-01, wms-app-01, dispatch-app-01, ad-dc-01, hv-cluster-01, jump-host-01, monitor-01], mitigates: []}

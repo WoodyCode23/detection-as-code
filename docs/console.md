@@ -28,6 +28,7 @@ Font License, licence files in `console/static/fonts/`) are vendored, and there 
 | Intel | Findings P1 to P4 with reasons, by asset, vendor lifecycle board, disclosures, a Run intel button |
 | Response | Runs and per-incident audit timeline, audit chain verification, playbooks, dry-run simulations |
 | Monitor | Live run monitor: what is running, how far along it is, headroom on each machine and what needs attention (see below) |
+| Cases | The virtual security team's cases (under More): decision, the argument role by role, preconditions, VEX, drafts and a grading form; "Queue a CVE" adds a job for `python -m soc run`. See [soc-agents.md](soc-agents.md) |
 | Models | Every model on every machine, read-only |
 | Deploy | ARM export status and the trial runbook as a checklist |
 

@@ -8,9 +8,10 @@ import { response, responseRun } from "./response.js";
 import { deploy } from "./deploy.js";
 import { models } from "./models.js";
 import { monitor } from "./monitor.js";
+import { cases, caseDetail } from "./cases.js";
 
 const MAIN = [["overview", "Overview"], ["monitor", "Monitor"], ["reviews", "Reviews"], ["sandbox", "Sandbox"], ["rules", "Rules"]];
-const MORE = [["intel", "Intel"], ["response", "Response"], ["models", "Models"], ["deploy", "Deploy"]];
+const MORE = [["cases", "Cases"], ["intel", "Intel"], ["response", "Response"], ["models", "Models"], ["deploy", "Deploy"]];
 // Old links keep working: the Arena page became the Monitor.
 const REDIRECTS = { arena: "monitor" };
 const app = document.getElementById("app");
@@ -49,6 +50,7 @@ const routes = {
   deploy: (p, r) => deploy(r),
   models: (p, r) => models(r),
   monitor: (p, r) => monitor(r),
+  cases: (p, r) => (p[0] ? caseDetail(r, decodeURIComponent(p[0])) : cases(r)),
 };
 
 let token = 0;
@@ -58,7 +60,7 @@ async function route() {
   document.body.classList.remove("m-page");
   const section = routes[parts[0]] ? parts[0] : "overview";
   const rest = parts.slice(1);
-  const detail = rest.length > 0 && (section === "reviews" || section === "sandbox" || section === "rules" || section === "response");
+  const detail = rest.length > 0 && (section === "reviews" || section === "sandbox" || section === "rules" || section === "response" || section === "cases");
   document.body.classList.toggle("detail", section === "reviews" && rest.length > 0);
   document.body.classList.remove("kb");
   document.getElementById("back").hidden = !detail;
