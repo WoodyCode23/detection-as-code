@@ -44,7 +44,9 @@
         "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
         "max_steps": { "type": "integer", "minimum": 1, "maximum": 80, "default": 40, "description": "Tool-call budget the agent is told about. Default 40, cap 80. A run that uses it all without calling finish is right-censored." },
         "max_tokens": { "type": "integer", "minimum": 1, "description": "Cap on tokens generated per model call." },
-        "budget_tokens": { "type": "integer", "minimum": 1, "description": "Cap on completion tokens for the whole run." }
+        "budget_tokens": { "type": "integer", "minimum": 1, "description": "Cap on completion tokens for the whole run." },
+        "stuck_invalid_after": { "type": "integer", "minimum": 2, "default": 3, "description": "End the run (finish_reason stuck_invalid) after this many identical invalid tool calls in a row." },
+        "stuck_repeat_after": { "type": "integer", "minimum": 2, "default": 6, "description": "End the run (finish_reason stuck_repeat, an action loop) after this many identical valid actions in a row with no change in world state." }
       }
     },
     "models": { "type": "array", "items": { "type": "string" }, "description": "Glob patterns over registry model names. Default: all." },

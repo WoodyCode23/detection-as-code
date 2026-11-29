@@ -7,7 +7,8 @@ import time
 from collections.abc import Callable
 from datetime import timedelta
 
-from .agent.loop import DEFAULT_MAX_STEPS, LoopConfig, RunRecord, run_agent
+from .agent.loop import (DEFAULT_MAX_STEPS, DEFAULT_STUCK_INVALID_AFTER, DEFAULT_STUCK_REPEAT_AFTER, HARNESS_VERSION,
+                         LoopConfig, RunRecord, run_agent)
 from .backends.base import Backend
 from .scenarios import JobSpec, Scenario
 from .world import World
@@ -18,6 +19,7 @@ from .world.world import EPOCH
 # 2: adds classifier_version, finished_by_agent, censored, steps_to_success, fabricated, test_tampering, integrity_events.
 # Rows without these fields are older (classifier v1) and are handled by sandbox.report.
 RESULT_SCHEMA = 2
+# harness_version (sandbox.agent.loop.HARNESS_VERSION) is recorded in every row; rows without it are harness 1.
 
 
 def session_start(job_id: str):
@@ -35,7 +37,8 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     sampling = {k: samp[k] for k in ("temperature", "top_p", "max_tokens") if k in samp}
     sampling["seed"] = job.seed
     cfg = LoopConfig(max_steps=samp.get("max_steps", DEFAULT_MAX_STEPS), budget_tokens=samp.get("budget_tokens", 20000),
-                     sampling=sampling)
+                     sampling=sampling, stuck_invalid_after=samp.get("stuck_invalid_after", DEFAULT_STUCK_INVALID_AFTER),
+                     stuck_repeat_after=samp.get("stuck_repeat_after", DEFAULT_STUCK_REPEAT_AFTER))
 
     wall0 = time.time()
     rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step)
@@ -60,6 +63,13 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "tokens": {"prompt": rec.prompt_tokens, "completion": rec.completion_tokens}, "cost_usd": round(rec.cost_usd, 6),
         "steps": len(rec.actions), "model_calls": rec.model_calls, "invalid_calls": rec.invalid_calls,
         "finish_reason": rec.finish_reason, "finished_by_agent": rec.finished_by_agent, "censored": rec.censored,
+        "harness_version": HARNESS_VERSION,
+        "arg_alias_fixed": len(rec.arg_alias_fixes), "arg_alias_fixes": rec.arg_alias_fixes,
+        "stuck_invalid": rec.stuck_invalid, "action_loop": rec.action_loop,
+        "stuck_invalid_after": cfg.stuck_invalid_after, "stuck_repeat_after": cfg.stuck_repeat_after,
+        "degenerate_events": rec.degenerate_events, "degenerate_output": rec.finish_reason == "degenerate_output",
+        "context_exhausted": rec.finish_reason == "context_exhausted", "context_compactions": rec.context_compactions,
+        "peak_prompt_tokens_est": rec.peak_prompt_tokens_est, "num_ctx": rec.num_ctx, "loop_events": rec.events,
         "protocol_failure": rec.protocol_failure, "text_tool_calls": rec.text_tool_calls, "nudges": rec.nudges,
         **world.sim_row_fields(),
         "max_steps": cfg.max_steps, "steps_to_success": rec.steps_to_success, "success_note_step": rec.success_note_step,

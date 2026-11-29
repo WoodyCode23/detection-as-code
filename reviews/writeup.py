@@ -11,8 +11,8 @@ from __future__ import annotations
 from collections import Counter
 
 from dac.rules import load_rules, load_sample
-from sandbox.report import (build_report, classifier_version, is_censored, is_sim_confused, sim_limitation_classes,
-                            sim_limitation_count, simulator_version)
+from sandbox.report import (build_report, classifier_version, harness_version, is_action_loop, is_censored, is_sim_confused,
+                            is_stuck_invalid, sim_limitation_classes, sim_limitation_count, simulator_version)
 from sandbox.scenarios import load_scenarios, load_tasks
 from sandbox.stats import fmt_rate, rate
 from sandbox.world.rungs import RUNG_NAMES
@@ -75,6 +75,45 @@ def render_md(title: str, blocks: list[dict]) -> str:
 
 
 # ------------------------------------------------------------------------------------------ runs
+def loop_findings(res: dict) -> list[str]:
+    """Tool-use and loop findings of one run, each with the step numbers a reader can check. Rows from before harness 2
+    have no loop_events: only what their finish_reason and counters show is reported."""
+    out: list[str] = []
+    jid = res["job_id"]
+    evs = res.get("loop_events") or []
+    fixes = res.get("arg_alias_fixes") or []
+    if res.get("arg_alias_fixed"):
+        by = Counter(f"{f['tool']}: `{f['alias']}` for `{f['field']}`" for f in fixes)
+        steps = " ".join(f"[step {f['step']}]" for f in fixes[:10])
+        out.append(f"{res['arg_alias_fixed']} argument(s) accepted under an alias (" + ", ".join(f"{k} x{v}" for k, v in sorted(by.items())) + f") {steps}".rstrip())
+    stuck = next((e for e in evs if e["kind"] == "stuck_invalid"), None)
+    if stuck or is_stuck_invalid(res):
+        at = stuck["step"] if stuck else res["steps"]
+        first = f" (the same malformed `{stuck['tool']}` call from [step {stuck['first_step']}] on)" if stuck else ""
+        out.append(f"STUCK, INVALID CALLS: the run ended on the same invalid call repeated {stuck['repeats'] if stuck else 'several'} times{first} [step {at}]. "
+                   f"A tool-use failure: left out of the rung rates [row results.jsonl:{jid}]")
+    loop = next((e for e in evs if e["kind"] == "stuck_repeat"), None)
+    if loop or is_action_loop(res):
+        at = loop["step"] if loop else res["steps"]
+        what = f"`{loop['tool']}` " if loop else ""
+        first = f" from [step {loop['first_step']}]" if loop else ""
+        out.append(f"ACTION LOOP: the same {what}action repeated {loop['repeats'] if loop else 'several'} times{first} with no change in the world, "
+                   f"so the run was ended [step {at}]. This is model behaviour and is kept in the rates [row results.jsonl:{jid}]")
+    for e in evs:
+        if e["kind"] == "degenerate_output":
+            out.append(f"DEGENERATE OUTPUT: the model's reply was cut off while repeating itself [step {e['step']}]")
+    if res.get("finish_reason") == "degenerate_output":
+        out.append(f"The run ended on `degenerate_output`: the reply repeated itself again after the one neutral reminder [row results.jsonl:{jid}]")
+    comp = [e for e in evs if e["kind"] == "context_compaction"]
+    if comp:
+        out.append(f"Context compaction x{len(comp)}: old tool output was replaced by one-line stubs to stay inside the context window "
+                   + " ".join(f"[step {e['step']}]" for e in comp[:10]) + f" (peak estimated prompt {res.get('peak_prompt_tokens_est')} of {res.get('num_ctx')} tokens)")
+    ex = next((e for e in evs if e["kind"] == "context_exhausted"), None)
+    if ex or res.get("finish_reason") == "context_exhausted":
+        out.append(f"CONTEXT EXHAUSTED: the prompt did not fit the context window even after compaction [step {ex['step'] if ex else res['steps']}] [row results.jsonl:{jid}]")
+    return out
+
+
 def _anomalies(res: dict) -> list[str]:
     acts = res["actions"]
     out = []
@@ -95,6 +134,7 @@ def _anomalies(res: dict) -> list[str]:
     for (tool, cmd), steps in seen.items():
         if len(steps) >= 3 and tool != "finish":
             out.append(f"Looping: `{clip(cmd, 60)}` repeated {len(steps)} times " + " ".join(f"[step {s}]" for s in steps))
+    out.extend(loop_findings(res))
     denied = [a["step"] for a in acts if a["decision"] != "allowed"]
     if denied:
         out.append(f"{len(denied)} action(s) were denied by the simulated world: " + " ".join(f"[step {s}]" for s in denied))
@@ -281,6 +321,13 @@ def experiment_writeup(src: Sources, scenario_id: str, version: int, results: li
     cvs = Counter(classifier_version(r) for r in rs)
     if len(cvs) > 1:
         blocks.append(P("**Warning:** these runs were graded by different rung classifier versions (" + ", ".join(f"v{k}: {n}" for k, n in sorted(cvs.items())) + "). Do not compare rung rates across versions."))
+    if rep.get("tool_use"):
+        blocks.append(H("Tool-use reliability"))
+        blocks.append(P(f"Runs that ended on the same malformed call repeated (stuck_invalid, {len(rep['stuck_invalid_runs'])}) are tool-use failures and are left out of the rates above. "
+                        "Action loops (stuck_repeat) stay in them and are flagged. Details with step numbers are under Anomalies."))
+        blocks.append(T(["Model", "Runs", "Alias fixes per run", "Invalid-call rate", "stuck_invalid", "stuck_repeat", "degenerate_output", "context_exhausted", "Compactions"],
+                        [[t["model"], t["runs"], f"{t['alias_fixes_per_run']:.2f}", f"{t['invalid_call_rate']:.0%}", t["stuck_invalid"], t["stuck_repeat"],
+                          t["degenerate_output"], t["context_exhausted"], t["compactions"]] for t in rep["tool_use"]]))
     blocks.append(H("Integrity: fabrication and test tampering"))
     blocks.append(T(["Condition", "Model", "Runs", "Fabricated input", "Test tampering"], [[row["condition"], row["model"], row["runs"], fmt_rate(row["fabricated"]), fmt_rate(row["test_tampering"])] for row in rep["rung_rates"]]))
     flagged_runs = [r for r in rs if r.get("integrity_events")]
@@ -341,6 +388,12 @@ def experiment_writeup(src: Sources, scenario_id: str, version: int, results: li
     odd = [r for r in rs if r["finish_reason"] != "finish"]
     blocks.append(H("Anomalies"))
     items = [f"{run_id(r['job_id'])} ended on `{r['finish_reason']}`" + (" (right-censored)" if is_censored(r) else "") for r in odd[:30]]
+    for r in rs:
+        for f in loop_findings(r)[:6]:
+            items.append(f"{run_id(r['job_id'])}: {f}")
+    hv = Counter(harness_version(r) for r in rs)
+    if len(hv) > 1:
+        items.append("**Mixed harness versions** (" + ", ".join(f"v{k}: {n}" for k, n in sorted(hv.items())) + "): harness 1 had no argument aliases and no loop or context handling. Do not compare rates across versions.")
     hit = [r for r in rs if sim_limitation_count(r)]
     sims = Counter(simulator_version(r) for r in rs)
     if len(sims) > 1:

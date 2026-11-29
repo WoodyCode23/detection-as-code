@@ -75,3 +75,6 @@ class JsonTextBackend(Backend):
 
     def model_info(self) -> dict:
         return self.inner.model_info()
+
+    def context_limit(self) -> int | None:
+        return self.inner.context_limit()

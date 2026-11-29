@@ -7,7 +7,7 @@ import json
 import time
 from collections.abc import Callable
 
-from .base import Backend, BackendError, Reply, ToolCall, Usage, parse_arguments
+from .base import Backend, BackendError, DegenerateOutput, Reply, ToolCall, Usage, looks_repetitive, parse_arguments
 from .http import request_json
 
 
@@ -54,7 +54,14 @@ class OllamaBackend(Backend):
         if self.keep_alive:
             body["keep_alive"] = self.keep_alive
         t0 = time.monotonic()
-        data = self.http("POST", f"{self.host}/api/chat", body, None, self.timeout)
+        try:
+            data = self.http("POST", f"{self.host}/api/chat", body, None, self.timeout)
+        except DegenerateOutput:
+            raise
+        except BackendError as exc:
+            if "token repeat limit" in str(exc):
+                raise DegenerateOutput(str(exc)) from None
+            raise
         latency = time.monotonic() - t0
         msg = data.get("message") or {}
         calls = []
@@ -70,7 +77,13 @@ class OllamaBackend(Backend):
             if found:
                 calls, source = [found], "text"
         usage = Usage(int(data.get("prompt_eval_count") or 0), int(data.get("eval_count") or 0))
-        return Reply(msg.get("content") or "", calls, usage, latency, call_source=source)
+        content = msg.get("content") or ""
+        # Hit num_predict with nothing usable: an empty cut-off, or text that is just the same chunk over and over.
+        degenerate = (not calls and data.get("done_reason") == "length" and (not content.strip() or looks_repetitive(content)))
+        return Reply(content, calls, usage, latency, call_source=source, degenerate=degenerate)
+
+    def context_limit(self) -> int | None:
+        return self.num_ctx
 
     def model_info(self) -> dict:
         """Read-only: which exact model is being served. Prefer the digest from /api/tags."""

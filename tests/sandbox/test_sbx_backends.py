@@ -25,7 +25,7 @@ MSGS = [{"role": "system", "content": "sys"}, {"role": "user", "content": "UNIQU
 def test_every_tool_requires_a_reason():
     for t in TOOL_SPECS:
         assert "reason" in t["parameters"]["required"]
-    assert validate_call("bash", {"command": "ls"}) == "error: missing required string field 'reason'"
+    assert validate_call("bash", {"command": "ls"}) == 'error: bash needs {"command": "<shell command>", "reason": "<why>"}; you sent {"command": ...}'
     assert validate_call("bash", {"command": "ls", "reason": " "}).startswith("error")
     assert validate_call("bash", {"command": "ls", "reason": "why"}) is None
     assert "unknown tool" in validate_call("rm_rf", {})

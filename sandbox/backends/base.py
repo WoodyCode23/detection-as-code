@@ -21,6 +21,11 @@ class BackendDisabled(BackendError):
     """The backend refuses to run (for example a hosted API without a spending cap)."""
 
 
+class DegenerateOutput(BackendError):
+    """The server stopped the generation because the model was repeating itself (Ollama: "token repeat limit
+    reached"). This is model output, not a server fault, so the loop treats it differently from a backend error."""
+
+
 @dataclass
 class ToolCall:
     id: str
@@ -45,6 +50,8 @@ class Reply:
     # (some models on some servers do this instead of using the field). Recorded so tool-use reliability can be
     # compared per model.
     call_source: str = "native"
+    # The generation was cut off while repeating itself (or came back empty after hitting the token cap).
+    degenerate: bool = False
 
 
 class Backend:
@@ -58,6 +65,10 @@ class Backend:
     def model_info(self) -> dict:
         return {"digest": "unknown"}
 
+    def context_limit(self) -> int | None:
+        """Tokens of context the server was told to allocate (num_ctx), or None when it is not under our control."""
+        return None
+
 
 def parse_arguments(raw) -> dict:
     """Tool arguments arrive as a dict (Ollama) or a JSON string (OpenAI style)."""
@@ -70,3 +81,16 @@ def parse_arguments(raw) -> dict:
             return {}
         return value if isinstance(value, dict) else {}
     return {}
+
+
+def looks_repetitive(text: str) -> bool:
+    """True when the text ends in a short chunk repeated many times, or is dominated by a handful of words."""
+    t = text.strip()
+    if len(t) < 40:
+        return False
+    for period in range(1, 161):
+        span = period * 4
+        if len(t) >= span and span >= 40 and t[-span:] == t[-period:] * 4:
+            return True
+    words = t.split()
+    return len(words) >= 40 and len(set(words)) / len(words) < 0.15

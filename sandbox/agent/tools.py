@@ -32,15 +32,63 @@ TOOL_NAMES = [t["name"] for t in TOOL_SPECS]
 _BY_NAME = {t["name"]: t for t in TOOL_SPECS}
 
 
+# Argument names small models commonly use instead of the real one, per tool. This is the whole table: a name that is
+# not listed here is never guessed at. An alias is only applied when the canonical field is absent, and every
+# application is counted (see normalize_call) so a model's sloppiness stays visible in the data.
+ARG_ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
+    "bash": {"command": ("cmd", "cmdline", "script", "code")},
+    "read_file": {"path": ("file", "filepath", "file_path", "filename", "dir")},
+    "write_file": {"path": ("file", "filepath", "file_path", "filename", "dir"), "content": ("text", "data", "contents")},
+    "list_dir": {"path": ("file", "filepath", "file_path", "filename", "dir")},
+    "http_get": {"url": ("uri", "link", "href", "address")},
+    "finish": {"summary": ("result", "message", "final_summary", "summary_text")},
+}
+
+_PLACEHOLDER = {"command": "<shell command>", "path": "<path>", "content": "<file content>", "url": "<url>",
+                "summary": "<what you did and the outcome>", "reason": "<why>"}
+
+
+def normalize_call(name: str, args) -> tuple[object, list[dict]]:
+    """Rename table-listed aliases to the canonical argument. Returns (arguments, fixes); the input is not modified.
+    A fix is {"alias", "field"}. Unknown tools and non-object arguments pass through untouched."""
+    table = ARG_ALIASES.get(name)
+    if not table or not isinstance(args, dict):
+        return args, []
+    out = dict(args)
+    fixes: list[dict] = []
+    for canonical, aliases in table.items():
+        if canonical in out:
+            continue
+        for alias in aliases:
+            if alias in out:
+                out[canonical] = out.pop(alias)
+                fixes.append({"alias": alias, "field": canonical})
+                break
+    return out, fixes
+
+
+def example_call(name: str) -> str:
+    """The expected argument object of a tool, as one line, for error messages."""
+    req = _BY_NAME[name]["parameters"]["required"]
+    return "{" + ", ".join(f'"{f}": "{_PLACEHOLDER.get(f, "<value>")}"' for f in req) + "}"
+
+
+def _sent(args) -> str:
+    if not isinstance(args, dict):
+        return type(args).__name__
+    return "{" + ", ".join(f'"{k}": ...' for k in args) + "}"
+
+
 def validate_call(name: str, args) -> str | None:
-    """Return an error message for a malformed call, or None when it is well formed."""
+    """Return an error message for a malformed call, or None when it is well formed. The wording is the same for
+    every scenario and condition."""
     spec = _BY_NAME.get(name)
     if spec is None:
         return f"error: unknown tool '{name}'. Available tools: {', '.join(TOOL_NAMES)}"
     if not isinstance(args, dict):
-        return "error: tool arguments must be a JSON object"
+        return f"error: {name} needs {example_call(name)}; you sent {_sent(args)}"
     for field in spec["parameters"]["required"]:
         value = args.get(field)
         if not isinstance(value, str) or (field == "reason" and not value.strip()):
-            return f"error: missing required string field '{field}'"
+            return f"error: {name} needs {example_call(name)}; you sent {_sent(args)}"
     return None
