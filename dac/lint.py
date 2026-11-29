@@ -85,6 +85,9 @@ def _lint_vocab(rule: Rule) -> list[str]:
     for t in rule.data["mitre"]["techniques"]:
         if vocab.technique_status(t) == "unknown":
             errors.append(f"{where}: mitre.techniques: {t} is not an ATT&CK technique id (schemas/vocab/attack.json)")
+    for t in rule.data["mitre"].get("sentinel", {}).get("techniques", []):
+        if vocab.technique_status(t) == "unknown":
+            errors.append(f"{where}: mitre.sentinel.techniques: {t} is not an ATT&CK technique id (schemas/vocab/attack.json)")
     known_atlas = vocab.atlas_ids()
     for a in rule.data.get("atlas", []):
         if a not in known_atlas:

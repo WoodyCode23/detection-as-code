@@ -22,8 +22,9 @@ The machine-readable schema is [schemas/rule.schema.json](../schemas/rule.schema
 | `name`, `description` | What it detects and why that matters. |
 | `version`, `status` | Semver; `experimental`, `test`, `stable` or `deprecated`. |
 | `severity` | `Informational`, `Low`, `Medium`, `High` (Sentinel values). |
-| `mitre.tactics`, `mitre.techniques` | Sentinel tactic names and ATT&CK ids (`T1003.001`). |
-| `mitre.attack_version` | Optional. The ATT&CK release the ids were chosen against (`20.1`). See [ATT&CK version tracking](#attck-version-tracking). |
+| `mitre.tactics`, `mitre.techniques` | Tactic names without spaces and ATT&CK ids (`T1003.001`). Tactics are the Sentinel names (`DefenseEvasion`) or, from ATT&CK 20, the new names (`Stealth`, `DefenseImpairment`). |
+| `mitre.attack_version` | The ATT&CK release the ids and tactics were chosen against (`20.1`). Lint warns when it is missing. See [ATT&CK version tracking](#attck-version-tracking). |
+| `mitre.sentinel` | Optional. `{tactics, techniques}` with the legacy mapping Sentinel accepts. See [Sentinel mapping](#sentinel-mapping). |
 | `atlas` | Optional. MITRE ATLAS technique ids (`AML.T0081`) for rules about AI systems and agents. Lint rejects ids that are not in the vendored ATLAS list (`schemas/vocab/atlas.json`). Explain each mapping in the `description`. |
 | `data_sources` | Each table the query reads, the event ids, and what has to be configured for the data to exist. Each table needs a column schema in `schemas/tables/`. Optional `data_components` lists ATT&CK data component names (`Process Creation`), checked against `schemas/vocab/attack.json`. |
 | `schedule` | `query_frequency`, `query_period` (ISO 8601), `trigger_operator`, `trigger_threshold`. |
@@ -63,12 +64,38 @@ Workflow: change the rule, bump `version`, run `python -m dac lock`, commit `rul
 `mitre.attack_version` records the ATT&CK release a rule's technique ids were chosen against. Lint:
 
 - **warns** (does not fail) when it is missing,
-- **fails** when a declared technique is revoked in `schemas/vocab/attack.json` and the rule's
-  `attack_version` is that vocab release or later. A rule that declares an older version is not failed.
+- **fails** when a technique in `mitre.techniques` is revoked in `schemas/vocab/attack.json` and the rule's
+  `attack_version` is that vocab release or later. A rule that declares an older version is not failed,
+- **fails** at that release or later when `mitre.tactics` holds a tactic name the release does not have
+  (for example `DefenseEvasion` at 20.1, which was split into `Stealth` and `DefenseImpairment`).
+
+`mitre.sentinel` is not checked for revoked ids (it holds the legacy mapping on purpose), but its technique
+ids must still exist in the vocab. The vocab also records each technique's tactics (`technique_tactics`), so
+the tactics for a successor id can be read from it.
 
 `python -m dac attack-status` prints a table of every rule technique id that is revoked or deprecated in the
 vendored release, with its successors. Lint never renames technique ids; moving a rule to the successor ids
 is a decision for the rule owner.
+
+## Sentinel mapping
+
+Sentinel's `tactics` property still only accepts the pre-20 names and its technique list follows the old ids,
+so a rule written against ATT&CK 20.1 can carry the mapping Sentinel understands:
+
+```yaml
+mitre:
+  attack_version: "20.1"
+  tactics: [DefenseImpairment]
+  techniques: [T1685.005]
+  sentinel:
+    tactics: [DefenseEvasion]
+    techniques: [T1070.001]
+```
+
+`python -m dac export` sends `mitre.sentinel` when it is present and `mitre.tactics` and `mitre.techniques`
+otherwise. Export fails for a rule whose tactics are not Sentinel names and that has no `mitre.sentinel`.
+The Navigator layers and the catalog use `mitre.techniques`, so they need no translation. Both blocks are
+part of the lock hash. Remove `mitre.sentinel` once Sentinel accepts the new tactics.
 
 ## Tests
 

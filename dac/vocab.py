@@ -42,6 +42,32 @@ def data_component_names() -> set[str]:
     return {c["name"] for c in attack()["data_components"]}
 
 
+# Tactic names Microsoft Sentinel accepts in `tactics` (the pre-20 ATT&CK set, no spaces). Sentinel has not
+# adopted the ATT&CK 20 tactics (Stealth, Defense Impairment) yet.
+SENTINEL_TACTICS = (
+    "Reconnaissance", "ResourceDevelopment", "InitialAccess", "Execution", "Persistence", "PrivilegeEscalation",
+    "DefenseEvasion", "CredentialAccess", "Discovery", "LateralMovement", "Collection", "CommandAndControl",
+    "Exfiltration", "Impact",
+)
+
+
+def tactic_id(name: str) -> str:
+    """'Defense Impairment' -> 'DefenseImpairment' (the spelling used in rule.yaml)."""
+    return "".join(w[:1].upper() + w[1:] for w in name.split())
+
+
+def attack_tactics() -> tuple[str, ...]:
+    """Tactic names of the vendored ATT&CK release, in rule.yaml spelling."""
+    return tuple(sorted(tactic_id(n) for n in attack()["tactics"].values()))
+
+
+def technique_tactics(technique_id: str) -> list[str]:
+    """Tactics (rule.yaml spelling) the technique belongs to in the vendored release; [] when unknown."""
+    a = attack()
+    names = a["tactics"]
+    return sorted(tactic_id(names[s]) for s in a["technique_tactics"].get(technique_id, []))
+
+
 def technique_status(technique_id: str) -> str:
     """'active', 'revoked' (replaced by something else), 'deprecated' (retired, no replacement) or 'unknown'."""
     a = attack()
@@ -71,8 +97,14 @@ def build_attack_vocab(bundle: dict, source_url: str, retrieved: str) -> dict:
     collection = next(o for o in objects if o["type"] == "x-mitre-collection")
 
     techniques: dict[str, str] = {}
+    technique_tactics: dict[str, list[str]] = {}
     revoked: dict[str, list[str]] = {}
     deprecated: list[str] = []
+    tactics = {
+        o["x_mitre_shortname"]: o["name"]
+        for o in objects
+        if o["type"] == "x-mitre-tactic" and not o.get("revoked") and not o.get("x_mitre_deprecated")
+    }
     for o in objects:
         if o["type"] != "attack-pattern":
             continue
@@ -85,6 +117,9 @@ def build_attack_vocab(bundle: dict, source_url: str, retrieved: str) -> dict:
             deprecated.append(ext)
         else:
             techniques[ext] = o["name"]
+            phases = sorted({p["phase_name"] for p in o.get("kill_chain_phases", []) if p.get("kill_chain_name") == "mitre-attack"})
+            if phases:
+                technique_tactics[ext] = phases
     for rel in objects:
         if rel["type"] == "relationship" and rel["relationship_type"] == "revoked-by":
             src, dst = by_id.get(rel["source_ref"]), by_id.get(rel["target_ref"])
@@ -113,7 +148,9 @@ def build_attack_vocab(bundle: dict, source_url: str, retrieved: str) -> dict:
             "copyright": "(c) The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.",
             "retrieved": retrieved,
         },
+        "tactics": dict(sorted(tactics.items())),
         "techniques": dict(sorted(techniques.items())),
+        "technique_tactics": dict(sorted(technique_tactics.items())),
         "revoked": dict(sorted(revoked.items())),
         "deprecated": sorted(set(deprecated)),
         "data_components": components,

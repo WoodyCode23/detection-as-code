@@ -1,6 +1,6 @@
 id: 7bcb8cf0-894b-4f8d-9ad6-3fddb4c5d932
 name: Sudo by an unlisted user or sudo to an interactive root shell
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects sudo use by an account that is not on the expected administrator list,
@@ -12,6 +12,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: Medium
 mitre:
+  attack_version: "20.1"
   tactics: [PrivilegeEscalation]
   techniques: [T1548.003]
 data_sources:

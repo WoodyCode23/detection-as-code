@@ -1,6 +1,6 @@
 id: d46acb62-500b-407e-999b-8faaa1c45c79
 name: Security event log cleared
-version: 1.0.1
+version: 1.1.0
 status: experimental
 description: >
   Detects Windows event 1102, written whenever the Security log is cleared.
@@ -12,8 +12,12 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
-  tactics: [DefenseEvasion]
-  techniques: [T1070.001]
+  attack_version: "20.1"
+  tactics: [DefenseImpairment]
+  techniques: [T1685.005]
+  sentinel:
+    tactics: [DefenseEvasion]
+    techniques: [T1070.001]
 data_sources:
   - table: SecurityEvent
     event_ids: [1102]
@@ -51,7 +55,7 @@ triage:
   - Were other logs (System, PowerShell, Sysmon) cleared as well?
   - Treat the host as suspected compromised until the owner explains the clear.
 references:
-  - https://attack.mitre.org/techniques/T1070/001/
+  - https://attack.mitre.org/techniques/T1685/005/
   - https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/T1070.001/T1070.001.md
 tests:
   - name: Security log cleared by labadmin

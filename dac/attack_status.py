@@ -35,6 +35,13 @@ def lint_attack_version(rule: Rule) -> tuple[list[str], list[str]]:
         return [], [f"{where}: mitre.attack_version is not set (vocab is ATT&CK {vocab_version()})"]
     errors = []
     if parse_version(version) >= parse_version(vocab_version()):
+        # mitre.sentinel is the legacy mapping for Sentinel and may keep revoked ids; mitre.techniques may not.
+        legacy = [t for t in rule.data["mitre"]["tactics"] if t not in vocab.attack_tactics()]
+        if legacy:
+            errors.append(
+                f"{where}: mitre.tactics: {', '.join(legacy)} not in ATT&CK {vocab_version()} "
+                f"(rule attack_version {version}); put Sentinel tactic names in mitre.sentinel"
+            )
         for t, status, successors in revoked_in_rule(rule):
             if status == "revoked":
                 errors.append(

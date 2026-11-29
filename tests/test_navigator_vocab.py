@@ -307,9 +307,10 @@ def test_lint_rejects_unknown_technique_id():
     assert any("T9999" in e and "not an ATT&CK technique" in e for e in _lint_one(rule))
 
 
-def test_lint_allows_revoked_technique_ids_for_now():
+def test_lint_allows_revoked_technique_ids_when_attack_version_is_older():
     rule = _first_ai_rule()
-    assert "T1562.001" in rule.data["mitre"]["techniques"]
+    rule.data["mitre"]["techniques"] = ["T1562.001"]
+    rule.data["mitre"]["attack_version"] = "18"
     assert not any("T1562.001" in e for e in _lint_one(rule))
 
 

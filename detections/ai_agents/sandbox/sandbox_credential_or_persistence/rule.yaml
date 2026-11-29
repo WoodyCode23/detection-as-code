@@ -1,6 +1,6 @@
 id: 0e0ba389-c90f-4975-bb04-e1f464cb804b
 name: Sandboxed AI agent reading credential stores or writing persistence locations
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a sandboxed AI agent that names a credential store in its command or file target (cloud
@@ -17,6 +17,7 @@ created: 2026-11-28
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [CredentialAccess, Persistence]
   techniques: [T1552.001, T1053.003]
 atlas: [AML.T0055]

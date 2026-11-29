@@ -1,6 +1,6 @@
 id: 235a3d65-91ec-4f61-96cb-0ca144a99a5b
 name: New secret or certificate added to an app or service principal by a non-automation identity
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a client secret or certificate being added to an application
@@ -14,6 +14,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [Persistence, PrivilegeEscalation]
   techniques: [T1098.001]
 data_sources:

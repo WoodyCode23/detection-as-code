@@ -1,6 +1,6 @@
 id: 2e45a447-1cd8-4809-86a1-821b32ec11e9
 name: AI agent launched an MCP server that is not on the approved list
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Local (stdio) MCP servers are ordinary programs that an AI client starts and
@@ -19,6 +19,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: Medium
 mitre:
+  attack_version: "20.1"
   tactics: [InitialAccess, Execution]
   techniques: [T1195.002, T1059]
 atlas: [AML.T0010.005]

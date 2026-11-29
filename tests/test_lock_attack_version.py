@@ -124,4 +124,4 @@ def test_attack_status_clean_rules():
 def test_cli_attack_status(capsys):
     assert cli.main(["attack-status"]) == 0
     out = capsys.readouterr().out
-    assert "T1562.001" in out and "T1685" in out
+    assert "No revoked or deprecated technique ids" in out

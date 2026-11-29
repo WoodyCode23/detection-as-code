@@ -1,6 +1,6 @@
 id: 94506d74-b3c0-43cf-a8f5-b844e213b337
 name: MFA fatigue then successful sign-in
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a user who receives a run of MFA push prompts that fail (declined or
@@ -14,6 +14,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [CredentialAccess]
   techniques: [T1621]
 data_sources:

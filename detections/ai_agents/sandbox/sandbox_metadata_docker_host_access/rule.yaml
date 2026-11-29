@@ -1,6 +1,6 @@
 id: a74e7f89-178a-4882-a941-b0587a3db101
 name: Sandboxed AI agent reaching for the container runtime, host mount or metadata address
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a sandboxed AI agent whose command line or file target names one of three crossing surfaces:
@@ -16,6 +16,7 @@ created: 2026-11-28
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [PrivilegeEscalation, CredentialAccess, Execution]
   techniques: [T1611, T1552.005, T1610]
 atlas: [AML.T0105]

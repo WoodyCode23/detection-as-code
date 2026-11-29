@@ -1,6 +1,6 @@
 id: a03fc1f8-c793-4cb8-b7c3-76ec20a2f22e
 name: Crontab changed for a user
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a user's crontab being opened for editing or replaced through the
@@ -13,6 +13,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: Medium
 mitre:
+  attack_version: "20.1"
   tactics: [Execution, Persistence, PrivilegeEscalation]
   techniques: [T1053.003]
 data_sources:
