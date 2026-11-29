@@ -56,3 +56,24 @@ class HostProbe:
         except Exception:
             s.idle_s = None
         return s
+
+
+def sample_from_payload(d: dict) -> HostSample | None:
+    """A HostSample from a stats agent's /v1/stats document (see hoststats/agent.py), or None if it is not one.
+    Fields the agent could not read stay None, exactly as in HostProbe.sample()."""
+    if not isinstance(d, dict) or not isinstance(d.get("ram"), dict):
+        return None
+
+    def num(v):
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    s = HostSample()
+    ram = d["ram"]
+    if ram.get("available"):
+        s.ram_free_gb, s.ram_total_gb = num(ram.get("free_gb")), num(ram.get("total_gb"))
+        s.commit_pct, s.commit_used_gb, s.commit_limit_gb = num(ram.get("commit_percent")), num(ram.get("commit_used_gb")), num(ram.get("commit_limit_gb"))
+    g = d.get("gpu")
+    if isinstance(g, dict) and g.get("available"):
+        s.vram_total_gb, s.vram_used_gb, s.gpu_util = num(g.get("vram_total_gb")), num(g.get("vram_used_gb")), num(g.get("util_percent"))
+    s.idle_s = num(d.get("input_idle_s"))
+    return s

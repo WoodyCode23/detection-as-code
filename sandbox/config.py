@@ -32,6 +32,7 @@ class WorkerConfig:
     ollama_num_parallel: int | None = None  # what that Ollama server was started with; Ollama does not report it, so it is recorded from here
     kv_gb_per_slot: float | None = None  # context cache GB per parallel slot; None = estimated from the model size (sandbox/slots.py)
     throughput_factor: float = 1.0  # how much faster this worker finishes a batch than one-at-a-time; nightops uses it to size the night
+    stats: dict | None = None  # optional stats agent on that worker's machine: {url, token_file, use_for_headroom}; see docs/stats-agent.md
 
 
 @dataclass
@@ -60,6 +61,7 @@ def load_settings(path: Path | None = None, base: Path | None = None) -> Setting
             raise ValueError(f"{p.name}: worker {name}: a windowed worker needs a window like '23:00-07:00'")
         wc = WorkerConfig(name=name, **cfg)
         _check_slots(p.name, wc)
+        _check_stats(p.name, wc)
         workers[name] = wc
     return Settings(
         queue=root / doc.get("queue", "sandbox-out/queue.db"),
@@ -90,3 +92,27 @@ def _check_slots(fname: str, w: WorkerConfig) -> None:
         raise ValueError(f"{where}: kv_gb_per_slot must be a number of GB from 0 to 64")
     if not _is_num(w.throughput_factor) or not 0 < w.throughput_factor <= 16:
         raise ValueError(f"{where}: throughput_factor must be a number above 0 and at most 16")
+
+
+STATS_KEYS = {"url", "token_file", "use_for_headroom"}
+
+
+def _check_stats(fname: str, w: WorkerConfig) -> None:
+    if w.stats is None:
+        return
+    where = f"{fname}: worker {w.name}: stats"
+    if not isinstance(w.stats, dict):
+        raise ValueError(f"{where} must be a mapping with url and token_file")
+    unknown = set(w.stats) - STATS_KEYS
+    if unknown:
+        raise ValueError(f"{where}: unknown keys {', '.join(sorted(unknown))}")
+    from hoststats.urls import stats_url
+
+    try:
+        stats_url(str(w.stats.get("url") or ""))
+    except ValueError as exc:
+        raise ValueError(f"{where}: {exc}") from None
+    if not isinstance(w.stats.get("token_file"), str) or not w.stats["token_file"].strip():
+        raise ValueError(f"{where}: token_file must be the path of the file holding the agent's token")
+    if not isinstance(w.stats.get("use_for_headroom", False), bool):
+        raise ValueError(f"{where}: use_for_headroom must be true or false")

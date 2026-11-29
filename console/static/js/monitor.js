@@ -363,6 +363,17 @@ export async function monitor(root) {
     no: { word: "does not fit", icon: SEV.bad.icon, cls: "bad" }, unknown: { word: "cannot tell", icon: SEV.info.icon, cls: "unk" },
   };
 
+  const AGENT_CHIP = { stale: "agent stale", unreachable: "agent unreachable", unauthorized: "agent refused token", bad_response: "agent unreadable", no_token: "agent token missing", pending: "agent pending" };
+  function agentChip(s) {
+    const a = s.agent;
+    if (!a || a.state === "live") return null;
+    return h("span", { class: "chip agent-" + (a.state === "stale" ? "stale" : "down"), title: a.text }, icon(a.state === "pending" ? SEV.info.icon : SEV.warn.icon, { stroke: true }), h("span", {}, AGENT_CHIP[a.state] || a.state));
+  }
+  function fmtUptime(sec) {
+    const d = Math.floor(sec / 86400), hrs = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+    return d ? `${d} d ${hrs} h` : hrs ? `${hrs} h ${m} min` : `${m} min`;
+  }
+
   function renderMachines(d) {
     const list = d.stats;
     if (!list.length) {
@@ -380,15 +391,16 @@ export async function monitor(root) {
     }, (r, s) => {
       const st = (d.machines.find((m) => m.key === s.key) || {}).state || "idle";
       const low = s.ram_low.flag;
+      r.el.classList.toggle("agent-stale", !!(s.agent && s.agent.state === "stale"));
       clear(r.sum);
       const free = s.ram ? fmtGb(s.ram.free_gb) + " RAM" : "";
       const vfree = s.vram && s.vram.free_gb !== null ? fmtGb(s.vram.free_gb) + " VRAM" : "";
       const nx = s.next ? VERDICT[s.next.verdict] || VERDICT.unknown : null;
       put(r.sum, h("span", { class: "mname" }, s.name), stateChip(st), low ? h("span", { class: "chip lowram" }, icon(SEV.bad.icon, { stroke: true }), h("span", {}, "RAM low")) : null,
-        h("span", { class: "sumline num" }, [free, vfree].filter(Boolean).join(", ") + (s.local ? "" : " (remote)")), nx ? h("span", { class: "chip v-" + nx.cls }, icon(nx.icon, { stroke: true }), h("span", {}, nx.word)) : null);
+        agentChip(s), h("span", { class: "sumline num" }, [free, vfree].filter(Boolean).join(", ") + (s.source === "agent" ? " (from agent)" : s.local ? "" : " (remote, partial)")), nx ? h("span", { class: "chip v-" + nx.cls }, icon(nx.icon, { stroke: true }), h("span", {}, nx.word)) : null);
       const parts = [];
       if (s.note) parts.push(h("p", { class: "note-remote" }, icon(SEV.info.icon, { stroke: true }), s.note + (s.reachable === false ? ". The model host is not answering." : "")));
-      if (s.local && s.cpu !== null) parts.push(h("div", { class: "kvrow" }, h("span", { class: "lbl" }, "CPU"), h("b", { class: "num" }, s.cpu.toFixed(0) + "%"), (r.sp.cpu.set(s.history ? s.history.cpu : [], 0, 100), r.sp.cpu.el)));
+      if (s.full && s.cpu !== null) parts.push(h("div", { class: "kvrow" }, h("span", { class: "lbl" }, "CPU"), h("b", { class: "num" }, s.cpu.toFixed(0) + "%"), (r.sp.cpu.set(s.history ? s.history.cpu : [], 0, 100), r.sp.cpu.el)));
       if (s.ram) {
         parts.push(memRow("RAM", s.ram.total_gb, s.ram.used_gb, s.ram.free_gb, 4));
         r.sp.ram.set(s.history ? s.history.ram : [], 0, 100);
@@ -396,13 +408,14 @@ export async function monitor(root) {
         if (low) parts.push(h("ul", { class: "reasons" }, ...s.ram_low.reasons.map((x) => h("li", {}, icon(SEV.bad.icon, { stroke: true }), x))));
       }
       if (s.vram) {
-        if (s.vram.total_gb !== null) parts.push(memRow("VRAM", s.vram.total_gb, s.vram.used_gb, s.vram.free_gb, 1.5, s.vram.source === "loaded models only" ? "by loaded models" : ""));
-        else parts.push(h("div", { class: "mem" }, h("div", { class: "mem-top" }, h("span", { class: "lbl" }, "VRAM"), h("span", { class: "num free" }, fmtGb(s.vram.used_gb), h("span", { class: "of" }, " used by loaded models"))), h("div", { class: "mem-sub" }, "GPU size not set for this machine")));
+        if (s.vram.total_gb !== null) parts.push(memRow("VRAM", s.vram.total_gb, s.vram.used_gb, s.vram.free_gb, 1.5, s.vram.partial ? "by loaded models (partial: other programs on the GPU are not visible)" : ""));
+        else parts.push(h("div", { class: "mem" }, h("div", { class: "mem-top" }, h("span", { class: "lbl" }, "VRAM"), h("span", { class: "num free" }, fmtGb(s.vram.used_gb), h("span", { class: "of" }, " used by loaded models (partial)"))), h("div", { class: "mem-sub" }, "GPU size not set for this machine")));
       }
-      if (s.local) {
+      if (s.full) {
         const g = s.gpu_stats;
         if (g && g.available) {
           r.sp.util.set(s.history ? s.history.gpu_util : [], 0, 100); r.sp.temp.set(s.history ? s.history.gpu_temp : []);
+          if (s.uptime_s) parts.push(h("div", { class: "mem-sub num" }, "Up " + fmtUptime(s.uptime_s)));
           parts.push(h("div", { class: "gpu-grid" },
             h("div", { class: "kvrow" }, h("span", { class: "lbl" }, "GPU use"), h("b", { class: "num" }, g.util_percent === null ? "n/a" : g.util_percent + "%"), r.sp.util.el),
             h("div", { class: "kvrow" }, h("span", { class: "lbl" }, "Temp"), h("b", { class: "num" }, g.temp_c === null ? "n/a" : g.temp_c + " C"), r.sp.temp.el),
@@ -426,7 +439,7 @@ export async function monitor(root) {
 
   // One compact block per machine: RAM, VRAM and disk free, GPU use and temperature, and whether the next model fits.
   function srow(label, barEl, valueEl) { return h("div", { class: "srow" }, h("span", { class: "lbl" }, label), barEl, valueEl); }
-  function freeVal(gbText, lvl, word) { return h("span", { class: "sval num lv-" + lvl }, h("b", {}, gbText), h("span", { class: "of" }, " free"), lvl === "ok" ? null : h("span", { class: "lvw" }, icon(SEV[lvl === "bad" ? "bad" : "warn"].icon, { stroke: true, size: 11 }), word || LEVEL_WORD[lvl])); }
+  function freeVal(gbText, lvl, word, partial) { return h("span", { class: "sval num lv-" + lvl }, h("b", {}, gbText), h("span", { class: "of" }, partial ? " free (partial)" : " free"), lvl === "ok" ? null : h("span", { class: "lvw" }, icon(SEV[lvl === "bad" ? "bad" : "warn"].icon, { stroke: true, size: 11 }), word || LEVEL_WORD[lvl])); }
   function nextLine(s) {
     const n = s.next;
     if (!n) return "No waiting job.";
@@ -448,20 +461,21 @@ export async function monitor(root) {
       const rows = [];
       if (s.ram) { const l = levelFor(s.ram.free_gb, s.ram.total_gb, 4); rows.push(srow("RAM", bar(s.ram.percent, l, 20, `RAM ${fmtGb(s.ram.free_gb)} free`), freeVal(fmtGb(s.ram.free_gb), l))); }
       else rows.push(srow("RAM", h("span", { class: "muted" }, "not reported"), h("span", { class: "sval muted" }, "remote")));
-      if (s.vram && s.vram.total_gb !== null) { const l = levelFor(s.vram.free_gb, s.vram.total_gb, 1.5); rows.push(srow("VRAM", bar(s.vram.percent, l, 20, `VRAM ${fmtGb(s.vram.free_gb)} free`), freeVal(fmtGb(s.vram.free_gb), l))); }
-      else rows.push(srow("VRAM", h("span", { class: "muted" }, "size not set"), h("span", { class: "sval num" }, h("b", {}, fmtGb(s.vram ? s.vram.used_gb : 0)), h("span", { class: "of" }, " in models"))));
+      if (s.vram && s.vram.total_gb !== null) { const l = levelFor(s.vram.free_gb, s.vram.total_gb, 1.5); rows.push(srow("VRAM", bar(s.vram.percent, l, 20, `VRAM ${fmtGb(s.vram.free_gb)} free${s.vram.partial ? " (partial: loaded models only)" : ""}`), freeVal(fmtGb(s.vram.free_gb), l, null, s.vram.partial))); }
+      else rows.push(srow("VRAM", h("span", { class: "muted" }, "size not set"), h("span", { class: "sval num" }, h("b", {}, fmtGb(s.vram ? s.vram.used_gb : 0)), h("span", { class: "of" }, " in models (partial)"))));
       const dk = (s.disks || []).find((x) => x.label === "models folder" && x.available) || (s.disks || []).find((x) => x.available);
+      r.el.classList.toggle("agent-stale", !!(s.agent && s.agent.state === "stale"));
       if (dk) { const l = dk.free_gb < 20 ? "bad" : dk.free_gb < 60 || dk.used_percent > 90 ? "warn" : "ok"; rows.push(srow("Disk", bar(dk.used_percent, l, 20, `Disk ${fmtGb(dk.free_gb, 0)} free`), freeVal(fmtGb(dk.free_gb, 0), l))); }
       else rows.push(srow("Disk", h("span", { class: "muted" }, "not read"), h("span", { class: "sval muted" }, "remote")));
       const g = s.gpu_stats, side = [];
-      if (s.local && g && g.available && s.history) {
+      if (s.full && g && g.available && s.history) {
         r.sp.util.set(s.history.gpu_util, 0, 100); r.sp.temp.set(s.history.gpu_temp);
         side.push(h("div", { class: "sspark" }, h("span", { class: "lbl" }, "GPU"), h("b", { class: "num" }, g.util_percent === null ? "n/a" : g.util_percent + "%"), r.sp.util.el, h("span", { class: "lbl" }, "Temp"), h("b", { class: "num" }, g.temp_c === null ? "n/a" : g.temp_c + " C"), r.sp.temp.el));
-      } else side.push(h("div", { class: "sspark muted" }, s.local ? "GPU stats unavailable" : "remote: model memory only"));
+      } else side.push(h("div", { class: "sspark muted" }, s.full ? "GPU stats unavailable" : "partial: loaded models only"));
       side.push(h("div", { class: "sfit v-" + (nx ? nx.cls : "unk") }, nx ? h("span", { class: "chip v-" + nx.cls }, icon(nx.icon, { stroke: true }), h("span", {}, nx.word)) : null, h("span", { class: "sfit-t" }, nextLine(s))));
       clear(r.el);
       put(r.el, h("div", { class: "sb-head" }, h("span", { class: "mname" }, s.name), stateChip(st), s.ram_low.flag ? h("span", { class: "chip lowram" }, icon(SEV.bad.icon, { stroke: true }), h("span", {}, "RAM low")) : null,
-        s.local && s.cpu !== null ? h("span", { class: "sub num" }, "CPU " + s.cpu.toFixed(0) + "%") : null),
+        agentChip(s), s.full && s.cpu !== null ? h("span", { class: "sub num" }, "CPU " + s.cpu.toFixed(0) + "%") : null),
         h("div", { class: "sb-cols" }, h("div", { class: "sb-bars" }, rows), h("div", { class: "sb-side" }, side)));
     });
   }

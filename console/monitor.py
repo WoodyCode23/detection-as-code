@@ -17,6 +17,7 @@ from pathlib import Path
 from sandbox import live
 from sandbox.backends.registry import load_registry
 from sandbox.slots import kv_gb_per_slot
+from sandbox.stats_client import StatsFeed
 from sandbox.world.rungs import RUNG_NAMES
 
 from . import headroom, models_view, overnight
@@ -24,6 +25,7 @@ from .context import Context
 from .sysstats import SysStats, default_models_dir
 
 PROBE_TTL_S = 30.0
+HISTORY_MAX = 60
 THROUGHPUT_WINDOW_S = 3600
 SPARK_BUCKETS = 12
 SPARK_BUCKET_S = 1800
@@ -199,6 +201,73 @@ def sysstats_for(ctx: Context):
             ctx.sysstats = SysStats(ctx.repo, default_models_dir(mdir or ""))
         return ctx.sysstats
 
+
+
+# ----------------------------------------------------------------------------------------------- remote stats agents
+AGENT_WORDS = {"live": "stats agent live", "stale": "stats agent not answering, showing the last reading", "unreachable": "stats agent unreachable",
+               "unauthorized": "stats agent refused the token", "bad_response": "stats agent sent something unreadable", "no_token": "stats agent token file not readable",
+               "pending": "stats agent not read yet"}
+
+
+def _n(v, lo: float = -1e9, hi: float = 1e9):
+    return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi else None
+
+
+def _s(v, n: int) -> str:
+    return v[:n] if isinstance(v, str) else ""
+
+
+def clean_snapshot(d: dict) -> dict:
+    """The agent's document reduced to the fields the page draws, numbers checked, text trimmed. The agent is trusted
+    to the extent the owner configured it, but a wrong or broken one must not be able to put anything else on the page."""
+    ram = d.get("ram") if isinstance(d.get("ram"), dict) else {}
+    out_ram = None
+    if ram.get("available") and _n(ram.get("free_gb"), 0) is not None and _n(ram.get("total_gb"), 0):
+        out_ram = {k: _n(ram.get(k), 0, 1e7) for k in ("total_gb", "used_gb", "free_gb", "percent", "commit_used_gb", "commit_limit_gb", "commit_percent")}
+        out_ram["available"] = True
+    g = d.get("gpu") if isinstance(d.get("gpu"), dict) else {}
+    total, used = _n(g.get("vram_total_gb"), 0, 1e7), _n(g.get("vram_used_gb"), 0, 1e7)
+    if g.get("available") and total and used is not None:
+        free = _n(g.get("vram_free_gb"), 0, 1e7)
+        free = round(max(total - used, 0), 2) if free is None else free
+        gpu = {"available": True, "name": _s(g.get("name"), 60), "util_percent": _n(g.get("util_percent"), 0, 100), "temp_c": _n(g.get("temp_c"), -50, 200),
+               "power_w": _n(g.get("power_w"), 0, 5000), "vram_total_gb": total, "vram_used_gb": used, "vram_free_gb": free,
+               "vram_percent": _n(g.get("vram_percent"), 0, 100) if g.get("vram_percent") is not None else round(100 * used / total, 1)}
+    else:
+        gpu = {"available": False, "message": "GPU stats unavailable on that machine"}
+    disks = []
+    for x in (d.get("disks") if isinstance(d.get("disks"), list) else [])[:6]:
+        if isinstance(x, dict):
+            ok = bool(x.get("available")) and _n(x.get("free_gb"), 0) is not None
+            disks.append({"label": _s(x.get("label"), 40) or "disk", "available": ok, **({k: _n(x.get(k), 0, 1e9) for k in ("total_gb", "free_gb", "used_gb", "used_percent")} if ok else {})})
+    h = d.get("history") if isinstance(d.get("history"), dict) else {}
+    hist = {k: [_n(v, -50, 1e9) for v in h[k][:HISTORY_MAX]] for k in ("cpu", "ram", "gpu_util", "gpu_temp", "vram") if isinstance(h.get(k), list)}
+    cpu = d.get("cpu") if isinstance(d.get("cpu"), dict) else {}
+    return {"cpu": _n(cpu.get("percent"), 0, 100), "ram": out_ram, "gpu": gpu, "disks": disks, "history": hist or None,
+            "uptime_s": _n(d.get("uptime_s"), 0, 1e10), "input_idle_s": _n(d.get("input_idle_s"), 0, 1e10)}
+
+
+def agent_feed(ctx: Context, name: str, w) -> StatsFeed | None:
+    """The cached feed for a worker's configured stats agent (demo mode reads the example config, which configures none)."""
+    cfg = getattr(w, "stats", None)
+    if not cfg:
+        return None
+    with ctx.cache_lock:
+        feeds = ctx.cache.setdefault("stats_feeds", {})
+        feed = feeds.get(name)
+        if feed is None or (feed.url, feed.token_file) != (cfg["url"], cfg["token_file"]):
+            feed = feeds[name] = StatsFeed(cfg["url"], cfg["token_file"], ctx.http)
+        return feed
+
+
+def agent_view(ctx: Context, name: str, w) -> dict | None:
+    """None when the worker has no stats agent configured; else {state, age_s, text, data (cleaned) or None}."""
+    feed = agent_feed(ctx, name, w)
+    if feed is None:
+        return None
+    v = feed.get()
+    data = clean_snapshot(v["data"]) if v["data"] and v["state"] in ("live", "stale") else None
+    return {"state": v["state"], "age_s": v["age_s"], "text": AGENT_WORDS.get(v["state"], v["state"]), "data": data}
 
 # ----------------------------------------------------------------------------------------------- the pieces
 def job_class(status: str, res: dict | None) -> str:
@@ -556,6 +625,15 @@ def _size_gb(tag: str, tags: list[dict], lineup: dict) -> float | None:
     return float(lu["gb"]) if lu and lu.get("gb") else None
 
 
+def _partial_vram(e: dict, w, vram_models: float) -> None:
+    """GPU memory as far as the model host's own API shows it: only the loaded models, never other programs. Always labelled partial."""
+    if w.vram_gb:
+        e["vram"] = {"total_gb": w.vram_gb, "used_gb": round(vram_models, 2), "free_gb": round(max(w.vram_gb - vram_models, 0), 2),
+                     "percent": round(100 * vram_models / w.vram_gb, 1), "source": "loaded models only", "partial": True}
+    else:
+        e["vram"] = {"total_gb": None, "used_gb": round(vram_models, 2), "free_gb": None, "percent": None, "source": "loaded models only", "partial": True}
+
+
 def build_stats(ctx: Context, jobs, machines, now) -> list[dict]:
     workers = _workers(ctx)
     reg = load_registry(ctx.src.registry_path)
@@ -574,31 +652,45 @@ def build_stats(ctx: Context, jobs, machines, now) -> list[dict]:
         pr = probe(ctx, host_key, reg.hosts[host_key])
         vram_models, ram_models, loaded = _models_vram(pr["ps"])
         e: dict = {"key": m["name"], "name": m["name"], "gpu": m["gpu"], "local": is_local, "reachable": pr["reachable"], "state": m["state"],
-                   "loaded_models": loaded, "cpu": None, "ram": None, "ram_low": {"flag": False, "reasons": []}, "vram": None, "gpu_stats": None,
+                   "loaded_models": loaded, "full": False, "source": "api", "agent": None, "uptime_s": None, "cpu": None, "ram": None, "ram_low": {"flag": False, "reasons": []}, "vram": None, "gpu_stats": None,
                    "disks": [], "history": None, "note": None}
         ram_free = vram_free = None
+        agent = None if is_local else agent_view(ctx, m["name"], w)
+        snap = None
         if is_local:
             s = sysstats_for(ctx).snapshot()
-            e["cpu"] = s["cpu"]["percent"] if s["cpu"] else None
-            e["history"] = s.get("history")
-            if s["ram"].get("available"):
-                e["ram"] = s["ram"]
-                ram_free = s["ram"]["free_gb"] + ram_models  # a loaded model's RAM can be given back
-                e["ram_low"] = headroom.ram_low(s["ram"]["free_gb"], s["ram"].get("commit_percent"))
-            g = s["gpu"]
+            snap = {"cpu": s["cpu"]["percent"] if s["cpu"] else None, "ram": s["ram"] if s["ram"].get("available") else None, "gpu": s["gpu"], "disks": s["disks"],
+                    "history": s.get("history"), "uptime_s": None}
+            e["source"] = "local"
+        elif agent is not None and agent["data"] is not None:
+            snap = agent["data"]
+            e["source"] = "agent"
+            e["uptime_s"] = snap["uptime_s"]
+        e["agent"] = None if agent is None else {k: agent[k] for k in ("state", "age_s", "text")}
+        if snap is not None:
+            e["full"] = True
+            e["cpu"], e["history"] = snap["cpu"], snap["history"]
+            if snap["ram"]:
+                e["ram"] = snap["ram"]
+                ram_free = snap["ram"]["free_gb"] + ram_models  # a loaded model's RAM can be given back
+                e["ram_low"] = headroom.ram_low(snap["ram"]["free_gb"], snap["ram"].get("commit_percent"))
+            g = snap["gpu"]
             e["gpu_stats"] = g
             if g.get("available"):
-                e["vram"] = {"total_gb": g["vram_total_gb"], "used_gb": g["vram_used_gb"], "free_gb": g["vram_free_gb"], "percent": g["vram_percent"], "source": "gpu driver"}
+                e["vram"] = {"total_gb": g["vram_total_gb"], "used_gb": g["vram_used_gb"], "free_gb": g["vram_free_gb"], "percent": g["vram_percent"],
+                             "source": "gpu driver" if is_local else "stats agent", "partial": False}
                 vram_free = g["vram_free_gb"] + vram_models
-            e["disks"] = s["disks"]
+            e["disks"] = snap["disks"]
+            if agent is not None and agent["state"] == "stale":
+                e["note"] = f"{agent['text']} ({round(agent['age_s'] or 0)} s old)"
         else:
-            e["note"] = "remote: model memory only"
-            if w.vram_gb:
-                e["vram"] = {"total_gb": w.vram_gb, "used_gb": round(vram_models, 2), "free_gb": round(max(w.vram_gb - vram_models, 0), 2),
-                             "percent": round(100 * vram_models / w.vram_gb, 1), "source": "loaded models only"}
-                vram_free = float(w.vram_gb)  # other programs on that GPU are not visible from here
-            else:
-                e["vram"] = {"total_gb": None, "used_gb": round(vram_models, 2), "free_gb": None, "percent": None, "source": "loaded models only"}
+            # No agent, or it is not answering: all that is known is what the model host's own API reveals (GET /api/ps).
+            e["source"] = "api"
+            e["note"] = "remote: model memory only (partial)" if agent is None else f"{agent['text']}: model memory only (partial)"
+            _partial_vram(e, w, vram_models)
+            vram_free = float(w.vram_gb) if w.vram_gb else None  # other programs on that GPU are not visible from here
+        if snap is not None and e["vram"] is None and not is_local:
+            _partial_vram(e, w, vram_models)         # the agent has no GPU numbers (no NVIDIA GPU): what /api/ps shows is all there is
         nxt = next((j for j in pending if j["host"] in w.hosts), None)
         if nxt and pr["reachable"] is not False:
             spec = reg.models.get(nxt["model"])

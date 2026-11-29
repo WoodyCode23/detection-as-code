@@ -178,6 +178,9 @@ disk headroom each machine has and what needs attention, on a desktop or a phone
 
 ![Run monitor](docs/img/monitor-desktop.png)
 
+Workers on other machines get the same RAM, VRAM, disk, CPU and headroom numbers from a small read-only stats agent
+(`python -m hoststats serve`, installed with one command): see [docs/stats-agent.md](docs/stats-agent.md).
+
 Security model, phone setup over `tailscale serve`, and the review workflow: [docs/console.md](docs/console.md).
 
 Overnight mode (`python -m nightops serve`) turns one PC into a model-testing rig for the night from a console
