@@ -29,6 +29,11 @@
       "additionalProperties": false,
       "required": ["tactics", "techniques"],
       "properties": {
+        "attack_version": {
+          "description": "Optional. The ATT&CK release the technique ids were chosen against (for example 20.1). Lint warns when missing, and fails when a declared technique is revoked in the vendored release and this version is that release or later.",
+          "type": "string",
+          "pattern": "^\\d+(\\.\\d+)?$"
+        },
         "tactics": {
           "description": "Sentinel tactic names (no spaces).",
           "type": "array",

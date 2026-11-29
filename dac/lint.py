@@ -7,7 +7,7 @@ from collections import Counter
 
 import jsonschema
 
-from . import vocab
+from . import attack_status, vocab
 from .kql import SampleError, build_test_query
 from .rules import Rule, load_rule_json_schema, load_sample, load_table_schemas
 
@@ -44,6 +44,7 @@ def lint_rules(rules: list[Rule]) -> list[str]:
                 errors.append(f"{where}: no column schema for {table} in schemas/tables/")
 
         errors.extend(_lint_vocab(rule))
+        errors.extend(attack_status.lint_attack_version(rule)[0])
 
         kinds = Counter(t.kind for t in rule.tests)
         if not kinds["true_positive"]:
@@ -70,6 +71,11 @@ def lint_rules(rules: list[Rule]) -> list[str]:
             except SampleError as exc:
                 errors.append(f"{label}: {exc}")
     return errors
+
+
+def lint_warnings(rules: list[Rule]) -> list[str]:
+    """Findings that do not fail lint."""
+    return [w for r in rules if "mitre" in r.data for w in attack_status.lint_attack_version(r)[1]]
 
 
 def _lint_vocab(rule: Rule) -> list[str]:

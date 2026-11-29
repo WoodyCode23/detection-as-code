@@ -1,4 +1,4 @@
-"""Command line: python -m dac {lint,test,catalog,export,navigator,import-otrf}."""
+"""Command line: python -m dac {lint,test,lock,attack-status,catalog,export,navigator,import-otrf}."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import catalog, export, hygiene, lint, navigator, otrf, runner
+from . import attack_status, catalog, lock as rule_lock, export, hygiene, lint, navigator, otrf, runner
 from .engine import KustoEngine, KustoError
 from .rules import REPO_ROOT, load_rules
 
@@ -23,11 +23,17 @@ def _select(rules, pattern: str | None):
 
 
 def cmd_lint(args) -> int:
-    rules = _select(load_rules(), args.rule)
+    all_rules = load_rules()
+    rules = _select(all_rules, args.rule)
     errors = lint.lint_rules(rules) + hygiene.check_repo()
+    if not errors:  # the lock check hashes rule fields, so it needs well-formed rules
+        errors += rule_lock.check_lock(rules, rule_lock.load_lock(), complete=len(rules) == len(all_rules))
+    warnings = lint.lint_warnings(rules)
+    for w in warnings:
+        print(f"WARN  {w}")
     for e in errors:
         print(f"ERROR {e}")
-    print(f"lint: {len(rules)} rules, {sum(len(r.tests) for r in rules)} tests, {len(errors)} errors")
+    print(f"lint: {len(rules)} rules, {sum(len(r.tests) for r in rules)} tests, {len(errors)} errors, {len(warnings)} warnings")
     return 1 if errors else 0
 
 
@@ -59,6 +65,19 @@ def cmd_test(args) -> int:
         with open(summary, "a", encoding="utf-8") as fh:
             fh.write(runner.summary_markdown(results))
     return 1 if failed or not results else 0
+
+
+def cmd_lock(args) -> int:
+    rules = load_rules()
+    rule_lock.LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    rule_lock.LOCK_PATH.write_bytes(rule_lock.render_lock(rule_lock.build_lock(rules)).encode("utf-8"))
+    print(f"wrote {rule_lock.LOCK_PATH.relative_to(REPO_ROOT)} ({len(rules)} rules)")
+    return 0
+
+
+def cmd_attack_status(args) -> int:
+    print(attack_status.render_status(_select(load_rules(), args.rule)), end="")
+    return 0
 
 
 def cmd_catalog(args) -> int:
@@ -141,6 +160,13 @@ def main(argv=None) -> int:
     p.add_argument("--rule", help="only rules whose path or name contains this")
     p.add_argument("--junit", help="write JUnit XML here")
     p.set_defaults(func=cmd_test)
+
+    p = sub.add_parser("lock", help="regenerate rules/lock.json (rule version and content hash)")
+    p.set_defaults(func=cmd_lock)
+
+    p = sub.add_parser("attack-status", help="list revoked or deprecated ATT&CK ids per rule, with successors")
+    p.add_argument("--rule", help="only rules whose path or name contains this")
+    p.set_defaults(func=cmd_attack_status)
 
     p = sub.add_parser("catalog", help="regenerate docs/catalog.md")
     p.add_argument("--check", action="store_true", help="fail if the file is stale instead of writing it")

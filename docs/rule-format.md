@@ -23,6 +23,7 @@ The machine-readable schema is [schemas/rule.schema.json](../schemas/rule.schema
 | `version`, `status` | Semver; `experimental`, `test`, `stable` or `deprecated`. |
 | `severity` | `Informational`, `Low`, `Medium`, `High` (Sentinel values). |
 | `mitre.tactics`, `mitre.techniques` | Sentinel tactic names and ATT&CK ids (`T1003.001`). |
+| `mitre.attack_version` | Optional. The ATT&CK release the ids were chosen against (`20.1`). See [ATT&CK version tracking](#attck-version-tracking). |
 | `atlas` | Optional. MITRE ATLAS technique ids (`AML.T0081`) for rules about AI systems and agents. Lint rejects ids that are not in the vendored ATLAS list (`schemas/vocab/atlas.json`). Explain each mapping in the `description`. |
 | `data_sources` | Each table the query reads, the event ids, and what has to be configured for the data to exist. Each table needs a column schema in `schemas/tables/`. Optional `data_components` lists ATT&CK data component names (`Process Creation`), checked against `schemas/vocab/attack.json`. |
 | `schedule` | `query_frequency`, `query_period` (ISO 8601), `trigger_operator`, `trigger_threshold`. |
@@ -39,6 +40,35 @@ The machine-readable schema is [schemas/rule.schema.json](../schemas/rule.schema
 and `schemas/vocab/atlas.json` (ATLAS techniques) record their source URL, release and licence. Lint checks
 technique, ATLAS and data component ids against them, offline. Refresh them with
 `python scripts/refresh_vocab.py` when MITRE publishes a release.
+
+## Rule lock file
+
+`rules/lock.json` maps each rule id to `{version, content_hash}`. It is modelled on `version.lock.json` in
+Elastic detection-rules, which stores a hash per rule so a content change without a version bump is caught.
+The hash is the SHA-256 of the canonical content: `query` (whitespace collapsed), `mitre`, `data_sources`,
+`schedule`, `entity_mappings` and `severity`, as sorted-key JSON. Prose fields (description, triage, tests)
+are not hashed.
+
+`python -m dac lint` fails when:
+
+- a rule is not in the lock,
+- a rule's content changed but its `version` did not increase (semver comparison),
+- a rule's `version` is lower than the locked one,
+- the lock has an entry for a rule that no longer exists.
+
+Workflow: change the rule, bump `version`, run `python -m dac lock`, commit `rules/lock.json` with the rule.
+
+## ATT&CK version tracking
+
+`mitre.attack_version` records the ATT&CK release a rule's technique ids were chosen against. Lint:
+
+- **warns** (does not fail) when it is missing,
+- **fails** when a declared technique is revoked in `schemas/vocab/attack.json` and the rule's
+  `attack_version` is that vocab release or later. A rule that declares an older version is not failed.
+
+`python -m dac attack-status` prints a table of every rule technique id that is revoked or deprecated in the
+vendored release, with its successors. Lint never renames technique ids; moving a rule to the successor ids
+is a decision for the rule owner.
 
 ## Tests
 
