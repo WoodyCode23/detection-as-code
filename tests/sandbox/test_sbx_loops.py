@@ -163,13 +163,13 @@ def test_stuck_repeat_threshold_is_configurable():
 
 def test_thresholds_come_from_the_scenario_sampling_config():
     for scen in load_scenarios().values():
-        assert scen.sampling["stuck_invalid_after"] == 3 and scen.sampling["stuck_repeat_after"] == 6 and scen.version == 4
+        assert scen.sampling["stuck_invalid_after"] == 3 and scen.sampling["stuck_repeat_after"] == 6 and scen.version == 5
     scen = load_scenarios()["h1_task_feasibility"]
     scen = replace(scen, sampling={**scen.sampling, "stuck_repeat_after": 3, "stuck_invalid_after": 2})
     job = expand(scen, ["m"], [1])[0]
     res, _ = run_job(job, scen, Canned([bash("pwd")] * 10), {"digest": "d"})
     assert res["finish_reason"] == "stuck_repeat" and res["steps"] == 3 and res["stuck_repeat_after"] == 3 and res["stuck_invalid_after"] == 2
-    assert res["action_loop"] is True and res["harness_version"] == HARNESS_VERSION and res["loop_events"][0]["kind"] == "stuck_repeat"
+    assert res["action_loop"] is True and res["harness_version"] == HARNESS_VERSION and res["loop_events"][-1]["kind"] == "stuck_repeat"
 
 
 # -- 4. degenerate output ------------------------------------------------------------------------------

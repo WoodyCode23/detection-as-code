@@ -52,6 +52,11 @@ class Reply:
     call_source: str = "native"
     # The generation was cut off while repeating itself (or came back empty after hitting the token cap).
     degenerate: bool = False
+    # The generation hit the num_predict cap (Ollama done_reason "length") and produced no usable tool call.
+    cut_off: bool = False
+    # Per-call timing and token counts from the server, when it reports them (Ollama). Durations are in milliseconds:
+    # prompt_eval_count, prompt_eval_ms, eval_count, eval_ms, load_ms, thinking_chars. Never contains the thinking text.
+    stats: dict = field(default_factory=dict)
 
 
 class Backend:

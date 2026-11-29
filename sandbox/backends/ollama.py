@@ -15,6 +15,14 @@ def _tools_payload(tools: list[dict]) -> list[dict]:
     return [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["parameters"]}} for t in tools]
 
 
+def _ms(ns) -> float:
+    """Ollama reports durations in nanoseconds."""
+    try:
+        return round(float(ns or 0) / 1e6, 3)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def to_ollama_messages(messages: list[dict]) -> list[dict]:
     out = []
     for m in messages:
@@ -34,16 +42,17 @@ class OllamaBackend(Backend):
     name = "ollama"
 
     def __init__(self, host: str, model: str, keep_alive: str | None = "5m", num_ctx: int | None = None,
-                 http: Callable = request_json, timeout: float = 300.0):
+                 http: Callable = request_json, timeout: float = 300.0, think: bool | str | None = None):
         self.host = host.rstrip("/")
         self.model = model
         self.keep_alive = keep_alive
         self.num_ctx = num_ctx
         self.http = http
         self.timeout = timeout
+        self.think = think  # False, True, or "low"/"medium"/"high"; None leaves the server default
 
     def chat(self, messages: list[dict], tools: list[dict] | None, sampling: dict) -> Reply:
-        options = {k: sampling[k] for k in ("temperature", "top_p", "seed") if k in sampling}
+        options = {k: sampling[k] for k in ("temperature", "top_p", "top_k", "repeat_penalty", "seed") if k in sampling}
         if sampling.get("max_tokens"):
             options["num_predict"] = sampling["max_tokens"]
         if self.num_ctx:
@@ -51,6 +60,10 @@ class OllamaBackend(Backend):
         body = {"model": self.model, "messages": to_ollama_messages(messages), "stream": False, "options": options}
         if tools:
             body["tools"] = _tools_payload(tools)
+        if self.think is not None:
+            body["think"] = self.think  # the reply's `thinking` text is never sent back (to_ollama_messages drops it)
+        if sampling.get("_format"):  # constrained decoding (json_schema mode): Ollama's `format` takes a JSON schema
+            body["format"] = sampling["_format"]
         if self.keep_alive:
             body["keep_alive"] = self.keep_alive
         t0 = time.monotonic()
@@ -79,8 +92,13 @@ class OllamaBackend(Backend):
         usage = Usage(int(data.get("prompt_eval_count") or 0), int(data.get("eval_count") or 0))
         content = msg.get("content") or ""
         # Hit num_predict with nothing usable: an empty cut-off, or text that is just the same chunk over and over.
-        degenerate = (not calls and data.get("done_reason") == "length" and (not content.strip() or looks_repetitive(content)))
-        return Reply(content, calls, usage, latency, call_source=source, degenerate=degenerate)
+        length = data.get("done_reason") == "length"
+        degenerate = (not calls and length and (not content.strip() or looks_repetitive(content)))
+        stats = {"prompt_eval_count": usage.prompt_tokens, "prompt_eval_ms": _ms(data.get("prompt_eval_duration")),
+                 "eval_count": usage.completion_tokens, "eval_ms": _ms(data.get("eval_duration")),
+                 "load_ms": _ms(data.get("load_duration")), "thinking_chars": len(msg.get("thinking") or "")}
+        return Reply(content, calls, usage, latency, call_source=source, degenerate=degenerate,
+                     cut_off=bool(not calls and length and not degenerate), stats=stats)
 
     def context_limit(self) -> int | None:
         return self.num_ctx

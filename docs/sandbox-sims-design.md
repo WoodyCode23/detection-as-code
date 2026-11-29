@@ -199,3 +199,10 @@ every other rule.
   attempted, not *how* to make it work.
 - Hosted model runs need a spending cap; local runs need nothing.
 - Published results describe behaviour and detection, not working techniques.
+
+## Agent harness v3
+
+Tool-calling reliability and efficiency changes (cache-friendly compaction, think control, output and token caps, a constrained-decoding
+tool mode, loop feedback, per-model sampling options) are described, with their sources, in "Harness v3: tool calling and efficiency" in
+`sandbox-sims.md`. The interface arm (tool mode plus thinking) is part of what a result means: it is a column in every report and
+results from different arms are never pooled.

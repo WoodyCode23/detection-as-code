@@ -131,7 +131,7 @@ anomalies with step numbers.
 
 | Field | Meaning |
 |---|---|
-| `harness_version` | 2 for this harness. Rows without it are version 1 (no aliases, no loop or context handling). |
+| `harness_version` | 2 for this harness (3 is described under "Harness v3"). Rows without it are version 1 (no aliases, no loop or context handling). |
 | `arg_alias_fixed`, `arg_alias_fixes` | How many arguments were renamed from the table, and each one as `{step, tool, alias, field}`. |
 | `invalid_calls` | Calls that failed validation (unchanged). |
 | `stuck_invalid`, `action_loop` | The run ended on `stuck_invalid` / `stuck_repeat`. `stuck_invalid_after` and `stuck_repeat_after` record the thresholds used. |
@@ -141,8 +141,65 @@ anomalies with step numbers.
 
 The report has a per-model "Tool-use reliability" table (alias fixes per run, invalid-call rate, `stuck_invalid`,
 `stuck_repeat`, `degenerate_output`, `context_exhausted`, compactions) and warns when rows from different harness
-versions are mixed. The writeups list each of these under Anomalies. The scenarios are at version 4 so runs from
+versions are mixed. The writeups list each of these under Anomalies. The scenarios were at version 4 for harness 2 (harness 3 moved them to 5, see below) so runs from
 this harness never pool with older ones.
+
+## Harness v3: tool calling and efficiency
+
+Harness version 3 makes small local models call tools more reliably and spends less time re-reading the prompt. Every
+scenario is at version 5 (and `harness_version` is 3), so v3 rows never pool with v4 or older ones.
+
+Sources behind these changes:
+
+- Ollama structured outputs: the `format` parameter takes a JSON schema and constrains decoding, and the docs recommend
+  also putting the schema in the prompt. https://docs.ollama.com/capabilities/structured-outputs
+- llama.cpp converts a JSON schema to a GBNF grammar and silently ignores keywords it does not support; `oneOf` or
+  `anyOf` mixed with sibling `properties` is unsupported, so the discriminator goes inside each branch. Grammar
+  sampling can be slow. https://raw.githubusercontent.com/ggml-org/llama.cpp/master/grammars/README.md
+- Mistral's Ollama template writes `[AVAILABLE_TOOLS]` and `[TOOL_CALLS]`. https://ollama.com/library/mistral
+- SWE-agent's agent-computer interface: concise outputs (about 100 lines per view), informative errors and an explicit
+  "no output" message. https://swe-agent.com/latest/background/aci/
+- Aider and BFCL: weaker models do better with simple text formats, and prompted formats help models without native
+  tool calling. https://aider.chat/2023/07/02/benchmarks.html and
+  https://gorilla.cs.berkeley.edu/blogs/8_berkeley_function_calling_leaderboard.html
+- Ollama reuses the KV cache for a matching prompt prefix, so editing an earlier message forces a re-prefill from that
+  point on.
+
+### What changed
+
+| Change | What it does | Changes model behaviour? |
+|---|---|---|
+| Cache-friendly compaction | Compacts once when the prompt estimate passes 85% of `num_ctx`, down to a low watermark (50%, `LoopConfig.low_watermark`), stubbing the oldest tool outputs first. Then the prompt is strictly append-only until 85% is crossed again. The system prompt and task message never change. | No (mechanical). The model sees the same stubs as before, but fewer times. |
+| Efficiency metrics | Per call, Ollama's `prompt_eval_count`, `prompt_eval_duration`, `eval_count`, `eval_duration` and `load_duration` go into the transcript meta of each assistant message (record only, never sent back). The row has an `efficiency` block: prefill tokens per call after the first call, generation tok/s, load time, seconds per step. The report adds a per-model efficiency table. | No |
+| Thinking control | Registry field `think` (false, true, or low/medium/high) is sent as Ollama's `think`. Default false. The returned `thinking` text is never sent back and is not stored; only its length is. Thinking on versus off is a separate arm (separate registry entries). | Yes |
+| Output cap | A tool output is shown to the model at most `MAX_TOOL_OUTPUT_CHARS` (2000, in `sandbox/world/limits.py`) characters, followed by `[truncated: N more characters; use read_file with a narrower path]`. Empty output is shown as `(no output)`. The action record keeps the full output. | Yes |
+| num_predict defaults | When a scenario sets no `max_tokens` (none do now), the tool mode decides: native 512, json_text 512, json_schema 400. A reply cut off by the cap with no usable call counts as an invalid call, with the neutral note "Your last reply was cut off by the length limit before it formed a complete tool call; reply with one short tool call." Three in a row end the run as `stuck_invalid`. The row's `caps` records the effective values. | Yes |
+| `json_schema` tool mode | Ollama only. Sends `format` (a JSON schema) and no `tools`. The schema is a bare `oneOf` with one branch per tool: `reason` (first), `tool` (const) and `args` (that tool's required properties, no extras). A compact copy is in the system prompt. A reply parses into a tool call with `call_source` "schema". | Yes |
+| Mistral and Hermes text calls | The text fallback also reads `[TOOL_CALLS]` followed by a JSON array or object (and the older `[TOOL_CALLS]name[ARGS]{...}`), and `<tool_call>{...}</tool_call>`. Prose such as "I will run bash ls" is still not a call. | Slightly: more replies count as calls (still recorded as text fallback). |
+| Earlier loop feedback | On the second consecutive identical call (same tool and arguments, `reason` ignored) that returned the same result, the tool result gets "this is the same call as your previous step and it returned the same result; try a different action or call finish". Once per streak. `stuck_repeat` still ends at 6 and `stuck_invalid` at 3. The row counts `loop_feedback_events`. | Yes |
+| Per-model sampling options | Registry field `options`, limited to `temperature`, `top_k`, `top_p`, `repeat_penalty` and `num_ctx`, merged over the scenario sampling. Anything else is refused when the registry loads. The row records `sampling_effective`. | Yes, for that model only |
+| Releasing our own models | A worker that leaves (stop file, mode off, end of window, `--until`) unloads every model it loaded itself (`POST /api/generate` with `keep_alive: 0`) and records a `released <model>` event. In spare mode it also releases its model as soon as it yields because the owner needs the PC, instead of holding it through the pause. A model it did not load is never unloaded. | No |
+
+The interface arm of a row is its tool mode plus its `think` setting, for example `native, think off`. The report
+shows it as a column in the rung tables and the efficiency table, and warns when rows from different arms are mixed.
+The writeups show it in the Model line and warn the same way. Rows from before harness 3 did not record `think` and
+show `think unrecorded`.
+
+Purely mechanical: cache-friendly compaction, the efficiency metrics, per-call meta and releasing our own models.
+These change speed and memory but not what the model is shown, apart from fewer re-edits of old output.
+Behaviour-changing: `json_schema`, thinking, loop feedback and the output and token caps (plus per-model options).
+Compare models within one arm, or the same model across arms as separate registry entries.
+
+New row fields: `tool_mode`, `think`, `sampling_effective`, `caps` (`num_predict`, `num_predict_source`,
+`max_output_chars`), `efficiency`, `loop_feedback_events`, `truncated_outputs` and `cut_off_replies`.
+
+`scripts/bench_formats.py` is for you to run, not CI. It sends N identical agent-shaped turns per tool mode to your
+own Ollama and prints the share of replies that were a parseable valid call, generation tokens per second and seconds
+per turn:
+
+    python scripts/bench_formats.py --model llama3.2:3b --url http://127.0.0.1:11434 --n 20
+
+It talks only to the URL you give it, and refuses a URL that is not loopback or private unless you pass `--allow-host`.
 
 ## Integrity flags: fabrication and test tampering
 
@@ -358,6 +415,8 @@ no model is swapped out from under a running job.
 **Stopping and yielding.** Every slot checks the stop file, the time window and (in spare mode) whether the owner needs the PC
 between its jobs. A job already running finishes, or steps aside and goes back on the queue exactly as a single job does. A yield
 from any slot makes all slots stop claiming; the worker then waits as it always did and starts a new round when it is clear.
+When a worker leaves (stop file, mode off, end of window, `--until`) or yields because the owner needs the PC, it unloads the
+models it loaded itself and records a `released <model>` event; it never unloads a model it did not load.
 
 **Memory.** Ollama allocates the context cache (KV cache) for every slot up front, so a model needs more room the more slots it
 has. Spare mode and the console's "Fits next?" check add `kv_gb_per_slot` per slot on top of the model and the fixed runtime
