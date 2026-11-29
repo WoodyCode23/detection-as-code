@@ -50,3 +50,11 @@ def make_team(tmp_path, **kw) -> Team:
 @pytest.fixture()
 def team(tmp_path):
     return make_team(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _example_config_only(monkeypatch, tmp_path):
+    """Tests always see the committed soc/config.example.yaml, never a developer's real (gitignored) soc/config.yaml."""
+    from soc import config as soc_config
+
+    monkeypatch.setattr(soc_config, "CONFIG_PATH", tmp_path / "no-local-soc-config.yaml")

@@ -286,3 +286,7 @@ body.m-page .tabbar, .tabbar { grid-template-columns: repeat(6, 1fr); }
 .tok .tbl-wrap { overflow-x: auto; max-width: 100%; }
 .rc-tok { color: var(--m-sec); font-size: 12px; margin: 2px 0; }
 @media (max-width: 1180px) { .tok .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* run-mode buttons on a machine card */
+.wmodes { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-left: 6px; }
+.wmodes .m-link.on { border-color: var(--m-cyan); color: var(--m-cyan); font-weight: 700; }

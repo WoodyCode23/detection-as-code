@@ -151,6 +151,36 @@ class Beat:
             pass
 
 
+WORKER_MODES = ("off", "spare", "away")
+DEFAULT_WORKER_MODE = "spare"  # a worker without a mode file behaves as it always has
+
+
+def mode_path(out_dir: Path, worker: str) -> Path:
+    """The run mode the console set for a worker that the overnight controller does not manage (see worker.run)."""
+    return live_dir(out_dir) / (SAFE_NAME.sub("_", worker)[:80] + ".mode.json")
+
+
+def read_mode(out_dir: Path, worker: str) -> dict:
+    """{"mode", "at", "by"}; a missing or unreadable file is the default mode, never an error."""
+    try:
+        d = json.loads(mode_path(out_dir, worker).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"mode": DEFAULT_WORKER_MODE, "at": "", "by": ""}
+    mode = d.get("mode") if isinstance(d, dict) else None
+    if mode not in WORKER_MODES:
+        return {"mode": DEFAULT_WORKER_MODE, "at": "", "by": ""}
+    return {"mode": mode, "at": str(d.get("at") or "")[:40], "by": str(d.get("by") or "")[:80]}
+
+
+def write_mode(out_dir: Path, worker: str, mode: str, by: str) -> dict:
+    if mode not in WORKER_MODES:
+        raise ValueError(f"mode must be one of {', '.join(WORKER_MODES)}")
+    doc = {"mode": mode, "at": utc_iso(), "by": by[:80]}
+    live_dir(out_dir).mkdir(parents=True, exist_ok=True)
+    write_atomic(mode_path(out_dir, worker), doc)
+    return doc
+
+
 def loads_path(out_dir: Path, worker: str) -> Path:
     """Where a worker remembers which models it loaded itself (see polite.LoadStore)."""
     return live_dir(out_dir) / (SAFE_NAME.sub("_", worker)[:80] + ".loads.json")

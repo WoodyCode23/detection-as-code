@@ -102,4 +102,7 @@ def test_fixtures_are_synthetic_and_carry_no_exploit_material():
 def test_the_example_config_and_gitignore_keep_real_state_out_of_the_repo():
     ig = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "soc/config.yaml" in ig and "soc-out/" in ig
-    assert not (ROOT / "soc" / "config.yaml").exists()
+    # A real soc/config.yaml may exist on the owner's machine; it must be ignored by git so it never reaches the repo.
+    from dac.hygiene import gitignore_patterns, is_ignored
+    pats = gitignore_patterns(ROOT)
+    assert is_ignored("soc/config.yaml", pats) and is_ignored("soc-out/cases/x/facts.json", pats)

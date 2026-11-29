@@ -138,6 +138,9 @@ class PoliteConfig:
     # machine's GPU memory or GPU load is taken by a program other than Ollama. Without an agent reading these do nothing.
     other_vram_gb: float = 2.0
     other_gpu_util_pct: float = 60.0
+    # Spare capacity mode only (Away ignores it): also yield while someone is using the machine, from the agent's
+    # input-idle reading. 0 turns it off.
+    input_idle_minutes: float = 10.0
 
     @classmethod
     def from_dict(cls, d: dict | None) -> PoliteConfig:
@@ -257,6 +260,9 @@ class PoliteGuest:
             return ""
         if s is None:
             return ""
+        if getattr(self, "mode", "spare") == "spare" and self.cfg.input_idle_minutes > 0 and s.idle_s is not None \
+                and s.idle_s < self.cfg.input_idle_minutes * 60:
+            return f"the machine is in use (keyboard or mouse in the last {self.cfg.input_idle_minutes:g} minutes)"
         if s.vram_used_gb is not None:
             ours = max(self._ps_vram_gb, getattr(s, "ollama_vram_gb", None) or 0.0)  # /api/ps under-reports some models
             other = max(s.vram_used_gb - ours, 0.0)

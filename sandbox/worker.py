@@ -114,6 +114,7 @@ class Worker:
             if probe is not None:
                 kw["stats"] = probe.sample
             self._guards[host_key] = PoliteGuest(self.registry.hosts[host_key], self.polite_cfg, clock=self.clock, store=store, **kw)
+            self._guards[host_key].mode = getattr(self, "_mode", live.DEFAULT_WORKER_MODE)
         return self._guards[host_key]
 
     def _agent_probe(self):
@@ -249,6 +250,17 @@ class Worker:
                 s.stopped = "until time reached"
                 break
             self.queue.requeue_stale()
+            if self.cfg.kind == "shared_ollama":  # the console's Off / Spare capacity / Away buttons for this machine
+                self._mode = live.read_mode(self.out_dir, self.cfg.name)["mode"]
+                for g in self._guards.values():
+                    g.mode = self._mode
+                if self._mode == "off":
+                    if not follow:
+                        s.stopped = "switched off"
+                        break
+                    self._release_ours("switched off from the console")
+                    self._sleep("paused", "switched off from the console: it takes no new job until Spare capacity or Away", poll)
+                    continue
             if not self.inside_window():
                 if not follow:
                     s.stopped = "outside window"

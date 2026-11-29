@@ -711,6 +711,7 @@ def build_stats(ctx: Context, jobs, machines, now) -> list[dict]:
         pr = probe(ctx, host_key, reg.hosts[host_key])
         vram_models, ram_models, loaded = _models_vram(pr["ps"])
         e: dict = {"key": m["name"], "name": m["name"], "gpu": m["gpu"], "local": is_local, "reachable": pr["reachable"], "state": m["state"],
+                   "run_mode": (live.read_mode(ctx.src.sandbox_dir, m["name"]) if m.get("kind") == "shared_ollama" else None),
                    "loaded_models": loaded, "full": False, "source": "api", "agent": None, "uptime_s": None, "cpu": None, "ram": None, "ram_low": {"flag": False, "reasons": []}, "vram": None, "gpu_stats": None,
                    "disks": [], "history": None, "note": None}
         ram_free = vram_free = None

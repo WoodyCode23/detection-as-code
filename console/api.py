@@ -489,6 +489,24 @@ def overnight_mode(ctx: Context, req: Req) -> dict:
         raise ApiError(400, str(exc)) from None
 
 
+def worker_mode_set(ctx: Context, req: Req) -> dict:
+    """Off / Spare capacity / Away for a shared-GPU worker (one the overnight controller does not run). Writes its mode
+    file; the worker picks it up before its next job, so a running job always finishes."""
+    from sandbox import live as sb_live
+    from sandbox.config import load_settings
+
+    worker = body_str(req.body, "worker", 80)
+    mode = body_str(req.body, "mode", 10)
+    need(mode in sb_live.WORKER_MODES, "mode must be off, spare or away")
+    need(mode == "off" or req.body.get("confirm") is True, "starting a run mode needs confirm: true")
+    settings = load_settings()
+    w = settings.workers.get(worker)
+    need(w is not None, "no such worker", 404)
+    need(w.kind == "shared_ollama", "this machine's run mode is set with the buttons at the top (the overnight controller)", 409)
+    doc = sb_live.write_mode(ctx.src.sandbox_dir, worker, mode, req.author)
+    return {"worker": worker, **doc}
+
+
 def overnight_apps_get(ctx: Context, req: Req) -> dict:
     try:
         return overnight.apps(ctx)
@@ -829,6 +847,7 @@ POST = [
     (r"^/api/overnight/start$", overnight_start),
     (r"^/api/overnight/stop$", overnight_stop),
     (r"^/api/overnight/mode$", overnight_mode),
+    (r"^/api/workers/mode$", worker_mode_set),
     (r"^/api/overnight/apps$", overnight_apps_save),
 ]
 GET = [(re.compile(p), f) for p, f in GET]

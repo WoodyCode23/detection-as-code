@@ -11,6 +11,7 @@ const STATES = {
   outside_window: { word: "outside window", long: "Outside its window", icon: "M8 2a6 6 0 0 0 0 12z", ring: true },
   offline: { word: "offline", long: "Asleep or unreachable", icon: "M3.5 3.5l9 9", ring: true, stroke: true },
   stopped: { word: "stopped", long: "Stopped", icon: "M3.5 3.5h9v9h-9z" },
+  paused: { word: "off", long: "Switched off from the console", icon: "M4 3h3v10H4zM9 3h3v10H9z" },
   idle: { word: "idle", long: "Waiting for jobs", icon: "M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z", stroke: true },
 };
 const CLASSES = ["done", "censored", "protocol", "failed", "running", "pending"];
@@ -503,7 +504,7 @@ export async function monitor(root) {
       } else side.push(h("div", { class: "sspark muted" }, s.full ? "GPU stats unavailable" : "partial: loaded models only"));
       side.push(h("div", { class: "sfit v-" + (nx ? nx.cls : "unk") }, nx ? h("span", { class: "chip v-" + nx.cls }, icon(nx.icon, { stroke: true }), h("span", {}, nx.word)) : null, h("span", { class: "sfit-t" }, nextLine(s))));
       clear(r.el);
-      put(r.el, h("div", { class: "sb-head" }, h("span", { class: "mname" }, s.name), stateChip(st), s.ram_low.flag ? h("span", { class: "chip lowram" }, icon(SEV.bad.icon, { stroke: true }), h("span", {}, "RAM low")) : null,
+      put(r.el, h("div", { class: "sb-head" }, h("span", { class: "mname" }, s.name), stateChip(st), s.run_mode ? workerModes(s) : null, s.ram_low.flag ? h("span", { class: "chip lowram" }, icon(SEV.bad.icon, { stroke: true }), h("span", {}, "RAM low")) : null,
         agentChip(s), s.full && s.cpu !== null ? h("span", { class: "sub num" }, "CPU " + s.cpu.toFixed(0) + "%") : null),
         h("div", { class: "sb-cols" }, h("div", { class: "sb-bars" }, rows), h("div", { class: "sb-side" }, side)));
     });
@@ -532,6 +533,21 @@ export async function monitor(root) {
         h("td", { "data-label": "Model" }, r.model || ""), h("td", { "data-label": "Machine" }, r.worker || ""), h("td", { class: "num", "data-label": "Steps" }, String(r.steps ?? "")),
         h("td", { class: "num", "data-label": "Prompt" }, k(r.prompt)), h("td", { class: "num", "data-label": "Generated" }, k(r.gen)))))))));
     tokBox.appendChild(h("p", { class: "lbl" }, "Prompt counts the tokens the model server processed on each call; a cached prefix is not counted again."));
+  }
+
+  // Off / Spare capacity / Away for a machine the overnight controller does not run (the laptop). Off lets the running
+  // job finish; Spare capacity also steps aside while the machine is being used; Away ignores keyboard and mouse.
+  const WMODE_ASK = { spare: "Spare capacity on {w}? It runs when the machine is free and steps aside while it is being used.", away: "Away on {w}? It runs even while the keyboard or mouse are in use (other GPU programs still come first)." };
+  function workerModes(s) {
+    const box = h("span", { class: "hd-modes wmodes", role: "group", "aria-label": "Run mode for " + s.name });
+    for (const m of ["off", "spare", "away"]) {
+      const on = s.run_mode.mode === m;
+      box.appendChild(h("button", { class: "m-link " + (on ? "on" : "ok"), type: "button", "aria-pressed": on ? "true" : "false", title: on ? `Set ${s.run_mode.at ? "at " + s.run_mode.at : ""}` : "", onclick: async (e) => {
+        if (m !== "off" && !window.confirm(WMODE_ASK[m].replace("{w}", s.name))) return;
+        await act(e.currentTarget, () => api("/api/workers/mode", m === "off" ? { worker: s.name, mode: m } : { worker: s.name, mode: m, confirm: true }), `${s.name}: ${MODE_WORD[m]}` + (m === "off" ? " after its current job" : ""));
+      } }, MODE_WORD[m]));
+    }
+    return box;
   }
 
   function renderTiles(d) {

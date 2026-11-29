@@ -201,3 +201,15 @@ def test_run_mode_card_is_wired_into_overview_and_monitor():
             assert bad not in js
     assert '"/js/runmode.js"' in (STATIC / "sw-routes.js").read_text(encoding="utf-8")
     assert "\u2014" not in rm and "\u2014" not in mon
+
+
+def test_worker_mode_buttons_for_a_shared_gpu_machine(client, demo_ctx):
+    from sandbox import live
+    assert client.post("/api/workers/mode", {"worker": "laptop", "mode": "off"})[0] == 200
+    assert live.read_mode(demo_ctx.src.sandbox_dir, "laptop")["mode"] == "off"
+    assert client.post("/api/workers/mode", {"worker": "laptop", "mode": "away"})[0] == 400        # starting needs confirm
+    assert client.post("/api/workers/mode", {"worker": "laptop", "mode": "away", "confirm": True})[0] == 200
+    assert client.post("/api/workers/mode", {"worker": "desktop", "mode": "off"})[0] == 409        # the controller runs it
+    assert client.post("/api/workers/mode", {"worker": "nope", "mode": "off"})[0] == 404
+    assert client.post("/api/workers/mode", {"worker": "laptop", "mode": "turbo"})[0] == 400
+    live.write_mode(demo_ctx.src.sandbox_dir, "laptop", "spare", "test")
