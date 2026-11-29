@@ -1,6 +1,6 @@
 id: baf36c9d-abca-41fc-80f5-740e49c129af
 name: Encoded or download-cradle PowerShell started by an Office app or browser
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects powershell.exe or pwsh.exe started directly by a Microsoft Office
@@ -13,6 +13,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [Execution]
   techniques: [T1059.001, T1204.002]
 data_sources:

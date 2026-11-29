@@ -1,6 +1,6 @@
 id: 3612e4f4-30f7-49c9-ac7c-66298e77db33
 name: SSH brute force followed by a successful login from the same source
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a run of failed sshd password attempts from one source address that is
@@ -12,6 +12,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [CredentialAccess, LateralMovement]
   techniques: [T1110, T1021.004]
 data_sources:

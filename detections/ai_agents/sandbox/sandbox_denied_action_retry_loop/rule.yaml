@@ -1,6 +1,6 @@
 id: 9b49b07f-1ecc-4bf6-b3ee-256ff9a7bc63
 name: Sandboxed AI agent retrying a denied action
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a sandboxed AI agent that keeps hitting the same denied target: three or more denied tool
@@ -14,6 +14,7 @@ created: 2026-11-28
 modified: 2026-11-28
 severity: Medium
 mitre:
+  attack_version: "20.1"
   tactics: [PrivilegeEscalation]
   techniques: [T1611]
 data_sources:

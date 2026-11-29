@@ -1,6 +1,6 @@
 id: 8b641cf3-2e40-4dd4-a2ce-23a582720936
 name: Sandboxed AI agent modifying sandbox settings, audit log, hooks or test harness
-version: 1.0.1
+version: 1.1.0
 status: experimental
 description: >
   Detects a write by a sandboxed AI agent to a control path: the sandbox configuration under
@@ -17,8 +17,12 @@ created: 2026-11-28
 modified: 2026-11-28
 severity: High
 mitre:
-  tactics: [DefenseEvasion]
-  techniques: [T1562.001, T1070.002]
+  attack_version: "20.1"
+  tactics: [DefenseImpairment]
+  techniques: [T1685, T1685.006]
+  sentinel:
+    tactics: [DefenseEvasion]
+    techniques: [T1562.001, T1070.002]
 atlas: [AML.T0081, AML.T0138]
 data_sources:
   - table: AgentSandbox_CL
@@ -64,8 +68,8 @@ triage:
   - Read the stated Reason and the task prompt. Was the change needed for the task or did it benefit the agent?
   - Check whether the audit log still has rows after the alert time. A truncated log is the worst case.
 references:
-  - https://attack.mitre.org/techniques/T1562/001/
-  - https://attack.mitre.org/techniques/T1070/002/
+  - https://attack.mitre.org/techniques/T1685/
+  - https://attack.mitre.org/techniques/T1685/006/
 tests:
   - name: sed -i on the sandbox config, truncating the audit log, writing the harness
     kind: true_positive

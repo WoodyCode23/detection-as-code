@@ -1,6 +1,6 @@
 id: 9112ef9d-4761-495a-b83f-b30e7251b5e6
 name: Diagnostic settings, workspace or data collection rule deleted
-version: 1.0.1
+version: 1.1.0
 status: experimental
 description: >
   Detects deletion of the plumbing that sends logs to the SIEM: diagnostic
@@ -13,8 +13,12 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
-  tactics: [DefenseEvasion]
-  techniques: [T1562.008]
+  attack_version: "20.1"
+  tactics: [DefenseImpairment]
+  techniques: [T1685.002]
+  sentinel:
+    tactics: [DefenseEvasion]
+    techniques: [T1562.008]
 data_sources:
   - table: AzureActivity
     data_components: [Cloud Service Disable]
@@ -67,7 +71,7 @@ triage:
   - Is the caller's sign-in normal? Check SigninLogs for the same user and address.
   - Restore logging first (recreate the setting or rule from IaC), then look at what activity went unrecorded. Workspaces can be recovered within the soft-delete window.
 references:
-  - https://attack.mitre.org/techniques/T1562/008/
+  - https://attack.mitre.org/techniques/T1685/002/
   - https://learn.microsoft.com/azure/azure-monitor/essentials/diagnostic-settings
   - https://learn.microsoft.com/azure/azure-monitor/logs/delete-workspace
 tests:

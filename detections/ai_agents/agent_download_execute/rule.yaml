@@ -1,6 +1,6 @@
 id: c1cd0db4-6ae3-44de-b967-44ea0d5167f5
 name: AI coding agent running a download-and-execute command
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a process started by an AI coding agent (directly, or through a shell
@@ -18,6 +18,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [CommandAndControl, Execution]
   techniques: [T1105, T1059.001, T1059.004]
 atlas: [AML.T0053]

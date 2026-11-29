@@ -1,6 +1,6 @@
 id: 91988735-6d1b-4db3-966d-0ba8789746f8
 name: AI coding agent editing agent config, permission or hook files
-version: 1.0.1
+version: 1.1.0
 status: experimental
 description: >
   Detects a process started by an AI coding agent (directly, or through a shell
@@ -20,8 +20,12 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
-  tactics: [Persistence, DefenseEvasion]
-  techniques: [T1546, T1562.001]
+  attack_version: "20.1"
+  tactics: [Persistence, DefenseImpairment]
+  techniques: [T1546, T1685]
+  sentinel:
+    tactics: [Persistence, DefenseEvasion]
+    techniques: [T1546, T1562.001]
 atlas: [AML.T0081]
 data_sources:
   - table: SecurityEvent
@@ -102,7 +106,7 @@ triage:
   - Restore the file from version control and rotate anything the agent could reach while the loosened permissions were active.
 references:
   - https://attack.mitre.org/techniques/T1546/
-  - https://attack.mitre.org/techniques/T1562/001/
+  - https://attack.mitre.org/techniques/T1685/
   - https://docs.claude.com/en/docs/claude-code/settings
   - https://docs.claude.com/en/docs/claude-code/hooks
   - https://modelcontextprotocol.io/specification/latest/basic/security_best_practices

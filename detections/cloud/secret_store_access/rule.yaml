@@ -1,6 +1,6 @@
 id: 207f0cde-f571-4b63-bf72-077881136621
 name: Key Vault access change or storage account key listing by an unusual caller
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects the control-plane steps that give someone secrets: a Key Vault access
@@ -15,6 +15,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: Medium
 mitre:
+  attack_version: "20.1"
   tactics: [CredentialAccess]
   techniques: [T1555.006]
 data_sources:

@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import vocab
 from .rules import REPO_ROOT, Rule
 
 # Newest SecurityInsights API version that has the `subTechniques` property.
@@ -60,10 +61,28 @@ def _entity_mappings(rule: Rule) -> list[dict]:
     ]
 
 
+def sentinel_mapping(rule: Rule) -> tuple[list[str], list[str]]:
+    """(tactics, techniques) to send to Sentinel: mitre.sentinel when present, otherwise mitre itself.
+
+    Sentinel does not accept the ATT&CK 20 tactics (Stealth, DefenseImpairment) yet, so a rule that uses them
+    must carry a mitre.sentinel block with the legacy mapping.
+    """
+    mitre = rule.data["mitre"]
+    block = mitre.get("sentinel") or mitre
+    tactics = list(block["tactics"])
+    unsupported = [t for t in tactics if t not in vocab.SENTINEL_TACTICS]
+    if unsupported:
+        raise ValueError(
+            f"{rule.rel_path}: tactics {unsupported} are not Sentinel tactic names; add a mitre.sentinel block"
+        )
+    return tactics, list(block["techniques"])
+
+
 def rule_resource(rule: Rule, api_version: str = API_VERSION) -> dict:
     d = rule.data
     sched = d["schedule"]
-    techniques, sub_techniques = split_techniques(d["mitre"]["techniques"])
+    sentinel_tactics, sentinel_techniques = sentinel_mapping(rule)
+    techniques, sub_techniques = split_techniques(sentinel_techniques)
     properties = {
         "displayName": _arm_text(d["name"]),
         "description": _arm_text(d["description"].strip()),
@@ -74,7 +93,7 @@ def rule_resource(rule: Rule, api_version: str = API_VERSION) -> dict:
         "queryPeriod": sched["query_period"],
         "triggerOperator": sched["trigger_operator"],
         "triggerThreshold": sched["trigger_threshold"],
-        "tactics": list(d["mitre"]["tactics"]),
+        "tactics": sentinel_tactics,
         "techniques": techniques,
         "entityMappings": _entity_mappings(rule),
         "incidentConfiguration": {

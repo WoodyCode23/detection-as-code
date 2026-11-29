@@ -1,6 +1,6 @@
 id: 2fc4841f-6acc-4556-9038-ab1fb12c45fe
 name: Scheduled task runs a script host or LOLBin from a user-writable path
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects creation of a scheduled task (event 4698) whose action is a script host
@@ -14,6 +14,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: Medium
 mitre:
+  attack_version: "20.1"
   tactics: [Execution, Persistence, PrivilegeEscalation]
   techniques: [T1053.005]
 data_sources:

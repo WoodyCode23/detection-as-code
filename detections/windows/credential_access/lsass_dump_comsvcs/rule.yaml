@@ -1,6 +1,6 @@
 id: 4fe7134f-ab7b-4e05-9990-90765803c995
 name: LSASS memory dump via comsvcs.dll MiniDump
-version: 1.0.1
+version: 1.0.2
 status: test
 description: >
   Detects the living-off-the-land LSASS dump where rundll32 calls the MiniDump
@@ -12,6 +12,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [CredentialAccess]
   techniques: [T1003.001]
 data_sources:

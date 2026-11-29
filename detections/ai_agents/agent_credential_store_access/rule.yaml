@@ -1,6 +1,6 @@
 id: a80d9dc0-1dc4-482b-80d3-93e8f3b419ac
 name: AI coding agent process touching credential stores
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a process started by an AI coding agent (directly, or through a shell
@@ -19,6 +19,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [CredentialAccess]
   techniques: [T1555.003, T1555.004, T1552.001, T1552.004, T1003.002]
 atlas: [AML.T0055]

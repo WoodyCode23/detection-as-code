@@ -64,7 +64,7 @@ def test_fields_and_entity_mappings():
         assert p["queryPeriod"] == d["schedule"]["query_period"]
         assert p["triggerOperator"] == d["schedule"]["trigger_operator"]
         assert p["triggerThreshold"] == d["schedule"]["trigger_threshold"]
-        assert p["tactics"] == d["mitre"]["tactics"]
+        assert p["tactics"] == (d["mitre"].get("sentinel") or d["mitre"])["tactics"]
         expected = [
             (m["entity_type"], [(f["identifier"], f["column"]) for f in m["field_mappings"]])
             for m in d["entity_mappings"]

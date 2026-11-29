@@ -1,6 +1,6 @@
 id: a667a803-6453-4aef-9aac-396958555497
 name: Brute force followed by a successful logon
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a burst of failed logons (4625) for one account from one source address
@@ -13,6 +13,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [CredentialAccess]
   techniques: [T1110]
 data_sources:

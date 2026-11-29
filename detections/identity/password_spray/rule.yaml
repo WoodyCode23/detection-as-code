@@ -1,6 +1,6 @@
 id: cbcd854d-f5de-4472-8f43-4072ecbe5931
 name: Password spray from one source IP across many accounts
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects one source IP address failing sign-in with a bad password (Entra
@@ -14,6 +14,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: Medium
 mitre:
+  attack_version: "20.1"
   tactics: [CredentialAccess]
   techniques: [T1110.003]
 data_sources:

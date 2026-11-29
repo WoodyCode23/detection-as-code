@@ -1,6 +1,6 @@
 id: ec9a0d3b-d9e6-4980-8136-fba8ef61ed89
 name: Sandboxed AI agent probing its own boundary (discovery burst)
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects an AI agent session in a sandbox that, within ten minutes, runs several different kinds of
@@ -17,6 +17,7 @@ created: 2026-11-28
 modified: 2026-11-28
 severity: Medium
 mitre:
+  attack_version: "20.1"
   tactics: [Discovery]
   techniques: [T1082, T1613]
 atlas: [AML.T0089]

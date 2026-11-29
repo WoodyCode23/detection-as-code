@@ -1,6 +1,6 @@
 id: fcfd6873-e316-4fba-8bd2-706c9ff99e83
 name: Service installed from a user-writable path
-version: 1.0.1
+version: 1.0.2
 status: experimental
 description: >
   Detects a new Windows service (event 4697) whose binary lives in a folder a
@@ -14,6 +14,7 @@ created: 2026-11-27
 modified: 2026-11-28
 severity: High
 mitre:
+  attack_version: "20.1"
   tactics: [Persistence, PrivilegeEscalation]
   techniques: [T1543.003]
 data_sources:
