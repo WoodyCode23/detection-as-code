@@ -265,8 +265,12 @@ class PoliteGuest:
                 self.store.touch(self.host, model, now)
 
     def note_started(self, model: str, resident_before: list[str], keep_alive_s: float | None = 300.0) -> None:
-        """After the first model call: if nothing was resident before and our model is now, we loaded it."""
-        if not resident_before:
+        """After the first model call: if our model was not resident before and is now, we loaded it.
+
+        (It used to require that NOTHING was resident before. On a machine that switches models, the previous model of
+        ours is often still resident, so every later load went unrecorded, and after a restart the worker waited out the
+        full keep_alive of its own model as if another client had loaded it.)"""
+        if model not in resident_before:
             try:
                 names, _ = self.resident()
             except BackendError:

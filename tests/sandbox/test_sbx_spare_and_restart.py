@@ -433,3 +433,30 @@ def test_a_model_that_would_push_commit_over_the_limit_is_not_started():
     assert not ok and "commit" in why
     ok, why = gate(p).fits("small")
     assert ok, why
+
+
+def test_a_model_switch_is_recorded_even_while_our_previous_model_is_still_resident(tmp_path):
+    """Seen live on the desktop: switching from model A to model B while A was still resident left B unrecorded, so after
+    a restart the worker waited out B's whole 30 min keep_alive as if another client had loaded it."""
+    clock = FakeClock(datetime(2026, 11, 28, 14, 0))
+    store = tmp_path / "live" / "desk.loads.json"
+    ollama = Ollama(clock)
+    g = guard_with_store(store, clock, ollama)
+    ollama.ps = ["a"]
+    g.note_started("a", [], 1800)                          # first model: loaded by us
+    ollama.ps = ["a", "b"]
+    g.note_started("b", ["a"], 1800)                       # switch: a (ours) was resident, b was not -> we loaded b
+    assert {r["model"] for r in json.loads(store.read_text())["loads"]} == {"a", "b"}
+    clock.advance(60)
+    again = guard_with_store(store, clock, ollama)         # restart
+    assert again.loaded_by_us == {"a", "b"} and again.blocker("c") == ""
+
+
+def test_a_model_that_was_already_resident_is_not_claimed(tmp_path):
+    clock = FakeClock(datetime(2026, 11, 28, 14, 0))
+    store = tmp_path / "desk.loads.json"
+    ollama = Ollama(clock)
+    ollama.ps = ["x"]
+    g = guard_with_store(store, clock, ollama)
+    g.note_started("x", ["x"], 1800)                       # someone else's copy was there first: not ours
+    assert not store.exists() or json.loads(store.read_text())["loads"] == []
