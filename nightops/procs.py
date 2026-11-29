@@ -57,6 +57,8 @@ TEMPLATES: tuple[tuple[str, ...], ...] = (
     (PY, "-m", "reviews", "writeup"),
     ("powercfg", "/getactivescheme"),
     ("powercfg", "/setactive", GUID),
+    # Fixed, no slots: the event watcher's request to re-run the detection test suite. Nothing from event data is ever in it.
+    ("gh", "workflow", "run", "detections.yml", "--ref", "main"),
     ("nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"),
 )
 
@@ -69,6 +71,7 @@ POST_STEPS = {
 }
 
 
+CI_ARGV = ("gh", "workflow", "run", "detections.yml", "--ref", "main")
 APP = "<allowlisted app>"     # not a TEMPLATES entry: handled by Launcher.check_app (any number of recorded arguments)
 
 
@@ -182,6 +185,10 @@ class Launcher:
         if step not in POST_STEPS:
             raise LaunchRejected(f"unknown post step {step!r}")
         return self._ok([self.python if a == PY else a for a in POST_STEPS[step]])
+
+    def argv_run_ci(self) -> list[str]:
+        """The one fixed argv for a `run_ci` request. It takes no arguments."""
+        return self._ok(list(CI_ARGV))
 
     def _ok(self, argv: list[str]) -> list[str]:
         self.check(argv)

@@ -36,3 +36,7 @@ nightops-out/
 
 # local logs
 *.log
+
+# event watcher: real policy and its state, events and logs
+watch/config.yaml
+watch-out/

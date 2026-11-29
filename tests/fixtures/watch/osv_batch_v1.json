@@ -1,0 +1,14 @@
+{
+ "results": [
+  {
+   "vulns": [
+    {
+     "id": "GHSA-old1-aaaa-bbbb"
+    }
+   ]
+  },
+  {
+   "vulns": []
+  }
+ ]
+}

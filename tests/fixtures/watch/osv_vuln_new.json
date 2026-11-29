@@ -1,0 +1,27 @@
+{
+ "id": "GHSA-new1-cccc-dddd",
+ "aliases": [
+  "CVE-2026-7001"
+ ],
+ "summary": "Command injection in the MCP server",
+ "published": "2026-11-28T00:00:00Z",
+ "database_specific": {
+  "severity": "HIGH"
+ },
+ "affected": [
+  {
+   "ranges": [
+    {
+     "events": [
+      {
+       "introduced": "0"
+      },
+      {
+       "fixed": "1.0.1"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

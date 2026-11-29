@@ -66,6 +66,10 @@ class Sources:
         return self.reviews_dir / "writer.json"
 
     @property
+    def intel_items_path(self) -> Path:
+        return self.reviews_dir / "intel-items.json"
+
+    @property
     def open_items_path(self) -> Path:
         return self.reviews_dir / "open-items.md"
 

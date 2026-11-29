@@ -1,0 +1,54 @@
+# Event watcher policy. Copy to watch/config.yaml (gitignored) to change it. Unknown keys are refused.
+#
+# Severities, lowest to highest: info, medium, high, critical.
+# For each event kind: the actions to run and the minimum severity that runs them.
+#   triage  run the intel pipeline for the affected assets or vendor, write a report, raise review items (P1/P2, disclosures)
+#   ci      ask the nightops controller to re-run the detection test suite (it allows one run per hour)
+#   models  pull a new model (only auto_pull families, within budget) and queue its sandbox grid
+#   notify  append to watch-out/events.jsonl and send one short Home Assistant message per batch
+
+interval_minutes: 60        # `python -m watch serve`
+jitter_seconds: 120         # random extra wait, so a fleet of watchers does not hit a feed at the same second
+
+thresholds:
+  cvss_min: 7.0             # cve_stack: only CVEs scored at or above this
+  epss_percentile: 0.95     # epss_jump: percentile (0 to 1) that must be crossed
+
+nvd:
+  lookback_hours: 24        # first look at a CPE covers this much history
+  max_cpes_per_run: 30      # NVD allows 5 requests per 30 s without NVD_API_KEY, so the work is spread over runs
+
+osv:
+  ecosystems: [npm, PyPI]
+
+disclosures:
+  lookback_days: 30
+
+models:
+  # Families to watch (Ollama library names). auto_pull: true lets the watcher pull new tags for that family.
+  families:
+    - {name: qwen3.5, auto_pull: false}
+    - {name: gemma4, auto_pull: false}
+    - {name: llama3.2, auto_pull: false, track: ["3b"]}     # track: tags whose digest is checked for changes
+  tag_source: auto           # auto | registry | html (see docs/watch.md)
+  ollama_url: http://127.0.0.1:11434   # must be this machine: the pull goes to the LOCAL Ollama API only
+  registry_host: local       # host key written into the generated sandbox registry entry
+  target: {vram_gb: 8, ram_gb: 32}     # the machine the models run on
+  tiers: [gpu, mixed, ram]   # tiers an auto pull may use (gpu: fits VRAM; mixed: VRAM plus half the RAM; ram: VRAM plus 75% of RAM)
+  max_pulls_per_run: 2
+  pull_timeout_s: 3600
+  scenarios: []              # sandbox scenarios to queue for a pulled model; empty means every scenario
+  seeds: [0, 1, 2]
+
+notify:
+  ha_min_severity: high      # lower events are logged to events.jsonl but do not send a message
+
+policy:
+  kev_stack:         {min_severity: high,   actions: [triage, ci, notify]}
+  kev_new:           {min_severity: info,   actions: [notify]}
+  cve_stack:         {min_severity: high,   actions: [triage, notify]}
+  epss_jump:         {min_severity: medium, actions: [triage, notify]}
+  osv_stack:         {min_severity: medium, actions: [triage, notify]}
+  disclosure_vendor: {min_severity: medium, actions: [triage, notify]}
+  model_new:         {min_severity: info,   actions: [models, notify]}
+  model_updated:     {min_severity: info,   actions: [models, notify]}

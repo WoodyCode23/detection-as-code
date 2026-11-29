@@ -1,0 +1,17 @@
+assets:
+  - name: web01
+    kind: server
+    os: Linux
+    exposure: internet
+    criticality: 4
+    software:
+      - {vendor: Acme, product: Widget Server, version: "2.1", cpe: "cpe:2.3:a:acme:widget_server:*:*:*:*:*:*:*:*"}
+  - name: dev01
+    kind: workstation
+    exposure: lan
+    criticality: 3
+    software:
+      - {vendor: Contoso, product: Gateway, version: "5.0"}
+      - {vendor: Acme, product: MCP Server, version: "1.0.0", ecosystem: npm, package: "@acme/mcp-server"}
+      - {vendor: Acme, product: Agent Lib, version: "0.5.0", ecosystem: PyPI, package: acme-agent}
+      - {vendor: Acme, product: Go Tool, version: "1.0.0", ecosystem: Go, package: example.org/tool}

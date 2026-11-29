@@ -37,6 +37,7 @@ class NvdCve:
     vector: str
     status: str
     disputed: bool = False
+    last_modified: str = ""
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,7 @@ def parse_cves(data: object) -> tuple[list[NvdCve], int]:
                 vector=vec,
                 status=status,
                 disputed="disputed" in [str(t).lower() for t in tags],
+                last_modified=text(cve.get("lastModified"), 32),
             )
         )
     return out, total if isinstance(total, int) else len(out)
@@ -154,6 +156,27 @@ class Nvd:
         except FetchError as exc:
             if exc.status in (400, 404):
                 return self.cves(virtual_match=cpe_name)
+            raise
+
+    def cves_modified(self, cpe_name: str, start: str, end: str, limit: int = MAX_CVES_PER_QUERY) -> list[NvdCve]:
+        """CVEs for this exact CPE created or changed between two timestamps (NVD lastModStartDate/EndDate, at most 120 days apart).
+        Falls back to virtualMatchString if NVD does not know the CPE name, like cves_for_cpe."""
+        def run(match: dict) -> list[NvdCve]:
+            out: list[NvdCve] = []
+            idx = 0
+            while len(out) < limit:
+                params = {**match, "lastModStartDate": start, "lastModEndDate": end, "resultsPerPage": PAGE, "startIndex": idx}
+                page, total = parse_cves(self._get(CVE_URL, params, 0))
+                out.extend(page)
+                idx += PAGE
+                if idx >= total or not page:
+                    break
+            return out[:limit]
+        try:
+            return run({"cpeName": cpe_name})
+        except FetchError as exc:
+            if exc.status in (400, 404):
+                return run({"virtualMatchString": cpe_name})
             raise
 
     def count_published(self, match: str, start: dt.date, end: dt.date) -> int:

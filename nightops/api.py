@@ -26,7 +26,9 @@ ACTIONS = ("start", "stop", "mode")
 MODES = ("off", "spare", "away")
 APPS_PATH = CONFIG_DIR / "apps.yaml"
 RUNNING_APPS_STALE_S = 120
-SOURCES = ("console", "home_assistant", "schedule", "cli")
+SOURCES = ("console", "home_assistant", "schedule", "cli", "watch")
+CI_REQUEST_NAME = "ci-request.json"          # a run_ci request lives in its own file so it never overwrites a pending start or stop
+CI_SOURCES = ("watch", "cli")
 STATES = ("idle", "preflight", "running", "wrapping_up", "done", "error")
 STATUS_KEYS = {"state": str, "since": str, "until": str, "plan": str, "source": str, "jobs": dict,
                "workers": dict, "power": dict, "reason": str, "morning_report": str, "mode": str, "apps": dict}
@@ -255,3 +257,37 @@ def running_apps(root: Path | None = None, out: Path | None = None, now: float |
                          "protected": str(r.get("protected", ""))[:120], "ticked": safety.norm_exe(r["exe"]) in ticked})
     age = (now if now is not None else time.time()) - at if at else None
     return {"apps": apps, "age_s": age, "stale": age is None or age > RUNNING_APPS_STALE_S}
+
+
+# -- run_ci: ask the controller to re-run the detection test suite (the controller rate limits it) ------------------------
+def request_run_ci(source: str, by: str, root: Path | None = None, out: Path | None = None, now: datetime | None = None) -> dict:
+    """Write ci-request.json. The request carries no argument: the controller runs one fixed, allowlisted command."""
+    if source not in CI_SOURCES:
+        raise RequestError("unknown source")
+    stamp = (now or datetime.now()).astimezone().isoformat(timespec="seconds")
+    req = {"action": "run_ci", "source": source, "by": _clean_by(by), "at": stamp}
+    atomic_write_json((Path(out) if out else out_dir(root)) / CI_REQUEST_NAME, req)
+    return req
+
+
+def validate_ci_request(raw: bytes | str, now: float) -> dict:
+    """Parse ci-request.json. Returns {source, by, at, ts}; raises RequestError."""
+    if isinstance(raw, str):
+        raw = raw.encode("utf-8")
+    if len(raw) > MAX_REQUEST_BYTES:
+        raise RequestError("request file is too large")
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise RequestError("request file is not valid JSON") from None
+    if not isinstance(doc, dict) or doc.get("action") != "run_ci":
+        raise RequestError("action must be run_ci")
+    if doc.get("source") not in CI_SOURCES:
+        raise RequestError("unknown source")
+    try:
+        ts = parse_iso(doc.get("at"))
+    except (ValueError, TypeError):
+        raise RequestError("bad timestamp") from None
+    if ts > now + FUTURE_SLACK_S:
+        raise RequestError("timestamp is in the future")
+    return {"source": doc["source"], "by": _clean_by(doc.get("by", "")), "at": doc["at"], "ts": ts}

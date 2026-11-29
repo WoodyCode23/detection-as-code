@@ -16,7 +16,7 @@ import yaml
 
 from . import procs
 from . import safety
-from .api import MAX_REQUEST_BYTES, RequestError, allowed_exes, default_apps, default_status, running_apps, validate_request, write_running_apps
+from .api import CI_REQUEST_NAME, MAX_REQUEST_BYTES, RequestError, validate_ci_request, allowed_exes, default_apps, default_status, running_apps, validate_request, write_running_apps
 from .common import atomic_write_json, iso, next_occurrence, out_dir, read_json
 from .plan import PlanError, load_plan, size_plan
 from .power import KeepAwake, PowerPlan, displays_off
@@ -25,6 +25,8 @@ from .summary import build_summary
 
 
 STALE_START_S = 2 * 3600
+CI_MIN_INTERVAL_S = 3600          # a run_ci request starts the CI workflow at most once per hour
+CI_TIMEOUT_S = 120
 
 
 class ControllerBusy(RuntimeError):
@@ -95,6 +97,8 @@ class Controller:
         self.worker_state: dict[str, str] = {}
         self.queue = None
         self.last_handled: float | None = None
+        self.last_ci_handled: float | None = None
+        self.last_ci_run: float | None = None
         self.next_ha_poll = 0.0
         self.ha_issue = ""
         self.request_error = ""
@@ -151,6 +155,8 @@ class Controller:
     def _load_state(self) -> None:
         st = read_json(self.state_path, {}) or {}
         self.last_handled = st.get("last_handled")
+        self.last_ci_handled = st.get("last_ci_handled") if isinstance(st.get("last_ci_handled"), (int, float)) else None
+        self.last_ci_run = st.get("last_ci_run") if isinstance(st.get("last_ci_run"), (int, float)) else None
         pend = st.get("relaunch_pending")
         self.pending_relaunch = [e for e in pend if isinstance(e, dict)] if isinstance(pend, list) else []
         if isinstance(st.get("apps_status"), dict):
@@ -159,7 +165,7 @@ class Controller:
     def _save(self) -> None:
         atomic_write_json(self.state_path, {
             "controller_pid": os.getpid(), "controller_token": procs.process_token(os.getpid()) or "",
-            "last_handled": self.last_handled, "night": self.night, "relaunch_pending": self.pending_relaunch,
+            "last_handled": self.last_handled, "last_ci_handled": self.last_ci_handled, "last_ci_run": self.last_ci_run, "night": self.night, "relaunch_pending": self.pending_relaunch,
             "apps_status": self.apps_status})
 
     # -- the apps Away mode may close ---------------------------------------------------------------------------------
@@ -420,8 +426,40 @@ class Controller:
             nxt, self.pending = self.pending, None            # the run it was waiting for has wound down
             self._start(nxt, now)
         self._service_pending_relaunch()
+        self._service_ci(now)
         if self.mode not in ("preflight", "running", "wrapping_up"):
             self._scan_apps(now)
+
+    def _service_ci(self, now: float) -> None:
+        """A run_ci request (from the event watcher): run the one allowlisted `gh workflow run` command, at most once an hour.
+        The request has no arguments; a request that arrives inside the hour is answered "rate_limited" and dropped."""
+        try:
+            with open(self.out / CI_REQUEST_NAME, "rb") as fh:
+                raw = fh.read(MAX_REQUEST_BYTES + 1)
+        except OSError:
+            return
+        try:
+            r = validate_ci_request(raw, now)
+        except RequestError as exc:
+            if str(exc) != self._seen_request_error:
+                self._seen_request_error = str(exc)
+                self.log(f"nightops: ignoring ci request file: {exc}")
+            return
+        if self.last_ci_handled is not None and r["ts"] <= self.last_ci_handled:
+            return                                           # already answered
+        self.last_ci_handled = r["ts"]
+        result = {"at": iso(now), "requested_by": r["source"], "outcome": "", "detail": ""}
+        if self.last_ci_run is not None and now - self.last_ci_run < CI_MIN_INTERVAL_S:
+            result["outcome"] = "rate_limited"
+            result["detail"] = f"CI was started {int(now - self.last_ci_run)} s ago; the limit is one run per hour"
+        else:
+            self.last_ci_run = now
+            run = self.launcher.run(self.launcher.argv_run_ci(), CI_TIMEOUT_S)
+            result["outcome"] = "started" if run.rc == 0 else "failed"
+            result["detail"] = "" if run.rc == 0 else (run.error or run.out)[-200:].replace("\n", " ")
+        self._save()
+        atomic_write_json(self.out / "ci-result.json", result)
+        self.log(f"nightops: run_ci {result['outcome']}")
 
     def _handle(self, ev: Event, now: float) -> None:
         """Mode transitions. The newest request wins. Off while running winds the run down. Spare and Away never run together:

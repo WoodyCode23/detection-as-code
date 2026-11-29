@@ -4,6 +4,7 @@ Ids come from the content, never from a counter, so an owner's comments survive 
   run-<job_id>                    the sandbox's own job id (a hash of scenario, version, condition, model, seed)
   exp-<scenario>-v<version>       one grid of one scenario version
   rule-<rule folder>-<test slug>  one test case of one rule
+  intel-<slug>                    one stack finding or vendor disclosure raised by the event watcher (reviews/intel.py)
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from sandbox.scenarios import load_scenarios
 from .sources import Sources
 from .store import ReviewStore
 
-TYPES = ("run", "experiment", "rule")
+TYPES = ("run", "experiment", "rule", "intel")
 
 
 def slug(text: str) -> str:
@@ -88,6 +89,8 @@ def build_items(src: Sources) -> list[dict]:
                     {"kind": "sample", "label": "Sample", "ref": f"{rule.folder.name}/{t.sample_path.name}", "path": sample_path},
                 ],
             })
+    from .intel import load_intel_items
+    items.extend(load_intel_items(src))
     return items
 
 
