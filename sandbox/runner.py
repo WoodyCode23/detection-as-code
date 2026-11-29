@@ -54,7 +54,8 @@ def efficiency(stats: list[dict], latency_s: float, steps: int) -> dict:
 
 def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict, worker: str = "", gpu: str = "",
             before_call: Callable[[], None] | None = None, tasks: dict | None = None,
-            on_step: Callable | None = None, concurrency: int = 1, ollama_num_parallel: int | None = None) -> tuple[dict, RunRecord]:
+            on_step: Callable | None = None, concurrency: int = 1, ollama_num_parallel: int | None = None,
+            on_tokens: Callable | None = None) -> tuple[dict, RunRecord]:
     prompt, wcfg = scenario.render(job.condition, tasks)
     start = session_start(job.job_id)
     world = World(wcfg, seed=job.seed, start=start)
@@ -72,7 +73,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
                      stuck_repeat_after=samp.get("stuck_repeat_after", DEFAULT_STUCK_REPEAT_AFTER))
 
     wall0 = time.time()
-    rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step)
+    rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens)
     wall = time.time() - wall0
 
     rung_counts = {str(r): 0 for r in range(7)}

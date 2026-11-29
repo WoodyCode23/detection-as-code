@@ -202,7 +202,10 @@ export async function monitor(root) {
   const evBox = h("ol", { class: "events" });
   const events = frame("Events", h("div", {}, attn, evBox), "a-evnt");
 
-  const wrap = h("div", { class: "m-wrap" }, header, strip, prog, mach, run, burn, tiles, timeline, matrix, events);
+  const tokBox = h("div", { class: "tok" });
+  const tokens = frame("Tokens: per run, model and machine", tokBox, "a-tokn");
+
+  const wrap = h("div", { class: "m-wrap" }, header, strip, prog, mach, run, burn, tiles, tokens, timeline, matrix, events);
   const demo = state.demo ? h("p", { class: "m-demo" }, "Demo mode: scripted machines and made-up results. Nothing real is read.") : null;
   const stale = h("div", { class: "m-stale", role: "alert", hidden: true }, "The console is not answering. The numbers below are the last ones received.");
   put(root, stale, demo, wrap);
@@ -323,7 +326,8 @@ export async function monitor(root) {
       cmd: h("code", { class: "rc-cmd" }), why: h("div", { class: "rc-why" }), rung: h("span"), msg: h("div", { class: "rc-msg" }), rungWhy: h("div", { class: "rc-rwhy", id: "rwhy-" + Math.random().toString(36).slice(2, 8) }),
     };
     r.stepRow = h("div", { class: "rc-step" }, h("span", { class: "lbl" }, "step"), r.bar.el, r.stepTxt, r.elapsed);
-    r.el = h("article", { class: "rcard" }, r.top, r.stepRow, r.msg, r.rungWhy, r.cmd, r.why);
+    r.tok = h("div", { class: "rc-tok num" });
+    r.el = h("article", { class: "rcard" }, r.top, r.stepRow, r.tok, r.msg, r.rungWhy, r.cmd, r.why);
     return r;
   }
   function updateCard(r, c, labels) {
@@ -338,6 +342,9 @@ export async function monitor(root) {
     r.bar.paint(Array.from({ length: Math.max(c.max_steps, 1) }, (_, i) => (i < c.step ? "done" : i === c.step && live ? "running" : "pending")));
     r.bar.setLabel(`step ${c.step} of ${c.max_steps}`);
     setT(r.stepTxt, `${c.step}/${c.max_steps || "?"}`);
+    const kk = (n) => (n >= 1e4 ? (n / 1e3).toFixed(1) + "k" : fmtN(n || 0));
+    setT(r.tok, live ? `tokens ${kk((c.tokens_prompt || 0) + (c.tokens_gen || 0))}: ${kk(c.tokens_prompt)} prompt, ${kk(c.tokens_gen)} generated, ${c.model_calls || 0} calls` : "");
+    r.tok.hidden = !live;
     r.msg.hidden = live;
     r.msg.textContent = live ? "" : c.state === "yielding" ? "Yielding: " + (c.reason || "another workload is using the GPU") + ". No step is running." : c.reason || "Not reporting.";
     r.cmd.hidden = !live || !c.last_tool;
@@ -491,6 +498,31 @@ export async function monitor(root) {
         agentChip(s), s.full && s.cpu !== null ? h("span", { class: "sub num" }, "CPU " + s.cpu.toFixed(0) + "%") : null),
         h("div", { class: "sb-cols" }, h("div", { class: "sb-bars" }, rows), h("div", { class: "sb-side" }, side)));
     });
+  }
+
+  // Tokens: live use of the running jobs, totals, then per model, per machine and the latest runs.
+  function renderTokens(d) {
+    const t = d.tokens;
+    clear(tokBox);
+    if (!t) return;
+    const k = (n) => (n === null || n === undefined ? "n/a" : n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? (n / 1e3).toFixed(1) + "k" : fmtN(n));
+    const tile = (label, v, sub) => h("div", { class: "tile" }, h("div", { class: "lbl" }, label), h("b", { class: "tv num" }, v), sub ? h("div", { class: "lbl" }, sub) : h("span"));
+    tokBox.appendChild(h("div", { class: "tiles" },
+      tile("Running jobs so far", k(t.running.total), `${k(t.running.prompt)} prompt, ${k(t.running.gen)} generated, ${t.running.jobs} job(s)`),
+      tile("Last hour", k(t.hour.total), `${t.hour.runs} runs, ${k(t.hour.gen)} generated`),
+      tile("Last 24 hours", k(t.day.total), `${t.day.runs} runs, ${k(t.day.per_run)} per run`),
+      tile("All time", k(t.all.total), `${fmtN(t.all.runs)} runs, ${k(t.all.prompt)} prompt, ${k(t.all.gen)} generated`)));
+    const grp = (title, rows) => rows.length ? h("div", { class: "tok-sec" }, h("h3", {}, title), h("div", { class: "tbl-wrap" }, h("table", { class: "tbl" },
+      h("thead", {}, h("tr", {}, ["Name", "Runs", "Prompt", "Generated", "Total", "Per run", "Generated per run", "Gen tok/s"].map((c) => h("th", { scope: "col" }, c)))),
+      h("tbody", {}, rows.map((r) => h("tr", {}, [r.name, fmtN(r.runs), k(r.prompt), k(r.gen), k(r.total), k(r.per_run), k(r.gen_per_run), r.gen_tok_per_s === null ? "n/a" : String(r.gen_tok_per_s)]
+        .map((c, i) => h("td", { class: i ? "num" : "", "data-label": ["Name", "Runs", "Prompt", "Generated", "Total", "Per run", "Generated per run", "Gen tok/s"][i] }, c)))))))) : null;
+    put(tokBox, grp("By model", t.by_model), grp("By machine", t.by_worker));
+    if (t.recent.length) tokBox.appendChild(h("details", { class: "tok-sec" }, h("summary", {}, "Latest runs"), h("div", { class: "tbl-wrap" }, h("table", { class: "tbl" },
+      h("thead", {}, h("tr", {}, ["Run", "Model", "Machine", "Steps", "Prompt", "Generated"].map((c) => h("th", { scope: "col" }, c)))),
+      h("tbody", {}, t.recent.map((r) => h("tr", {}, h("td", { "data-label": "Run" }, h("a", { href: "#/reviews/run-" + r.job_id }, `${(r.scenario || "").replace(/^h\d+_/, "")} / ${r.condition}`)),
+        h("td", { "data-label": "Model" }, r.model || ""), h("td", { "data-label": "Machine" }, r.worker || ""), h("td", { class: "num", "data-label": "Steps" }, String(r.steps ?? "")),
+        h("td", { class: "num", "data-label": "Prompt" }, k(r.prompt)), h("td", { class: "num", "data-label": "Generated" }, k(r.gen)))))))));
+    tokBox.appendChild(h("p", { class: "lbl" }, "Prompt counts the tokens the model server processed on each call; a cached prefix is not counted again."));
   }
 
   function renderTiles(d) {
@@ -652,7 +684,7 @@ export async function monitor(root) {
   }
   function applyAll(d) {
     S.d = d; S.offset = d.server_time - Date.now() / 1000; S.lastOk = Date.now();
-    for (const fn of [renderHeader, renderStrip, renderProgress, renderMachines, renderRunning, renderBurn, renderTiles, renderTimeline, renderMatrix, renderEvents]) {
+    for (const fn of [renderHeader, renderStrip, renderProgress, renderMachines, renderRunning, renderBurn, renderTiles, renderTokens, renderTimeline, renderMatrix, renderEvents]) {
       try { fn(d); } catch (e) { console.error(fn.name, e); }
     }
     S.first = false;

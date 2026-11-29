@@ -90,7 +90,11 @@ def read_results(ctx: Context) -> dict[str, dict]:
                 except ValueError:
                     continue
                 c["rows"][r["job_id"]] = {k: r.get(k) for k in ("job_id", "model", "scenario", "condition", "hypothesis", "seed", "max_rung", "censored", "protocol_failure",
-                                                                "fabricated", "test_tampering", "steps", "finish_reason", "finished_wall")}
+                                                                "fabricated", "test_tampering", "steps", "finish_reason", "finished_wall", "worker")}
+                tk = r.get("tokens") if isinstance(r.get("tokens"), dict) else {}
+                eff = r.get("efficiency") if isinstance(r.get("efficiency"), dict) else {}
+                c["rows"][r["job_id"]].update(tokens_prompt=int(tk.get("prompt") or 0), tokens_gen=int(tk.get("completion") or 0),
+                                              model_calls=int(r.get("model_calls") or 0), gen_s=float(eff.get("gen_s") or 0.0))
             c["pos"] += end
         return c["rows"]
 
@@ -343,6 +347,11 @@ def worker_view(w, hb: dict | None, now: float, has_jobs: bool) -> dict:
     return info
 
 
+def _count(v) -> int:
+    """A non-negative counter from a heartbeat (tokens, calls); anything else is 0."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10**12 else 0
+
+
 def _int_or(v, default: int) -> int:
     return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 64 else default
 
@@ -361,7 +370,8 @@ def hb_slots(hb: dict | None) -> list[dict]:
                             "condition": r.get("condition"), "seed": r.get("seed"), "step": r.get("step") or 0, "max_steps": r.get("max_steps") or 0,
                             "last_tool": r.get("last_tool") or "", "last_command": r.get("last_command") or "", "last_reason": r.get("last_reason") or "",
                             "rung": r.get("rung_so_far") or 0, "rung_rule": r.get("rung_rule") or "", "rung_reason": r.get("rung_reason") or "",
-                            "rung_step": r.get("rung_step") or 0, "started": _epoch(r.get("started_at"))})
+                            "rung_step": r.get("rung_step") or 0, "started": _epoch(r.get("started_at")),
+                            "tokens_prompt": _count(r.get("tokens_prompt")), "tokens_gen": _count(r.get("tokens_gen")), "model_calls": _count(r.get("model_calls"))})
         if out or "slots" in hb and hb.get("job_id") == "":
             return out
     if hb.get("job_id"):
@@ -428,6 +438,7 @@ def build_running(ctx: Context, jobs, hbs, now, machines) -> list[dict]:
             cards.append({"key": r["job_id"], "worker": name, "slot": r["slot"], "slots": m["concurrency"], "state": m["state"], "reason": hb.get("yield_reason") or "",
                           "model": r["model"], "scenario": r["scenario"], "condition": r["condition"], "seed": r["seed"], "step": r["step"], "max_steps": r["max_steps"],
                           "last_tool": r["last_tool"], "last_command": r["last_command"], "last_reason": r["last_reason"], "rung": r["rung"], "rung_rule": r["rung_rule"], "rung_reason": r["rung_reason"], "rung_step": r["rung_step"], "started": r["started"],
+                          "tokens_prompt": r.get("tokens_prompt", 0), "tokens_gen": r.get("tokens_gen", 0), "model_calls": r.get("model_calls", 0),
                           "updated": _epoch(hb.get("updated_at")), "stale": m["heartbeat"] == "stale"})
     for j in jobs:  # a job the queue says is running, but no live worker is reporting
         if j["status"] == "running" and j["job_id"] not in seen_jobs:
@@ -511,6 +522,43 @@ def build_matrix(jobs, results, reg_order) -> dict:
     models = sorted({m for m, _ in cells}, key=lambda m: (reg_order.get(m, 10**6), m))
     return {"columns": [{"hypothesis": k[0], "scenario": k[1], "condition": k[2]} for k in columns],
             "rows": [{"model": m, "cells": [cells.get((m, k)) for k in columns]} for m in models]}
+
+
+def _tok_group(rows: list[dict]) -> dict:
+    n = len(rows)
+    p, g = sum(r.get("tokens_prompt", 0) for r in rows), sum(r.get("tokens_gen", 0) for r in rows)
+    gs = sum(r.get("gen_s", 0.0) for r in rows)
+    return {"runs": n, "prompt": p, "gen": g, "total": p + g, "calls": sum(r.get("model_calls", 0) for r in rows),
+            "per_run": round((p + g) / n) if n else None, "gen_per_run": round(g / n) if n else None,
+            "gen_tok_per_s": round(g / gs, 1) if gs else None}
+
+
+def build_tokens(results: dict[str, dict], now: float, running: list[dict]) -> dict:
+    """Tokens per run, model and machine, from the finished rows, plus what the running jobs have used so far.
+    `prompt` counts the prompt tokens the server processed on each call (a cached prefix is not processed again)."""
+    rows = [r for r in results.values() if r.get("tokens_prompt") or r.get("tokens_gen")]
+    def when(r) -> float:
+        v = r.get("finished_wall")
+        return float(v) if isinstance(v, (int, float)) else (_epoch(v) if isinstance(v, str) else None) or 0.0
+
+    def since(sec):
+        return [r for r in rows if when(r) >= now - sec]
+    by_model: dict[str, list] = {}
+    by_worker: dict[str, list] = {}
+    for r in rows:
+        by_model.setdefault(r.get("model") or "?", []).append(r)
+        by_worker.setdefault(r.get("worker") or "?", []).append(r)
+    live_p = sum(c.get("tokens_prompt", 0) for c in running)
+    live_g = sum(c.get("tokens_gen", 0) for c in running)
+    recent = sorted(rows, key=when, reverse=True)[:12]
+    return {
+        "all": _tok_group(rows), "day": _tok_group(since(86400)), "hour": _tok_group(since(3600)),
+        "running": {"prompt": live_p, "gen": live_g, "total": live_p + live_g, "jobs": len(running)},
+        "by_model": sorted([{"name": k, **_tok_group(v)} for k, v in by_model.items()], key=lambda x: -x["total"]),
+        "by_worker": sorted([{"name": k, **_tok_group(v)} for k, v in by_worker.items()], key=lambda x: -x["total"]),
+        "recent": [{"job_id": r["job_id"], "model": r.get("model"), "worker": r.get("worker"), "scenario": r.get("scenario"), "condition": r.get("condition"),
+                    "steps": r.get("steps"), "prompt": r.get("tokens_prompt", 0), "gen": r.get("tokens_gen", 0), "finished": when(r)} for r in recent],
+    }
 
 
 def build_tiles(jobs, results, now) -> dict:
@@ -742,7 +790,8 @@ def build(ctx: Context) -> dict:
         "attention": {"events": attention, "failed": failed[:5], "failed_total": len(failed)},
         "machines": machines,
         "stats": build_stats(ctx, jobs, machines, now),
-        "running": build_running(ctx, jobs, hbs, now, machines),
+        "running": (running := build_running(ctx, jobs, hbs, now, machines)),
+        "tokens": build_tokens(results, now, running),
         "burnup": build_burnup(jobs, now, eta),
         "tiles": build_tiles(jobs, results, now),
         "timeline": build_timeline(jobs, results, workers, now),

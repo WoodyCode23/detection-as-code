@@ -33,7 +33,7 @@ body.m-page .page-head { display: none; }
 .m-wrap, .m-wrap * { box-sizing: border-box; }
 .m-wrap { font: 500 14px/1.45 var(--m-label); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; color: var(--m-text);
   display: grid; gap: 14px; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  grid-template-areas: "head head" "strip strip" "prog run" "mach run" "burn tiles" "time time" "matr matr" "evnt evnt"; }
+  grid-template-areas: "head head" "strip strip" "prog run" "mach run" "burn tiles" "tokn tokn" "time time" "matr matr" "evnt evnt"; }
 .m-head { grid-area: head; } .a-strip { grid-area: strip; } .a-prog { grid-area: prog; } .a-mach { grid-area: mach; } .a-run { grid-area: run; } .a-burn { grid-area: burn; }
 .a-tiles { grid-area: tiles; } .a-time { grid-area: time; } .a-matr { grid-area: matr; } .a-evnt { grid-area: evnt; }
 .num, .m-wrap code, .m-wrap time { font-family: var(--m-mono); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
@@ -245,7 +245,7 @@ body.m-page .tabbar, .tabbar { grid-template-columns: repeat(6, 1fr); }
 @media (max-width: 1180px) { .hd-grid { grid-template-columns: 1fr 1fr; } .hd-cell.hd-title { grid-column: 1 / -1; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .a-strip { display: none; }
-  .m-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "mach" "run" "prog" "evnt" "burn" "tiles" "matr" "time"; gap: 12px; }
+  .m-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "mach" "run" "prog" "evnt" "burn" "tiles" "tokn" "matr" "time"; gap: 12px; }
   .m-in { padding: 12px 12px 14px; } .mach-grid { grid-template-columns: minmax(0, 1fr); }
   .hd-big { font-size: 28px; } .m-h1 { font-size: 17px; }
   .mrow { grid-template-columns: minmax(0, 1fr) 62px 66px; } .mrow .mlabel { grid-column: 1 / 2; } .mrow .seg { grid-column: 1 / -1; order: 5; height: 16px; } .mrow .cnt { grid-column: 2; } .mrow .eta { grid-column: 3; }
@@ -278,3 +278,11 @@ body.m-page .tabbar, .tabbar { grid-template-columns: repeat(6, 1fr); }
 .rung.tap { cursor: pointer; }
 .rung.tap:focus-visible { outline: 2px solid var(--m-text); outline-offset: 2px; }
 .rc-rwhy { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--r3); color: var(--m-text); font-size: 13px; overflow-wrap: anywhere; }
+
+/* tokens */
+.a-tokn { grid-area: tokn; }
+.tok .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 10px; }
+.tok .tok-sec { margin-top: 10px; } .tok .tok-sec h3 { margin: 0 0 6px; font-size: 14px; }
+.tok .tbl-wrap { overflow-x: auto; max-width: 100%; }
+.rc-tok { color: var(--m-sec); font-size: 12px; margin: 2px 0; }
+@media (max-width: 1180px) { .tok .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

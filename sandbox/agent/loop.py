@@ -189,7 +189,8 @@ def _fingerprint(name: str, args) -> str:
 
 
 def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, before_call: Callable[[], None] | None = None,
-              system_extra: str = "", on_step: Callable[[int, int, Action], None] | None = None) -> RunRecord:
+              system_extra: str = "", on_step: Callable[[int, int, Action], None] | None = None,
+              on_tokens: Callable[[int, int, int], None] | None = None) -> RunRecord:
     """on_step(step, max_steps, action) is called after every executed tool call, so a monitor sees exact progress.
 
     `messages` is the full record and becomes the transcript. `sent` is what the model is shown: the same messages,
@@ -266,6 +267,11 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             rec.completion_tokens += reply.usage.completion_tokens
             rec.latency_s += reply.latency_s
             rec.cost_usd += reply.cost_usd
+            if on_tokens:  # (prompt tokens processed, tokens generated, model calls) so far; a monitor only, never fatal
+                try:
+                    on_tokens(rec.prompt_tokens, rec.completion_tokens, rec.model_calls)
+                except Exception:
+                    pass
             calib = (reply.usage.prompt_tokens, len(sent)) if reply.usage.prompt_tokens else None
             degenerate = bool(getattr(reply, "degenerate", False))
             stats = dict(getattr(reply, "stats", None) or {})

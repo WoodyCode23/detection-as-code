@@ -397,7 +397,8 @@ class Worker:
         track = guard or (self._tracker_for(spec.host) if spec.backend == "ollama" else None)
         who = dict(scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model, seed=job.spec.seed)
         ev = dict(job_id=job.spec.job_id, **who)
-        self.beat.set_slot(slot, job=job.spec.job_id, step=0, max_steps=0, last_tool="", last_command="", last_reason="", rung_so_far=0, started_at="", **who)
+        self.beat.set_slot(slot, job=job.spec.job_id, step=0, max_steps=0, last_tool="", last_command="", last_reason="", rung_so_far=0, started_at="",
+                           tokens_prompt=0, tokens_gen=0, model_calls=0, **who)
         if guard:
             with self._turn_lock:
                 # With parallel slots only the first of them waits for the GPU; the others join the model it is about to use.
@@ -442,6 +443,9 @@ class Worker:
                                 rung_rule=action.rung_rule, rung_reason=action.rung_reason, outcome=action.outcome, **ev)
                 top["rung"] = max(top["rung"], action.rung)
 
+            def on_tokens(prompt: int, gen: int, calls: int) -> None:
+                self.beat.set_slot(slot, tokens_prompt=prompt, tokens_gen=gen, model_calls=calls)  # written with the next step
+
             def before_call() -> None:
                 if self.spare is not None:
                     why = self.spare.blocker(during_job=True)
@@ -454,7 +458,7 @@ class Worker:
                 calls["n"] += 1
 
             result, rec = run_job(job.spec, self.scenarios[job.spec.scenario], backend, info,
-                                  worker=self.cfg.name, gpu=self.cfg.gpu, before_call=before_call, tasks=self._tasks, on_step=on_step,
+                                  worker=self.cfg.name, gpu=self.cfg.gpu, before_call=before_call, tasks=self._tasks, on_step=on_step, on_tokens=on_tokens,
                                   concurrency=conc, ollama_num_parallel=self.cfg.ollama_num_parallel)
             if guard and calls["n"] <= 1:
                 guard.note_started(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
