@@ -538,7 +538,7 @@ def build_tokens(results: dict[str, dict], now: float, running: list[dict]) -> d
     `prompt` counts the prompt tokens the server processed on each call (a cached prefix is not processed again)."""
     rows = [r for r in results.values() if r.get("tokens_prompt") or r.get("tokens_gen")]
     def when(r) -> float:
-        """finished_wall is an ISO time; rows write it in UTC without an offset, so a naive time is read as UTC."""
+        """finished_wall is an ISO time; rows write this machine's local time without an offset, so a naive time is local."""
         v = r.get("finished_wall")
         if isinstance(v, (int, float)) and not isinstance(v, bool):
             return float(v)
@@ -548,7 +548,7 @@ def build_tokens(results: dict[str, dict], now: float, running: list[dict]) -> d
             t = datetime.fromisoformat(v.replace("Z", "+00:00"))
         except ValueError:
             return 0.0
-        return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
+        return t.timestamp()  # a naive datetime's timestamp() is taken in local time
 
     def since(sec):
         return [r for r in rows if when(r) >= now - sec]

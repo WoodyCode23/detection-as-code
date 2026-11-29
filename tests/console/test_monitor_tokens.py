@@ -27,9 +27,9 @@ def test_totals_by_model_machine_and_window():
     assert t["recent"][0]["job_id"] == "a"
 
 
-def test_naive_iso_finish_times_are_read_as_utc():
-    from datetime import datetime, timezone
-    iso = datetime.fromtimestamp(NOW - 120, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")   # how result rows write it
+def test_naive_iso_finish_times_are_read_as_local_time():
+    from datetime import datetime
+    iso = datetime.fromtimestamp(NOW - 120).strftime("%Y-%m-%dT%H:%M:%S")   # how result rows write it: local, no offset
     t = build_tokens({"a": {**_row("a", "m", "w", 10, 1, 0), "finished_wall": iso}}, NOW, [])
     assert t["hour"]["runs"] == 1
 
