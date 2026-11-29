@@ -309,15 +309,17 @@ class PoliteGuest:
                     if self.store is not None:
                         self.store.record(self.host, model, self._wall(), keep_alive_s)
 
-    def release(self, model: str) -> bool:
-        """Unload a model, but only one we loaded and only if nothing else is resident. Returns True if sent."""
+    def release(self, model: str, alone: bool = True) -> bool:
+        """Unload a model, but only one we loaded. By default only if nothing else is resident (the shared laptop leaves
+        a model to expire when another client is also loaded); a worker that is leaving the owner's PC passes
+        alone=False and gives its own model back regardless. Never a model we did not load. Returns True if sent."""
         if model not in self.loaded_by_us:
             return False
         try:
             names, _ = self.resident()
         except BackendError:
             return False
-        if names != [model]:
+        if model not in names or (alone and names != [model]):
             return False
         try:
             self.http("POST", f"{self.host}/api/generate", {"model": model, "keep_alive": 0}, None, 30.0)

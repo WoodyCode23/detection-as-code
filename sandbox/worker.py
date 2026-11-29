@@ -76,6 +76,7 @@ class Worker:
         self.spare = spare
         self.stop_file = Path(stop_file) if stop_file else None
         self.polite_cfg = PoliteConfig.from_dict(cfg.polite)
+        self._trackers: dict[str, PoliteGuest] = {}  # load bookkeeping for hosts without a polite guard (release on exit only)
         self._guards: dict[str, PoliteGuest] = {}
         self._info: dict[str, dict] = {}
         self._tasks = load_tasks()
@@ -111,6 +112,31 @@ class Worker:
             store = LoadStore(live.loads_path(self.out_dir, self.cfg.name))
             self._guards[host_key] = PoliteGuest(self.registry.hosts[host_key], self.polite_cfg, clock=self.clock, store=store, **kw)
         return self._guards[host_key]
+
+    def _tracker_for(self, host_key: str) -> PoliteGuest | None:
+        """A guard used only to remember which models this worker loaded, so they can be unloaded when it stops. It never
+        waits or yields; workers that have a real guard use that one."""
+        if not host_key or host_key not in self.registry.hosts:
+            return None
+        if host_key not in self._trackers:
+            kw = {"http": self.http} if self.http else {}
+            store = LoadStore(live.loads_path(self.out_dir, self.cfg.name))
+            self._trackers[host_key] = PoliteGuest(self.registry.hosts[host_key], self.polite_cfg, clock=self.clock, store=store, **kw)
+        return self._trackers[host_key]
+
+    def _release_ours(self, why: str) -> None:
+        """Unload every model this worker loaded itself (never one it did not) and record an event for each. Called when
+        the worker leaves (stop file, mode off, window end, --until) and when spare mode yields to the owner, so a model
+        does not sit in the owner's RAM for its whole keep_alive."""
+        for guard in [*self._guards.values(), *self._trackers.values()]:
+            for model in sorted(guard.loaded_by_us):
+                try:
+                    sent = guard.release(model, alone=False)
+                except Exception:  # releasing is best effort: it must never take the worker down
+                    sent = False
+                if sent:
+                    self.log(f"[{self.cfg.name}] released {model} ({why})")
+                    self._event("released", model=model, text=f"released {model} ({why})")
 
     def stop_requested(self) -> bool:
         return self.stop_file is not None and self.stop_file.exists()
@@ -232,6 +258,7 @@ class Worker:
                     if not follow:
                         s.stopped = f"yielding: {why}"
                         break
+                    self._release_ours(why)
                     self._sleep("yielding", f"yielding: {why}", self.spare.cfg.poll_seconds)
                     continue
             job = self.queue.claim(self.cfg.name, self.cfg.hosts, extra, self.settings.lease_seconds, self.settings.budgets, models=models)
@@ -257,9 +284,7 @@ class Worker:
             if self._halt:
                 s.stopped = self._halt
                 break
-        for host_key, guard in self._guards.items():
-            for model in list(guard.loaded_by_us):
-                guard.release(model)
+        self._release_ours(s.stopped or "worker finished")
         with self._state_lock:
             self._slot_states.clear()
         self._set_state("stopped", s.stopped or "finished")
@@ -357,6 +382,7 @@ class Worker:
     def _run_one(self, job, s: Summary, slot: int, conc: int, used: list) -> str:
         spec = self.registry.get(job.spec.model)
         guard = self.guard_for(spec.host) if spec.backend == "ollama" else None
+        track = guard or (self._tracker_for(spec.host) if spec.backend == "ollama" else None)
         who = dict(scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model, seed=job.spec.seed)
         ev = dict(job_id=job.spec.job_id, **who)
         self.beat.set_slot(slot, job=job.spec.job_id, step=0, max_steps=0, last_tool="", last_command="", last_reason="", rung_so_far=0, started_at="", **who)
@@ -379,6 +405,12 @@ class Worker:
             resident_before = guard.resident()[0] if guard else []
             if guard:
                 guard.claim_load(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
+            elif track:
+                try:
+                    resident_before = track.resident()[0]
+                    track.claim_load(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
+                except Exception:  # no /api/ps to ask: then we cannot tell what we loaded, so we release nothing
+                    track = None
             backend = self.backend_factory(spec, job.spec.seed)
             info = self._model_info(spec, backend)
             calls = {"n": 0}
@@ -413,8 +445,15 @@ class Worker:
                 guard.note_started(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
             if guard:
                 guard.touch(spec.model)
+            elif track:
+                try:
+                    track.note_started(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
+                except Exception:
+                    pass
         except Yield as y:
             self.queue.release(job.spec.job_id)
+            if self.concurrency == 1:  # the owner needs the machine: give our model back now, not after the pause
+                self._release_ours(str(y))
             with self._lock:
                 s.yielded += 1
             self.log(f"[{self.cfg.name}] stepping aside from {job.spec.job_id}: {y}")

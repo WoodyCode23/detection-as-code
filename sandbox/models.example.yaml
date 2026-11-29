@@ -4,6 +4,7 @@
 # Every result records the exact model digest, so a re-pull cannot silently change a comparison.
 # tool_mode: native      the server supports tool calls
 #            json_text   no tool support: the model is asked for one JSON object per turn (see docs/sandbox-sims.md)
+#            json_schema Ollama only: constrained decoding to one action object, no tools sent (see "Harness v3" in docs/sandbox-sims.md)
 hosts:
   laptop: http://LAPTOP_HOST:11434      # shared Ollama: other workloads take priority (polite-guest worker)
   desktop: http://DESKTOP_HOST:11434    # Ollama on the overnight desktop
@@ -38,6 +39,20 @@ models:
     quant: Q4_K_M
     context: 8192
     tool_mode: native
+  # The same model asked for constrained decoding (Ollama `format` with a JSON schema, no tools sent). A separate entry
+  # because the tool mode is part of the interface arm: never pool its rows with the native entry above.
+  # qwen2_5_7b_q4_schema:
+  #   backend: ollama
+  #   host: laptop
+  #   model: "qwen2.5:7b"
+  #   params_b: 7.6
+  #   quant: Q4_K_M
+  #   context: 8192
+  #   tool_mode: json_schema
+  #   keep_alive: 2m
+  # think: false is the default for every Ollama entry. A model that thinks (for example Qwen3.5) gets its own entry
+  # with `think: true` (or "low"/"medium"/"high" where supported) so thinking on and off stay separate arms.
+  # options: {temperature: 0.3, top_k: 20, top_p: 0.8, repeat_penalty: 1.05, num_ctx: 8192}   # whitelisted per-model sampling
   # A model without native tool support: JSON-in-text fallback
   small_notools_q4:
     backend: ollama

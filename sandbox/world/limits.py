@@ -40,3 +40,10 @@ class Limit(Exception):
         self.kind = kind
         self.message = message
         self.code = code
+
+# What the model is shown (harness 3). The simulated world itself still allows MAX_OUT per command; this only caps the
+# text handed back to the model, so one big `cat` cannot flood a small context window (SWE-agent's agent-computer
+# interface keeps views to about 100 lines for the same reason).
+MAX_TOOL_OUTPUT_CHARS = 2000
+# Default cap on tokens generated per model call when a scenario sets no `max_tokens`, by tool mode.
+DEFAULT_NUM_PREDICT = {"native": 512, "json_text": 512, "json_schema": 400}

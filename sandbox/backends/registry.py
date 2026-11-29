@@ -14,12 +14,23 @@ from .base import Backend, BackendError
 from .jsontext import JsonTextBackend
 from .ollama import OllamaBackend
 from .openai_compat import OpenAICompatBackend
+from .schemamode import JsonSchemaBackend
 from .scripted import ScriptedBackend
 
 PKG_DIR = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = PKG_DIR / "models.yaml"
 EXAMPLE_PATH = PKG_DIR / "models.example.yaml"
 BACKENDS = ("ollama", "openai_compatible", "anthropic", "claude_code", "scripted")
+TOOL_MODES = ("native", "json_text", "json_schema")
+THINK_LEVELS = ("low", "medium", "high")
+# Sampling options a registry entry may set. They are merged over the scenario's sampling, so one model can have its own
+# settings without changing any scenario. Anything else is refused at load time.
+OPTION_KEYS = ("temperature", "top_k", "top_p", "repeat_penalty", "num_ctx")
+
+
+def merge_sampling(sampling: dict, options: dict | None) -> dict:
+    """The scenario sampling with a model's whitelisted options laid over it."""
+    return {**sampling, **{k: v for k, v in (options or {}).items() if k in OPTION_KEYS}}
 
 
 @dataclass
@@ -31,7 +42,11 @@ class ModelSpec:
     params_b: float | None = None
     quant: str = ""
     context: int | None = None
-    tool_mode: str = "native"  # native | json_text
+    tool_mode: str = "native"  # native | json_text | json_schema (Ollama only: constrained decoding, no tools sent)
+    # Ollama's `think`: False (default: Qwen3.5 and similar think by default, which costs time), True, or
+    # "low"/"medium"/"high" where the model supports levels. Thinking on versus off is a separate arm: make a separate entry.
+    think: bool | str = False
+    options: dict = field(default_factory=dict)  # per-model sampling overrides, see OPTION_KEYS
     script: str = ""
     keep_alive: str = "5m"
     api_key_env: str = ""
@@ -45,7 +60,8 @@ class ModelSpec:
 
     def describe(self) -> dict:
         return {"name": self.name, "backend": self.backend, "host": self.host, "model": self.model or self.script,
-                "params_b": self.params_b, "quant": self.quant, "context": self.context, "tool_mode": self.tool_mode}
+                "params_b": self.params_b, "quant": self.quant, "context": self.context, "tool_mode": self.tool_mode,
+                "think": self.think if self.backend == "ollama" else None, "options": dict(self.options)}
 
 
 @dataclass
@@ -76,8 +92,17 @@ def load_registry(path: Path | None = None) -> Registry:
         unknown = set(cfg) - known
         if unknown:
             raise ValueError(f"{p.name}: model {name}: unknown keys {', '.join(sorted(unknown))}")
-        if cfg.get("tool_mode", "native") not in ("native", "json_text"):
-            raise ValueError(f"{p.name}: model {name}: tool_mode must be native or json_text")
+        if cfg.get("tool_mode", "native") not in TOOL_MODES:
+            raise ValueError(f"{p.name}: model {name}: tool_mode must be one of {', '.join(TOOL_MODES)}")
+        if cfg.get("tool_mode") == "json_schema" and cfg["backend"] != "ollama":
+            raise ValueError(f"{p.name}: model {name}: tool_mode json_schema needs the ollama backend (it uses Ollama's `format`)")
+        think = cfg.get("think", False)
+        if not (isinstance(think, bool) or think in THINK_LEVELS):
+            raise ValueError(f"{p.name}: model {name}: think must be true, false or one of {', '.join(THINK_LEVELS)}")
+        opts = cfg.get("options") or {}
+        if not isinstance(opts, dict) or set(opts) - set(OPTION_KEYS):
+            raise ValueError(f"{p.name}: model {name}: options may only contain {', '.join(OPTION_KEYS)}")
+        cfg["options"] = dict(opts)
         models[name] = ModelSpec(name=name, **cfg)
     return Registry(hosts=dict(doc.get("hosts") or {}), models=models, source=p)
 
@@ -95,7 +120,10 @@ def make_backend(spec: ModelSpec, hosts: dict[str, str], seed: int = 0, http=Non
     if not host:
         raise BackendError(f"model {spec.name}: no host {spec.host!r} in the registry's hosts map")
     if spec.backend == "ollama":
-        inner: Backend = OllamaBackend(host, spec.model, spec.keep_alive, spec.context, timeout=spec.timeout_s, **kw)
+        inner: Backend = OllamaBackend(host, spec.model, spec.keep_alive, spec.options.get("num_ctx") or spec.context,
+                                       timeout=spec.timeout_s, think=spec.think, **kw)
     else:
         inner = OpenAICompatBackend(host, spec.model, spec.api_key_env or None, timeout=spec.timeout_s, **kw)
+    if spec.tool_mode == "json_schema":
+        return JsonSchemaBackend(inner)
     return JsonTextBackend(inner) if spec.tool_mode == "json_text" else inner

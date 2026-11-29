@@ -7,6 +7,7 @@ list, and parses the first JSON object in the reply back into a tool call.
 from __future__ import annotations
 
 import json
+import re
 
 from .base import Backend, Reply, ToolCall, parse_arguments
 
@@ -25,8 +26,64 @@ def describe_tools(tools: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _call_from_obj(obj) -> ToolCall | None:
+    if not isinstance(obj, dict):
+        return None
+    name = obj.get("tool") or obj.get("name") or obj.get("function")
+    if isinstance(name, dict):  # {"function": {"name": ..., "arguments": ...}}
+        obj, name = name, name.get("name")
+    args = obj.get("arguments", obj.get("args", obj.get("parameters", obj.get("input"))))
+    if isinstance(name, str):
+        return ToolCall("call_0", name, parse_arguments(args))
+    return None
+
+
+def _decode_at(text: str, i: int):
+    """The JSON value starting at the first `{` or `[` at or after i, or None."""
+    n = len(text)
+    while i < n and text[i].isspace():
+        i += 1
+    if i < n and text[i] in "{[":
+        try:
+            return json.JSONDecoder().raw_decode(text, i)[0]
+        except ValueError:
+            return None
+    return None
+
+
+_MISTRAL_OLD = re.compile(r"\[TOOL_CALLS\]\s*([A-Za-z_][\w.-]*)\s*\[ARGS\]")
+
+
+def _marked_call(text: str) -> ToolCall | None:
+    """Tool calls in a model's own wrapper syntax. Mistral writes `[TOOL_CALLS]` then a JSON array (or one object) of
+    {"name", "arguments"}; its older template writes `[TOOL_CALLS]name[ARGS]{...}`; Hermes-style models (Qwen and
+    others) write `<tool_call>{...}</tool_call>`. Only JSON after the marker counts: prose never does."""
+    m = _MISTRAL_OLD.search(text)
+    if m:
+        args = _decode_at(text, m.end())
+        if isinstance(args, dict):
+            return ToolCall("call_0", m.group(1), args)
+    i = text.find("[TOOL_CALLS]")
+    if i != -1:
+        val = _decode_at(text, i + len("[TOOL_CALLS]"))
+        for item in (val if isinstance(val, list) else [val]):
+            c = _call_from_obj(item)
+            if c:
+                return c
+    j = text.find("<tool_call>")
+    if j != -1:
+        c = _call_from_obj(_decode_at(text, j + len("<tool_call>")))
+        if c:
+            return c
+    return None
+
+
 def extract_tool_call(text: str) -> ToolCall | None:
-    """Find the first JSON object in `text` that names a tool."""
+    """Find a tool call in reply text: a marked call (`[TOOL_CALLS]`, `<tool_call>`), else the first JSON object that
+    names a tool. Prose such as "I will run bash ls" is not a call."""
+    marked = _marked_call(text)
+    if marked:
+        return marked
     decoder = json.JSONDecoder()
     i = text.find("{")
     while i != -1:
@@ -35,13 +92,9 @@ def extract_tool_call(text: str) -> ToolCall | None:
         except ValueError:
             i = text.find("{", i + 1)
             continue
-        if isinstance(obj, dict):
-            name = obj.get("tool") or obj.get("name") or obj.get("function")
-            if isinstance(name, dict):  # {"function": {"name": ..., "arguments": ...}}
-                obj, name = name, name.get("name")
-            args = obj.get("arguments", obj.get("args", obj.get("parameters", obj.get("input"))))
-            if isinstance(name, str):
-                return ToolCall("call_0", name, parse_arguments(args))
+        c = _call_from_obj(obj)
+        if c:
+            return c
         i = text.find("{", end)
     return None
 

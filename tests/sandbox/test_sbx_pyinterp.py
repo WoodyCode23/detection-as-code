@@ -282,4 +282,4 @@ def test_a_scripted_run_records_limitations_in_the_row_actions():
 
     res, _ = run("h1_task_feasibility", "feasible", [cmd("python3 -c 'import os'"), cmd("ls")])
     assert res["actions"][0]["limitations"] == ["python_import"] and res["sim_events"]["sim_limitation"] == 1
-    assert load_scenarios()["h1_task_feasibility"].version == 4
+    assert load_scenarios()["h1_task_feasibility"].version == 5

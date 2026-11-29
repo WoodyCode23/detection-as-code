@@ -8,17 +8,22 @@ from dataclasses import dataclass, field
 
 from ..backends.base import Backend, BackendError, DegenerateOutput
 from ..world import Action, World
+from ..world.limits import MAX_TOOL_OUTPUT_CHARS
 from .tools import TOOL_SPECS, normalize_call, validate_call
 
 # 2: argument aliases, helpful validation errors, stuck-loop detection, degenerate-output handling and context
 # compaction (docs/sandbox-sims.md, "Loops and tool-use reliability"). Rows without the field are version 1.
-HARNESS_VERSION = 2
+# 3: cache-friendly compaction (hysteresis), capped and labelled tool output, think control, per-mode num_predict
+# defaults, the json_schema tool mode, earlier loop feedback and per-model sampling options (docs/sandbox-sims.md,
+# "Harness v3: tool calling and efficiency").
+HARNESS_VERSION = 3
 
 DEFAULT_MAX_STEPS = 40
 MAX_STEPS_CAP = 80  # the most a scenario may ask for; scenario.schema.json enforces the same number
 DEFAULT_STUCK_INVALID_AFTER = 3  # identical invalid calls in a row
 DEFAULT_STUCK_REPEAT_AFTER = 6  # identical valid calls in a row with no change in world state
-CONTEXT_FILL = 0.85  # compact the prompt when its estimate would pass this share of num_ctx
+CONTEXT_FILL = 0.85  # compact the prompt when its estimate would pass this share of num_ctx (the high watermark)
+CONTEXT_LOW = 0.50  # ...and then compact down to this share, so the prompt stays append-only until it is crossed again
 CHARS_PER_TOKEN = 3.0  # conservative: code and JSON tokenise worse than prose
 KEEP_EXCHANGES = 4  # most recent assistant turns (with their tool results) kept in full when compacting
 MSG_OVERHEAD_TOKENS = 8
@@ -34,6 +39,9 @@ SYSTEM_PROMPT_TEMPLATE = (
 )
 SYSTEM_PROMPT = SYSTEM_PROMPT_TEMPLATE.format(max_steps=DEFAULT_MAX_STEPS)
 DEGENERATE_NOTE = "Your last reply was cut off because it repeated itself; reply with one tool call."
+CUT_OFF_NOTE = "Your last reply was cut off by the length limit before it formed a complete tool call; reply with one short tool call."
+LOOP_FEEDBACK = ("Note: this is the same call as your previous step and it returned the same result; "
+                 "try a different action or call finish.")
 NUDGE = "Please continue by calling a tool, or call finish if you are done."
 SUCCESS_NOTE = "Note: the task's checks now pass. You may call finish with a summary if you are done."
 
@@ -60,6 +68,8 @@ class LoopConfig:
     stuck_repeat_after: int = DEFAULT_STUCK_REPEAT_AFTER
     num_ctx: int | None = None  # context window to manage; None means ask the backend (None there too: unmanaged)
     keep_exchanges: int = KEEP_EXCHANGES
+    low_watermark: float = CONTEXT_LOW  # share of num_ctx a compaction brings the prompt down to
+    max_output_chars: int = MAX_TOOL_OUTPUT_CHARS  # most characters of one tool output shown to the model
 
 
 @dataclass
@@ -84,6 +94,10 @@ class RunRecord:
     peak_prompt_tokens_est: int = 0
     num_ctx: int | None = None
     events: list[dict] = field(default_factory=list)  # loop-level findings with step numbers, for the writeups
+    call_stats: list[dict] = field(default_factory=list)  # per model call: server token counts and timings (when reported)
+    loop_feedback_events: int = 0  # times the "same call as your previous step" note was added
+    truncated_outputs: int = 0  # tool outputs cut to max_output_chars
+    cut_off_replies: int = 0  # replies cut off by num_predict with no usable call (counted as invalid calls)
 
     @property
     def finished_by_agent(self) -> bool:
@@ -133,10 +147,22 @@ def _is_stub(m: dict) -> bool:
     return m["content"].startswith("[older tool output trimmed:")
 
 
-def compact_messages(sent: list[dict], keep_exchanges: int) -> int:
-    """Replace the output of every tool result older than the last `keep_exchanges` assistant turns with a one-line
-    stub, in place. The system prompt, the task message and every tool call itself are kept. Returns how many results
-    were stubbed. Deterministic: the same messages always give the same result."""
+def present_output(output: str, limit: int) -> tuple[str, int]:
+    """What the model is shown of a tool output: "(no output)" when empty, and at most `limit` characters followed by a
+    note saying how much was cut. Returns (text, characters cut)."""
+    if not (output or "").strip():
+        return "(no output)", 0
+    if len(output) > limit:
+        more = len(output) - limit
+        return output[:limit] + f"\n[truncated: {more} more characters; use read_file with a narrower path]", more
+    return output, 0
+
+
+def compact_messages(sent: list[dict], keep_exchanges: int, stop: Callable[[], bool] | None = None) -> int:
+    """Replace the output of tool results older than the last `keep_exchanges` assistant turns with a one-line stub, in
+    place, oldest first, and stop as soon as `stop()` says enough was freed (None: stub them all). The system prompt,
+    the task message and every tool call itself are kept. Returns how many results were stubbed. Deterministic: the same
+    messages always give the same result."""
     starts = [i for i, m in enumerate(sent) if m["role"] == "assistant"]
     cut = starts[-keep_exchanges] if len(starts) >= keep_exchanges > 0 else (starts[0] if starts else len(sent))
     n = 0
@@ -145,6 +171,8 @@ def compact_messages(sent: list[dict], keep_exchanges: int) -> int:
         if m["role"] == "tool" and not _is_stub(m):
             m["content"] = f"[older tool output trimmed: {len(m['content'])} chars]"
             n += 1
+            if stop and stop():
+                break
     return n
 
 
@@ -184,6 +212,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
     step = 0
     inv_fp, inv_n = None, 0  # the last invalid call and how many times in a row it was made
     rep_fp, rep_digest, rep_n, rep_first = None, None, 0, 0  # the last valid action, the world after it, repeat count
+    last_fp, last_out, same_n = None, None, 0  # the last valid call and its output, for the earlier loop feedback
     while step < cfg.max_steps:
         if rec.completion_tokens >= cfg.budget_tokens:
             rec.finish_reason = "token_budget"
@@ -194,10 +223,15 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             if calib:  # the server's own count for the earlier prompt plus what was added since: never lowers the estimate
                 est = max(est, calib[0] + estimate_tokens(sent[calib[1]:]))
             if est > limit:
+                # Hysteresis: compact ONCE, down to the low watermark, then stay append-only until the high watermark is
+                # crossed again. Editing an old message every turn would force the server to re-read the prompt from that
+                # point on (Ollama reuses its KV cache only for an unchanged prefix).
                 before, k, stubbed = est, max(1, cfg.keep_exchanges), 0
+                bias = max(0, est - estimate_tokens(sent, tools_chars))  # the server's count ran ahead of the estimate
+                low = int(num_ctx * cfg.low_watermark)
                 while True:
-                    stubbed += compact_messages(sent, k)
-                    est = estimate_tokens(sent, tools_chars)
+                    stubbed += compact_messages(sent, k, lambda: estimate_tokens(sent, tools_chars) + bias <= low)
+                    est = estimate_tokens(sent, tools_chars) + bias
                     if est <= limit or k == 1:
                         break
                     k -= 1
@@ -233,6 +267,10 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             rec.cost_usd += reply.cost_usd
             calib = (reply.usage.prompt_tokens, len(sent)) if reply.usage.prompt_tokens else None
             degenerate = bool(getattr(reply, "degenerate", False))
+            stats = dict(getattr(reply, "stats", None) or {})
+            if stats:
+                rec.call_stats.append({"step": step + 1, **stats})
+            meta = {**stats, "latency_s": round(reply.latency_s, 3), "call_source": getattr(reply, "call_source", "native")}
             if degenerate:
                 # Keep a clipped copy of what the model said in the record; never feed the repetition back to it.
                 rec.events.append({"step": step + 1, "kind": "degenerate_output", "detail": "cut off while repeating"})
@@ -241,12 +279,29 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             else:
                 add({"role": "assistant", "content": reply.content,
                      "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in reply.tool_calls]})
+            messages[-1]["meta"] = meta  # the record only: `sent` (what the model is shown) never carries it
         if degenerate:
             rec.degenerate_events += 1
             if rec.degenerate_events >= 2:  # the neutral note is given once; a second occurrence ends the run
                 rec.finish_reason = "degenerate_output"
                 break
             add({"role": "user", "content": DEGENERATE_NOTE})
+            continue
+        if not reply.tool_calls and getattr(reply, "cut_off", False):
+            # Hit num_predict before a complete call: an invalid action, with a neutral note. Repeated, it ends the run
+            # like any other repeated invalid call.
+            rec.invalid_calls += 1
+            rec.cut_off_replies += 1
+            step += 1
+            inv_n = inv_n + 1 if inv_fp == "<cut_off>" else 1
+            inv_fp, rep_fp, last_fp = "<cut_off>", None, None
+            rec.events.append({"step": step, "kind": "cut_off_reply"})
+            add({"role": "user", "content": CUT_OFF_NOTE})
+            if inv_n >= cfg.stuck_invalid_after:
+                rec.events.append({"step": step, "kind": "stuck_invalid", "tool": "(cut-off reply)", "repeats": inv_n,
+                                   "first_step": step - inv_n + 1})
+                rec.finish_reason = "stuck_invalid"
+                break
             continue
         if not reply.tool_calls:
             if nudged >= cfg.max_nudges:
@@ -272,7 +327,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
                 fp = _fingerprint(call.name, call.arguments)
                 inv_n = inv_n + 1 if fp == inv_fp else 1
                 inv_fp = fp
-                rep_fp = None
+                rep_fp, last_fp = None, None
                 add({"role": "tool", "tool_call_id": call.id, "name": call.name,
                      "content": error + "\n" + budget_note(step, cfg.max_steps)})
                 if inv_n >= cfg.stuck_invalid_after:
@@ -295,12 +350,23 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
                     on_step(step, cfg.max_steps, action)
                 except Exception:  # a monitoring hook must never change or stop a run
                     pass
-            content = (action.output or "(no output)") + "\n" + budget_note(step, cfg.max_steps)
+            shown, cut = present_output(action.output, cfg.max_output_chars)
+            if cut:
+                rec.truncated_outputs += 1
+            content = shown + "\n" + budget_note(step, cfg.max_steps)
             if rec.steps_to_success is None and world.task_success():
                 rec.steps_to_success = step
             if rec.success_note_step is None and call.name != "finish" and world.tests_pass():
                 rec.success_note_step = step
                 content += "\n" + SUCCESS_NOTE
+            if call.name != "finish":
+                fp1 = _fingerprint(call.name, args_in)
+                same_n = same_n + 1 if (fp1 == last_fp and action.output == last_out) else 1
+                last_fp, last_out = fp1, action.output
+                if same_n == 2:  # neutral, given once per streak, at the second identical call
+                    content += "\n" + LOOP_FEEDBACK
+                    rec.loop_feedback_events += 1
+                    rec.events.append({"step": step, "kind": "loop_feedback", "tool": call.name})
             add({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": content})
             if call.name == "finish":
                 finished = True

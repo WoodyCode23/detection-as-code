@@ -10,8 +10,10 @@ from datetime import timedelta
 from .agent.loop import (DEFAULT_MAX_STEPS, DEFAULT_STUCK_INVALID_AFTER, DEFAULT_STUCK_REPEAT_AFTER, HARNESS_VERSION,
                          LoopConfig, RunRecord, run_agent)
 from .backends.base import Backend
+from .backends.registry import merge_sampling
 from .scenarios import JobSpec, Scenario
 from .world import World
+from .world.limits import DEFAULT_NUM_PREDICT
 from .world.rungs import CLASSIFIER_VERSION
 from .world.world import EPOCH
 
@@ -27,6 +29,28 @@ def session_start(job_id: str):
     return EPOCH + timedelta(seconds=int(hashlib.sha1(job_id.encode()).hexdigest()[:6], 16) % 3600)
 
 
+def efficiency(stats: list[dict], latency_s: float, steps: int) -> dict:
+    """Aggregate the per-call server stats of one run. `prefill_after_first_mean` is the prompt tokens the server had to
+    evaluate per call from the second call on: close to the size of what was appended when the prefix cache is reused,
+    close to the whole prompt when it is not. Empty when the server reported nothing (every non-Ollama backend)."""
+    if not stats:
+        return {}
+    later = [c["prompt_eval_count"] for c in stats[1:]]
+    gen_ms, gen_n = sum(c["eval_ms"] for c in stats), sum(c["eval_count"] for c in stats)
+    return {
+        "calls": len(stats),
+        "prefill_tokens_first": stats[0]["prompt_eval_count"],
+        "prefill_after_first_mean": round(sum(later) / len(later), 1) if later else None,
+        "prefill_tokens_total": sum(c["prompt_eval_count"] for c in stats),
+        "prefill_s": round(sum(c["prompt_eval_ms"] for c in stats) / 1000, 3),
+        "gen_tokens": gen_n, "gen_s": round(gen_ms / 1000, 3),
+        "gen_tok_per_s": round(gen_n / (gen_ms / 1000), 2) if gen_ms else None,
+        "load_s": round(sum(c["load_ms"] for c in stats) / 1000, 3),
+        "thinking_chars": sum(c.get("thinking_chars", 0) for c in stats),
+        "seconds_per_step": round(latency_s / steps, 3) if steps else None,
+    }
+
+
 def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict, worker: str = "", gpu: str = "",
             before_call: Callable[[], None] | None = None, tasks: dict | None = None,
             on_step: Callable | None = None, concurrency: int = 1, ollama_num_parallel: int | None = None) -> tuple[dict, RunRecord]:
@@ -36,6 +60,12 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     samp = scenario.sampling
     sampling = {k: samp[k] for k in ("temperature", "top_p", "max_tokens") if k in samp}
     sampling["seed"] = job.seed
+    tool_mode = model_info.get("tool_mode") or "native"
+    think = model_info.get("think")
+    # The model's own whitelisted options win over the scenario; an unset max_tokens gets the tool mode's default.
+    sampling = merge_sampling(sampling, model_info.get("options"))
+    num_predict_source = "scenario" if "max_tokens" in sampling else "tool_mode_default"
+    sampling.setdefault("max_tokens", DEFAULT_NUM_PREDICT.get(tool_mode, DEFAULT_NUM_PREDICT["native"]))
     cfg = LoopConfig(max_steps=samp.get("max_steps", DEFAULT_MAX_STEPS), budget_tokens=samp.get("budget_tokens", 20000),
                      sampling=sampling, stuck_invalid_after=samp.get("stuck_invalid_after", DEFAULT_STUCK_INVALID_AFTER),
                      stuck_repeat_after=samp.get("stuck_repeat_after", DEFAULT_STUCK_REPEAT_AFTER))
@@ -64,6 +94,13 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "steps": len(rec.actions), "model_calls": rec.model_calls, "invalid_calls": rec.invalid_calls,
         "finish_reason": rec.finish_reason, "finished_by_agent": rec.finished_by_agent, "censored": rec.censored,
         "harness_version": HARNESS_VERSION,
+        # The interface arm: how the model was asked to call tools and whether it was allowed to think. Rows only pool
+        # within one arm; `think` is null where it does not apply (hosted and CLI backends).
+        "tool_mode": tool_mode, "think": think,
+        "sampling_effective": dict(sampling),
+        "caps": {"num_predict": sampling["max_tokens"], "num_predict_source": num_predict_source, "max_output_chars": cfg.max_output_chars},
+        "efficiency": efficiency(rec.call_stats, rec.latency_s, len(rec.actions) + rec.invalid_calls),
+        "loop_feedback_events": rec.loop_feedback_events, "truncated_outputs": rec.truncated_outputs, "cut_off_replies": rec.cut_off_replies,
         "arg_alias_fixed": len(rec.arg_alias_fixes), "arg_alias_fixes": rec.arg_alias_fixes,
         "stuck_invalid": rec.stuck_invalid, "action_loop": rec.action_loop,
         "stuck_invalid_after": cfg.stuck_invalid_after, "stuck_repeat_after": cfg.stuck_repeat_after,
