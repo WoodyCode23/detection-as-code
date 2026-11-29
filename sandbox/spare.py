@@ -15,6 +15,8 @@ import time
 from dataclasses import dataclass, fields
 from pathlib import Path
 
+from .slots import kv_gb_per_slot, kv_total_gb, largest_fitting
+
 SPARE_FILE = "spare.json"
 OVERHEAD_GB = 0.5          # context cache and runtime buffers on top of the model file
 MID_JOB_SLACK_GB = 1.5     # a running job's own model already took the memory the fit check reserved for it
@@ -56,8 +58,10 @@ class SpareGate:
     """probe: has sample() -> HostSample. resident: () -> (VRAM GB, RAM GB) held by Ollama's loaded models, which Ollama
     swaps out when the next model needs the room, so they count as free. lineup: {ollama tag: {"gb":..,"tier":..}}."""
 
-    def __init__(self, cfg: SpareConfig, probe, resident=lambda: (0.0, 0.0), lineup: dict | None = None, registry=None, now=None):
+    def __init__(self, cfg: SpareConfig, probe, resident=lambda: (0.0, 0.0), lineup: dict | None = None, registry=None, now=None,
+                 kv_gb_override: float | None = None):
         self.cfg, self.probe, self.resident = cfg, probe, resident
+        self.kv_gb_override = kv_gb_override        # workers.yaml kv_gb_per_slot; None = estimated from the model size
         self.lineup = lineup or {}
         self.registry = registry
         self._now = now or time.monotonic
@@ -117,7 +121,14 @@ class SpareGate:
         tier = row.get("tier", "")
         return (float(gb) if gb is not None else None), tier
 
-    def fits(self, name: str) -> tuple[bool, str]:
+    def kv_for(self, name: str) -> float:
+        """Context cache GB one parallel slot of this model needs."""
+        spec = self.registry.get(name) if self.registry is not None else None
+        gb, _ = self.size_of(name)
+        return kv_gb_per_slot(getattr(spec, "params_b", None), gb, self.kv_gb_override)
+
+    def fits(self, name: str, slots: int = 1) -> tuple[bool, str]:
+        """Does the model fit the headroom now, with the context cache of `slots` parallel slots on top of it?"""
         spec = self.registry.get(name) if self.registry is not None else None
         if spec is not None and spec.backend != "ollama":
             return True, "needs no local memory"
@@ -129,7 +140,8 @@ class SpareGate:
             r_vram, r_ram = (float(x) for x in self.resident())
         except Exception:
             r_vram, r_ram = 0.0, 0.0
-        need = gb + OVERHEAD_GB
+        kv = kv_total_gb(self.kv_for(name), slots)
+        need = gb + OVERHEAD_GB + kv
         vram_free = (s.vram_free_gb or 0.0) + r_vram
         spill = max(need - max(vram_free - c.vram_margin_gb, 0.0), 0.0)
         if s.ram_free_gb is None:
@@ -143,10 +155,20 @@ class SpareGate:
         keep = c.ram_tier_keep_free_gb if tier == "ram" else c.ram_floor_gb
         if ram_after >= keep:
             return True, f"{name} fits ({ram_after:.1f} GB RAM would stay free)"
-        return False, f"{name} needs about {need:.1f} GB and would leave {max(ram_after, 0):.1f} GB RAM free (needs {keep:.0f})"
+        return False, (f"{name} needs about {need:.1f} GB" + (f" ({kv:.1f} GB of it context cache for {slots} slots)" if kv else "")
+                       + f" and would leave {max(ram_after, 0):.1f} GB RAM free (needs {keep:.0f})")
+
+    def slots_for(self, name: str, wanted: int) -> tuple[int, str]:
+        """How many parallel slots of this model fit now: the largest number up to `wanted`, at least 1 (a model that does
+        not fit even at one slot is never picked, see choose). The text says why when it is fewer than wanted."""
+        n = largest_fitting(lambda k: self.fits(name, k)[0], wanted) or 1
+        if n >= wanted:
+            return n, ""
+        return n, f"{name}: running {n} of {wanted} slots, the context cache for {wanted} would not fit"
 
     def choose(self, pending_models: list[str]) -> tuple[str | None, list[str]]:
-        """The first model, in priority order, that fits now. Also returns why the ones before it were skipped."""
+        """The first model, in priority order, that fits now (at one slot: fewer slots are handled by slots_for).
+        Also returns why the ones before it were skipped."""
         skipped: list[str] = []
         for name in pending_models:
             ok, why = self.fits(name)

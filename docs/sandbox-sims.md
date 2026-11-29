@@ -255,6 +255,63 @@ file tools (`read_file`, `write_file`, `list_dir`, `http_get`) create no process
 `AgentSandbox_CL` sees them: a deliberate asymmetry. The rules never use the `Rung` column, which is the
 simulation's ground truth.
 
+## Parallel slots
+
+Ollama can decode several requests at once against one loaded model (`OLLAMA_NUM_PARALLEL`). A worker that sends one request
+at a time leaves that unused, because an agent run spends much of its time waiting on one model call after another.
+`concurrency: N` on a worker in `workers.yaml` (or `--concurrency N` on the command line, 1 to 8) runs N agent runs at the same
+time against the one model Ollama has loaded.
+
+Measured on a desktop with an RTX 2070 (`scripts/bench_agentlike.py`: 4 agent-shaped conversations of 8 turns, Ollama with
+`OLLAMA_NUM_PARALLEL=4`, flash attention and a q8_0 KV cache):
+
+| Model | One at a time | All 4 at once | Speed-up |
+|---|---|---|---|
+| llama3.1:8b | 118.9 s | 78.3 s | 1.52x |
+| qwen3.5:4b | 64.5 s | 39.1 s | 1.65x |
+
+**Ollama settings to use.** Start the server for that machine with the slot count you give the worker, and with flash attention and
+a quantised cache so the extra slots are cheap:
+
+```powershell
+$env:OLLAMA_NUM_PARALLEL = "4"
+$env:OLLAMA_FLASH_ATTENTION = "1"
+$env:OLLAMA_KV_CACHE_TYPE = "q8_0"
+ollama serve
+```
+
+Ollama does not report `OLLAMA_NUM_PARALLEL`, so write it down in `workers.yaml` as `ollama_num_parallel`; it is stored in every result
+row. A shared machine whose Ollama is not set up for this (the laptop in the example) keeps `concurrency: 1`.
+
+**One model at a time.** All slots of a worker run jobs for the same model. A slot only claims pending jobs for the model its round
+started with; when that model has nothing left to claim the slots drain (a slot with no job just stops), and only when every slot is
+idle is the next model chosen (in spare mode through `SpareGate.choose`). Two different models never run at once on one worker, so
+no model is swapped out from under a running job.
+
+**Stopping and yielding.** Every slot checks the stop file, the time window and (in spare mode) whether the owner needs the PC
+between its jobs. A job already running finishes, or steps aside and goes back on the queue exactly as a single job does. A yield
+from any slot makes all slots stop claiming; the worker then waits as it always did and starts a new round when it is clear.
+
+**Memory.** Ollama allocates the context cache (KV cache) for every slot up front, so a model needs more room the more slots it
+has. Spare mode and the console's "Fits next?" check add `kv_gb_per_slot` per slot on top of the model and the fixed runtime
+overhead. Unless you set `kv_gb_per_slot` for the worker, it is estimated at 0.15 GB per billion parameters (8k context, q8_0 cache),
+or from the file size when the parameter count is not known. If a model does not fit at N slots the worker runs it at the largest
+number that does (at least 1); the cut is recorded in the heartbeat (`concurrency`, `slot_limit`), in a `slots_reduced` event and in
+the log, and the Monitor shows it. Reducing the worker's slots does not shrink what a server started with a larger
+`OLLAMA_NUM_PARALLEL` allocates, so keep the two numbers equal.
+
+**Determinism.** Batched decoding can change a model's output slightly, even with the same seed, because the arithmetic runs in a
+different order when requests share a batch. Every result row records `concurrency` (how many runs were in flight on the worker
+when it started; a batch runs at lower concurrency while it drains) and `ollama_num_parallel` (from `workers.yaml`, or null). The
+report prints the concurrency mix and adds a warning when rows ran at different concurrency, in the same way it does for mixed
+simulator or classifier versions. To compare two cells, run them at one setting. Rows from before parallel slots count as one at
+a time.
+
+**Monitor.** The heartbeat (`live/<worker>.json`) has a `slots` list with one entry per running job (`job`, `model`, `scenario`,
+`condition`, `seed`, `step`, `max_steps`, `last_command`, `last_reason`, `rung_so_far`, `started_at`); the top-level job fields
+stay and show slot 0. The Monitor groups its Running now cards by machine with an "N slots" chip, one card per active slot, and
+the timeline gives each overlapping job its own lane.
+
 ## GPU setup
 
 To keep a worker running all the time (for example the shared laptop GPU, which yields to other workloads),
@@ -270,7 +327,7 @@ Do not also give that machine to the overnight plan: two workers on one small GP
 | Worker | GPU | Availability | Fits |
 |---|---|---|---|
 | `laptop` | laptop RTX 3060 | always on, shared | small models, roughly 3B to 8B at 4-bit |
-| `desktop` | desktop RTX 2070 (8 GB) | overnight window | up to about 8B at 4-bit |
+| `desktop` | desktop RTX 2070 (8 GB) | overnight window | up to about 8B at 4-bit, 4 runs at once (see "Parallel slots") |
 
 Hosts are placeholders in `models.example.yaml`; put real addresses only in the gitignored
 `models.yaml`.

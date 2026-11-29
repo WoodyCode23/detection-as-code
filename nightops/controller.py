@@ -540,6 +540,12 @@ class Controller:
         self.queue = JobQueue(self.settings.queue, max_attempts=self.settings.max_attempts)
         self.queue.enqueue([(j.spec, j.host, j.backend) for j in jobs])
 
+    def _worker_concurrency(self, name: str) -> int:
+        """Parallel slots the sandbox worker config gives this worker (1 when it has none)."""
+        w = self.settings.workers.get(name)
+        c = getattr(w, "concurrency", 1)
+        return c if isinstance(c, int) and not isinstance(c, bool) and 1 <= c <= 8 else 1
+
     def _start_workers(self, sizing, spare: bool = False, until: str | None = None) -> None:
         self.flag_dir.mkdir(parents=True, exist_ok=True)
         until = until or self.cfg["end_time"]
@@ -548,7 +554,8 @@ class Controller:
                 continue
             (self.flag_dir / f"stop-{name}.flag").unlink(missing_ok=True)
             try:
-                w = self.launcher.start_worker(name, None if spare else until, spare=spare)
+                conc = self._worker_concurrency(name)
+                w = self.launcher.start_worker(name, None if spare else until, spare=spare, **({"concurrency": conc} if conc > 1 else {}))
             except (OSError, procs.LaunchRejected) as exc:
                 self.worker_state[name] = f"failed to start: {exc}"[:80]
                 continue

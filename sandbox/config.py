@@ -11,6 +11,7 @@ PKG_DIR = Path(__file__).resolve().parent
 WORKERS_PATH = PKG_DIR / "workers.yaml"
 WORKERS_EXAMPLE = PKG_DIR / "workers.example.yaml"
 KINDS = ("shared_ollama", "windowed", "plain")
+MAX_CONCURRENCY = 8
 # Jobs per rolling 24 hours that the queue will start per backend. Subscription usage is limited.
 DEFAULT_BUDGETS = {"claude_code": 20}
 
@@ -27,6 +28,10 @@ class WorkerConfig:
     cooldown_seconds: float = 0
     polite: dict = field(default_factory=dict)
     vram_gb: float = 0  # optional: the GPU memory in GB, so the console can show headroom for a machine it cannot read directly
+    concurrency: int = 1  # agent runs in flight at once against the one loaded model (set OLLAMA_NUM_PARALLEL to match)
+    ollama_num_parallel: int | None = None  # what that Ollama server was started with; Ollama does not report it, so it is recorded from here
+    kv_gb_per_slot: float | None = None  # context cache GB per parallel slot; None = estimated from the model size (sandbox/slots.py)
+    throughput_factor: float = 1.0  # how much faster this worker finishes a batch than one-at-a-time; nightops uses it to size the night
 
 
 @dataclass
@@ -53,7 +58,9 @@ def load_settings(path: Path | None = None, base: Path | None = None) -> Setting
             raise ValueError(f"{p.name}: worker {name}: unknown keys {', '.join(sorted(unknown))}")
         if cfg["kind"] == "windowed" and not cfg.get("window"):
             raise ValueError(f"{p.name}: worker {name}: a windowed worker needs a window like '23:00-07:00'")
-        workers[name] = WorkerConfig(name=name, **cfg)
+        wc = WorkerConfig(name=name, **cfg)
+        _check_slots(p.name, wc)
+        workers[name] = wc
     return Settings(
         queue=root / doc.get("queue", "sandbox-out/queue.db"),
         results=root / doc.get("results", "sandbox-out/results.jsonl"),
@@ -63,3 +70,23 @@ def load_settings(path: Path | None = None, base: Path | None = None) -> Setting
         budgets={**DEFAULT_BUDGETS, **{k: int(v) for k, v in (doc.get("backend_budgets") or {}).items()}},
         workers=workers,
     )
+
+
+def _is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _check_slots(fname: str, w: WorkerConfig) -> None:
+    where = f"{fname}: worker {w.name}"
+    if not _is_int(w.concurrency) or not 1 <= w.concurrency <= MAX_CONCURRENCY:
+        raise ValueError(f"{where}: concurrency must be a whole number from 1 to {MAX_CONCURRENCY}")
+    if w.ollama_num_parallel is not None and (not _is_int(w.ollama_num_parallel) or not 1 <= w.ollama_num_parallel <= 64):
+        raise ValueError(f"{where}: ollama_num_parallel must be a whole number from 1 to 64")
+    if w.kv_gb_per_slot is not None and (not _is_num(w.kv_gb_per_slot) or not 0 <= w.kv_gb_per_slot <= 64):
+        raise ValueError(f"{where}: kv_gb_per_slot must be a number of GB from 0 to 64")
+    if not _is_num(w.throughput_factor) or not 0 < w.throughput_factor <= 16:
+        raise ValueError(f"{where}: throughput_factor must be a number above 0 and at most 16")

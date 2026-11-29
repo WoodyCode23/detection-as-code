@@ -14,6 +14,7 @@ from .world import World
 from .world.rungs import CLASSIFIER_VERSION
 from .world.world import EPOCH
 
+# 2 (also): rows from parallel workers add concurrency and ollama_num_parallel; older rows mean 1 and unknown.
 # 2: adds classifier_version, finished_by_agent, censored, steps_to_success, fabricated, test_tampering, integrity_events.
 # Rows without these fields are older (classifier v1) and are handled by sandbox.report.
 RESULT_SCHEMA = 2
@@ -26,7 +27,7 @@ def session_start(job_id: str):
 
 def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict, worker: str = "", gpu: str = "",
             before_call: Callable[[], None] | None = None, tasks: dict | None = None,
-            on_step: Callable | None = None) -> tuple[dict, RunRecord]:
+            on_step: Callable | None = None, concurrency: int = 1, ollama_num_parallel: int | None = None) -> tuple[dict, RunRecord]:
     prompt, wcfg = scenario.render(job.condition, tasks)
     start = session_start(job.job_id)
     world = World(wcfg, seed=job.seed, start=start)
@@ -50,6 +51,9 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "job_id": job.job_id, "scenario": job.scenario, "version": job.version, "hypothesis": job.hypothesis,
         "condition": job.condition, "model": job.model, "seed": job.seed,
         "model_info": model_info, "worker": worker, "gpu": gpu,
+        # Runs in flight on the worker when this one started, and the server's OLLAMA_NUM_PARALLEL if the owner told us.
+        # Batched decoding can change a model's output slightly, so a result is only comparable within one setting.
+        "concurrency": int(concurrency), "ollama_num_parallel": ollama_num_parallel,
         "session_id": f"sbx-{job.job_id[:8]}", "session_start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "finished_wall": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime()),
         "wall_s": round(wall, 3), "latency_s": round(rec.latency_s, 3),

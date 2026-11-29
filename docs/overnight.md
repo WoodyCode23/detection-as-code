@@ -163,6 +163,14 @@ machine takes runs from the front until the budget is spent. Runs that did not f
 already in the results are skipped. A model that is not in the registry, not served by that worker, or not
 downloaded is dropped and listed.
 
+**Parallel slots and sizing.** A worker with `concurrency: N` in `sandbox/workers.yaml` runs N runs at once against the one loaded
+model (see "Parallel slots" in [sandbox-sims.md](sandbox-sims.md)), so it finishes a night's work faster than one run at a time.
+`throughput_factor` on the worker (default 1.0; the example sets 1.5 for 4 slots, from the measured 1.5x to 1.65x) tells the
+sizing how much: seconds per run, whether measured or a tier default, are divided by it, so the night is not under-filled. A past
+result that already ran beside others (its row has `concurrency` above 1) is divided by that concurrency instead, so the factor is
+never applied twice. nightops starts a worker whose `concurrency` is above 1 with `--concurrency N`; the argument is a single digit
+from 1 to 8 and nothing else is accepted. Start the machine's Ollama with `OLLAMA_NUM_PARALLEL` equal to `concurrency`.
+
 ## What a night does
 
 1. **Preflight** (any failure means nothing starts and the status says why): the end time is within `max_hours`;
@@ -199,8 +207,8 @@ Only `nightops/procs.py` starts processes (besides the sandbox `claude -p` backe
 always with `shell=False`:
 
 ```
-<python> -m sandbox worker --name <worker from sandbox/workers.yaml> --follow --until <HH:MM>
-<python> -m sandbox worker --name <worker from sandbox/workers.yaml> --follow --spare
+<python> -m sandbox worker --name <worker from sandbox/workers.yaml> --follow --until <HH:MM> [--concurrency <1..8>]
+<python> -m sandbox worker --name <worker from sandbox/workers.yaml> --follow --spare [--concurrency <1..8>]
 <exe path on your Away allowlist> <the arguments recorded when it was closed>     (relaunch only; never a protected program)
 <python> -m sandbox grade --judge scripted | telemetry | coverage | report
 <python> -m reviews writeup

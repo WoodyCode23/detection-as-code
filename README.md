@@ -136,7 +136,9 @@ python -m sandbox experiment --out sandbox-out/scripted    # offline, scripted m
 ```
 
 Design: [docs/sandbox-sims-design.md](docs/sandbox-sims-design.md). How to run, add a model or scenario and
-set up the GPUs: [docs/sandbox-sims.md](docs/sandbox-sims.md).
+set up the GPUs: [docs/sandbox-sims.md](docs/sandbox-sims.md). A worker can run several agent runs at once on the
+one loaded model (`concurrency` in `sandbox/workers.yaml`, measured 1.5x to 1.65x faster on an 8 GB GPU): see
+"Parallel slots" there.
 
 ## Console: review and manage everything locally
 

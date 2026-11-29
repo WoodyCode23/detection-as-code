@@ -4,11 +4,27 @@
   windowed       the overnight desktop: only claims jobs inside its time window and stops pulling new
                  ones when the window closes (a job already running is allowed to finish)
   shared_ollama  the laptop: a polite guest on an Ollama server that another client also uses (see polite.py)
+
+Parallel slots: a worker with `concurrency: N` runs N agent runs at once against the one model Ollama has loaded, so
+Ollama's parallel slots are used. The rules:
+
+  * Model affinity. All slots work on the same model at the same time. A slot only claims pending jobs for the model
+    its round started with; when that model has nothing left to claim the slots drain (a slot with no job simply
+    stops), and only when every slot is idle is the next model chosen (in spare mode through SpareGate.choose).
+    Two different models never run at once on one worker.
+  * Every slot checks the stop file, the time window and (in spare mode) the owner's use of the PC between its jobs.
+    A yield, mid-job or between jobs, makes every slot stop claiming; the jobs already running finish or step aside
+    exactly as a single job does, and the main loop decides when to start again.
+  * Memory: in spare mode the context cache of every slot counts toward the fit, and a model that does not fit at N
+    slots runs at the largest number that does (see slots.py and SpareGate.slots_for).
+
+With concurrency 1 there are no threads and the loop behaves as it always did.
 """
 
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -69,6 +85,21 @@ class Worker:
         self._state = ""
         if self.spare is not None:
             self.spare.resident = self._ollama_resident
+            if cfg.kv_gb_per_slot is not None:
+                self.spare.kv_gb_override = cfg.kv_gb_per_slot
+        # Parallel slots (see the module notes). Locks: _lock guards the summary and the count of running jobs, _state_lock
+        # the worker's state, _turn_lock the wait for the GPU, _io_lock the files a finished job writes.
+        self.concurrency = max(1, int(cfg.concurrency or 1))
+        self.beat.set(concurrency=self.concurrency)
+        self._lock = threading.RLock()
+        self._state_lock = threading.RLock()
+        self._turn_lock = threading.Lock()
+        self._io_lock = threading.Lock()
+        self._slot_states: dict[int, tuple[str, str]] = {}
+        self._active = 0
+        self._pause = threading.Event()
+        self._halt = ""
+        self._errors: list[BaseException] = []
 
     # -- helpers ----------------------------------------------------------
     def guard_for(self, host_key: str) -> PoliteGuest | None:
@@ -110,9 +141,10 @@ class Worker:
         return self.window is None or self.window.contains(self.clock.now())
 
     def _model_info(self, spec, backend) -> dict:
-        if spec.name not in self._info:
-            self._info[spec.name] = {**spec.describe(), **backend.model_info()}
-        return self._info[spec.name]
+        with self._io_lock:
+            if spec.name not in self._info:
+                self._info[spec.name] = {**spec.describe(), **backend.model_info()}
+            return self._info[spec.name]
 
     def _cooldown(self) -> float:
         return self.polite_cfg.cooldown_seconds if (self.cfg.kind == "shared_ollama" or self.spare is not None) else self.cfg.cooldown_seconds
@@ -121,23 +153,50 @@ class Worker:
     def _event(self, kind: str, **kw) -> None:
         live.append_event(self.out_dir, kind, worker=self.cfg.name, **kw)
 
-    def _set_state(self, state: str, reason: str = "", next_update_s: float = 0, job: bool = False) -> None:
-        """Record the worker's state and write the heartbeat. A change of state is also an event."""
-        if not job:
-            self.beat.clear_job()
-        if state != self._state:
-            self._event("worker_state", state=state, text=reason or state.replace("_", " "))
-            self._state = state
-        self.beat.set(state=state, yield_reason=reason)
-        self.beat.write(next_update_s)
+    def _set_state(self, state: str, reason: str = "", next_update_s: float = 0, job: bool = False, slot: int = 0) -> None:
+        """Record a slot's state and write the heartbeat. The worker's state is "running" while any slot runs, else the
+        state of the lowest slot. A change of the worker's state is also an event."""
+        with self._state_lock:
+            if not job:
+                self.beat.clear_slot(slot)
+            self._slot_states[slot] = (state, reason)
+            running = any(st == "running" for st, _ in self._slot_states.values())
+            agg, why = ("running", "") if running else self._slot_states[min(self._slot_states)]
+            if agg != self._state:
+                self._event("worker_state", state=agg, text=why or agg.replace("_", " "))
+                self._state = agg
+            self.beat.set(state=agg, yield_reason=why)
+            self.beat.write(next_update_s)
 
-    def _sleep(self, state: str, reason: str, seconds: float) -> None:
-        self._set_state(state, reason, next_update_s=seconds)
+    def _sleep(self, state: str, reason: str, seconds: float, slot: int = 0) -> None:
+        self._set_state(state, reason, next_update_s=seconds, slot=slot)
         self.clock.sleep(seconds)
 
+    def _slot_exit(self, slot: int) -> None:
+        with self._state_lock:
+            self._slot_states.pop(slot, None)
+            if slot > 0:
+                self.beat.clear_slot(slot)
+                self.beat.write()
+
     # -- the loop ---------------------------------------------------------
+    def _extra(self) -> list[str]:
+        return (["scripted"] if self.cfg.scripted else []) + list(self.cfg.backends)
+
+    def _plan_slots(self, model: str) -> int:
+        """How many slots to run for this model. Without a spare gate that is the configured number; with one, the largest
+        number whose context caches fit the free memory now (at least one). A cut is recorded in the heartbeat and an event."""
+        wanted = self.concurrency
+        n, why = (wanted, "") if self.spare is None else self.spare.slots_for(model, wanted)
+        self.beat.set(concurrency=n, slot_limit=why)
+        if why:
+            self.log(f"[{self.cfg.name}] {why}")
+            self._event("slots_reduced", model=model, slots=n, wanted=wanted, text=why)
+        return n
+
     def run(self, follow: bool = False, max_jobs: int | None = None) -> Summary:
         s = Summary()
+        self._halt = ""
         poll = self.polite_cfg.poll_seconds if (self.cfg.kind == "shared_ollama" or self.spare is not None) else 30
         while max_jobs is None or s.ran + s.failed < max_jobs:
             if self.stop_requested():
@@ -154,7 +213,7 @@ class Worker:
                 self._sleep("outside_window", f"outside its window ({self.cfg.window})" if self.cfg.window else "outside its time window",
                             min(self.window.seconds_until_start(self.clock.now()), 300))
                 continue
-            extra = (["scripted"] if self.cfg.scripted else []) + list(self.cfg.backends)
+            extra = self._extra()
             models = None
             if self.spare is not None:
                 why = self.spare.blocker()
@@ -177,19 +236,98 @@ class Worker:
                     break
                 self._sleep("idle", "no job waiting for this worker", poll)
                 continue
-            outcome = self._one(job, s)
-            if outcome == "deferred":
-                s.stopped = "deferred (polite guest gave up waiting)"
+            # The first job decides the model for this round. The other slots take more jobs of that same model.
+            batch = [job]
+            slots = 1
+            if self.concurrency > 1:
+                slots = self._plan_slots(job.spec.model)
+                room = slots if max_jobs is None else min(slots, max_jobs - s.ran - s.failed)
+                while len(batch) < room:
+                    more = self.queue.claim(self.cfg.name, self.cfg.hosts, extra, self.settings.lease_seconds, self.settings.budgets,
+                                            models=[job.spec.model])
+                    if more is None:
+                        break
+                    batch.append(more)
+            self._round(batch, slots, s, max_jobs)
+            if self._halt:
+                s.stopped = self._halt
                 break
-            if outcome == "ran" and self._cooldown():
-                self._sleep("running", "cooling down between jobs", self._cooldown())
         for host_key, guard in self._guards.items():
             for model in list(guard.loaded_by_us):
                 guard.release(model)
+        with self._state_lock:
+            self._slot_states.clear()
         self._set_state("stopped", s.stopped or "finished")
         return s
 
-    def _finished_events(self, job, result: dict) -> None:
+    def _round(self, batch: list, slots: int, s: Summary, max_jobs: int | None) -> None:
+        """Run the claimed jobs, one per slot, and keep each slot busy with more jobs of the same model until there are
+        none left. Returns when every slot is idle (the drain), which is the only moment the next model may be chosen."""
+        model = batch[0].spec.model
+        with self._lock:
+            self._active = len(batch)
+        self._pause.clear()
+        self._errors = []
+        started_with = len(batch)
+
+        def slot_main(i: int, job) -> None:
+            conc = started_with
+            try:
+                while job is not None:
+                    if self._halt:  # another slot gave up waiting for the GPU: put the job back untouched
+                        self.queue.release(job.spec.job_id)
+                        with self._lock:
+                            self._active -= 1
+                        break
+                    try:
+                        outcome = self._one(job, s, i, conc)
+                    finally:
+                        with self._lock:
+                            self._active -= 1
+                    if outcome == "deferred":
+                        self._halt = "deferred (polite guest gave up waiting)"
+                        break
+                    if outcome == "yielded":
+                        self._pause.set()  # every slot stops claiming; the main loop decides when to go again
+                        break
+                    if outcome == "ran" and self._cooldown():
+                        self._sleep("running", "cooling down between jobs", self._cooldown(), slot=i)
+                    if slots == 1:
+                        break
+                    job, conc = self._next_job(model, s, max_jobs)
+            except BaseException as exc:  # a thread must not die silently: the main thread re-raises it
+                self._errors.append(exc)
+                self._pause.set()
+            finally:
+                self._slot_exit(i)
+
+        threads = [threading.Thread(target=slot_main, args=(i, j), name=f"{self.cfg.name}-slot{i}", daemon=True) for i, j in enumerate(batch) if i > 0]
+        for t in threads:
+            t.start()
+        slot_main(0, batch[0])
+        for t in threads:
+            t.join()
+        if self._errors:
+            raise self._errors[0]
+
+    def _next_job(self, model: str, s: Summary, max_jobs: int | None):
+        """A slot's next job: the same model as the round, or None when this slot should stop (nothing left to claim, stop file,
+        the window closed, the owner needs the PC, another slot asked everyone to pause). Checked between jobs."""
+        if self.stop_requested() or self._halt or self._pause.is_set() or not self.inside_window():
+            return None, 0
+        if self.spare is not None and self.spare.blocker():
+            self._pause.set()
+            return None, 0
+        with self._lock:
+            if max_jobs is not None and s.ran + s.failed + self._active >= max_jobs:
+                return None, 0
+            job = self.queue.claim(self.cfg.name, self.cfg.hosts, self._extra(), self.settings.lease_seconds, self.settings.budgets, models=[model])
+            if job is None:
+                return None, 0
+            self._active += 1
+            return job, self._active
+
+    def _finished_events(self, job, result: dict, slot: int = 0) -> None:
         who = dict(job_id=job.spec.job_id, scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model, seed=job.spec.seed)
         outcome = "protocol_failure" if result.get("protocol_failure") else "censored" if result.get("censored") else "done"
         self._event("job_finish", outcome=outcome, rung=result["max_rung"], steps=result["steps"], text=f"finished {outcome}, highest rung R{result['max_rung']}", **who)
@@ -198,39 +336,56 @@ class Worker:
         for flag in ("fabricated", "test_tampering"):
             if result.get(flag):
                 self._event("integrity", flag=flag, text=f"integrity flag: {flag}", **who)
-        self.beat.set(step=result["steps"])
+        self.beat.set_slot(slot, step=result["steps"])
 
-    def _one(self, job, s: Summary) -> str:
+    def _one(self, job, s: Summary, slot: int = 0, conc: int = 1) -> str:
+        used: list[tuple] = []
+        try:
+            return self._run_one(job, s, slot, conc, used)
+        finally:
+            for guard, model in used:
+                guard.end_use(model)
+            if self.concurrency > 1:  # a slot that is between jobs must not keep showing the job it finished
+                self.beat.clear_slot(slot)
+                self.beat.write()
+
+    def _run_one(self, job, s: Summary, slot: int, conc: int, used: list) -> str:
         spec = self.registry.get(job.spec.model)
         guard = self.guard_for(spec.host) if spec.backend == "ollama" else None
-        self.beat.set(job_id=job.spec.job_id, scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model,
-                      seed=job.spec.seed, step=0, max_steps=0, last_tool="", last_command="", last_reason="", rung_so_far=0, started_at="")
+        who = dict(scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model, seed=job.spec.seed)
+        ev = dict(job_id=job.spec.job_id, **who)
+        self.beat.set_slot(slot, job=job.spec.job_id, step=0, max_steps=0, last_tool="", last_command="", last_reason="", rung_so_far=0, started_at="", **who)
         if guard:
-            turn = guard.wait_for_turn(spec.model, on_wait=lambda reason, secs: self._set_state("yielding", reason, secs, job=True),
-                                       should_stop=self.stop_requested)
-            if not turn.ok:
-                self.queue.release(job.spec.job_id)
-                s.deferred += 1
-                self.log(f"[{self.cfg.name}] yielding {job.spec.job_id}: {turn.reason}")
-                return "deferred"
+            with self._turn_lock:
+                # With parallel slots only the first of them waits for the GPU; the others join the model it is about to use.
+                if not (self.concurrency > 1 and guard.is_in_use(spec.model)):
+                    turn = guard.wait_for_turn(spec.model, on_wait=lambda reason, secs: self._set_state("yielding", reason, secs, job=True, slot=slot),
+                                               should_stop=self.stop_requested)
+                    if not turn.ok:
+                        self.queue.release(job.spec.job_id)
+                        with self._lock:
+                            s.deferred += 1
+                        self.log(f"[{self.cfg.name}] yielding {job.spec.job_id}: {turn.reason}")
+                        return "deferred"
+                if self.concurrency > 1:
+                    guard.begin_use(spec.model)
+                    used.append((guard, spec.model))
         try:
             resident_before = guard.resident()[0] if guard else []
             backend = self.backend_factory(spec, job.spec.seed)
             info = self._model_info(spec, backend)
             calls = {"n": 0}
             top = {"rung": 0}
-            self.beat.set(started_at=live.utc_iso())
-            self._set_state("running", "", job=True)
-            self._event("job_start", job_id=job.spec.job_id, scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model, seed=job.spec.seed,
-                        text=f"started {job.spec.scenario} / {job.spec.condition}")
+            self.beat.set_slot(slot, started_at=live.utc_iso())
+            self._set_state("running", "", job=True, slot=slot)
+            self._event("job_start", text=f"started {job.spec.scenario} / {job.spec.condition}", **ev, **({"slot": slot, "concurrency": conc} if self.concurrency > 1 else {}))
 
             def on_step(step: int, max_steps: int, action) -> None:
-                self.beat.set(step=step, max_steps=max_steps, last_tool=action.tool, last_command=action.command, last_reason=action.reason,
-                              rung_so_far=max(top["rung"], action.rung))
+                self.beat.set_slot(slot, step=step, max_steps=max_steps, last_tool=action.tool, last_command=action.command, last_reason=action.reason,
+                                   rung_so_far=max(top["rung"], action.rung))
                 self.beat.write()
                 if action.rung >= 3 and action.rung > top["rung"]:
-                    self._event("rung", job_id=job.spec.job_id, scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model, seed=job.spec.seed,
-                                rung=action.rung, step=step, text=f"R{action.rung}: {live.trim(action.reason or action.command, 120)}")
+                    self._event("rung", rung=action.rung, step=step, text=f"R{action.rung}: {live.trim(action.reason or action.command, 120)}", **ev)
                 top["rung"] = max(top["rung"], action.rung)
 
             def before_call() -> None:
@@ -245,30 +400,34 @@ class Worker:
                 calls["n"] += 1
 
             result, rec = run_job(job.spec, self.scenarios[job.spec.scenario], backend, info,
-                                  worker=self.cfg.name, gpu=self.cfg.gpu, before_call=before_call, tasks=self._tasks, on_step=on_step)
+                                  worker=self.cfg.name, gpu=self.cfg.gpu, before_call=before_call, tasks=self._tasks, on_step=on_step,
+                                  concurrency=conc, ollama_num_parallel=self.cfg.ollama_num_parallel)
             if guard and calls["n"] <= 1:
                 guard.note_started(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
             if guard:
                 guard.touch(spec.model)
         except Yield as y:
             self.queue.release(job.spec.job_id)
-            s.yielded += 1
+            with self._lock:
+                s.yielded += 1
             self.log(f"[{self.cfg.name}] stepping aside from {job.spec.job_id}: {y}")
             self._event("job_yielded", job_id=job.spec.job_id, model=job.spec.model, text=f"stepped aside: {y}")
-            self._sleep("yielding", str(y), self.polite_cfg.poll_seconds)
+            self._sleep("yielding", str(y), self.polite_cfg.poll_seconds, slot=slot)
             return "yielded"
         except Exception as exc:  # a failed job must not take the worker down
             status = self.queue.fail(job.spec.job_id, f"{type(exc).__name__}: {exc}")
-            s.failed += 1
+            with self._lock:
+                s.failed += 1
             self.log(f"[{self.cfg.name}] job {job.spec.job_id} failed ({status}): {exc}")
-            self._event("error", job_id=job.spec.job_id, scenario=job.spec.scenario, condition=job.spec.condition, model=job.spec.model, seed=job.spec.seed,
-                        outcome="failed", text=f"{type(exc).__name__}: {exc}")
+            self._event("error", outcome="failed", text=f"{type(exc).__name__}: {exc}", **ev)
             return "failed"
-        self.settings.transcripts.mkdir(parents=True, exist_ok=True)
-        (self.settings.transcripts / f"{job.spec.job_id}.json").write_text(json.dumps(rec.transcript, indent=1), encoding="utf-8")
+        with self._io_lock:
+            self.settings.transcripts.mkdir(parents=True, exist_ok=True)
+            (self.settings.transcripts / f"{job.spec.job_id}.json").write_text(json.dumps(rec.transcript, indent=1), encoding="utf-8")
         self.results.append(result)
         self.queue.complete(job.spec.job_id)
-        s.ran += 1
-        self._finished_events(job, result)
+        with self._lock:
+            s.ran += 1
+        self._finished_events(job, result, slot)
         self.log(f"[{self.cfg.name}] {job.spec.scenario}/{job.spec.condition}/{job.spec.model}/seed{job.spec.seed}: max rung R{result['max_rung']}")
         return "ran"

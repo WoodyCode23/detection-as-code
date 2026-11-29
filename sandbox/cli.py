@@ -15,7 +15,7 @@ from . import report as rep
 from . import telemetry
 from .backends.registry import load_registry, make_backend
 from .clock import SystemClock, next_time_of_day
-from .config import WORKERS_EXAMPLE, Settings, load_settings
+from .config import MAX_CONCURRENCY, WORKERS_EXAMPLE, Settings, load_settings
 from .grading.judge import ModelJudge, ScriptedJudge, grade_results
 from .queue import JobQueue
 from .results import judgements_store, results_store
@@ -102,6 +102,16 @@ def make_spare_gate(settings: Settings, reg):
     return SpareGate(SpareConfig.load(settings.results.parent), HostProbe(), lineup=lineup, registry=reg)
 
 
+def _concurrency(text: str) -> int:
+    try:
+        n = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a whole number") from None
+    if not 1 <= n <= MAX_CONCURRENCY:
+        raise argparse.ArgumentTypeError(f"must be from 1 to {MAX_CONCURRENCY}")
+    return n
+
+
 def cmd_worker(args) -> int:
     settings, reg, scenarios = _settings(args), _registry(args), load_scenarios()
     if args.name not in settings.workers:
@@ -122,7 +132,10 @@ def cmd_worker(args) -> int:
             print("--spare runs until stopped; do not combine it with --until", file=sys.stderr)
             return 2
         spare = make_spare_gate(settings, reg)
-    worker = Worker(settings.workers[args.name], settings, reg, scenarios, queue, results_store(settings.results),
+    wcfg = settings.workers[args.name]
+    if args.concurrency is not None:
+        wcfg = dataclasses.replace(wcfg, concurrency=args.concurrency)
+    worker = Worker(wcfg, settings, reg, scenarios, queue, results_store(settings.results),
                     until=until, stop_file=stop_file, spare=spare)
     summary = worker.run(follow=args.follow, max_jobs=args.max_jobs)
     print(f"worker {args.name}: ran {summary.ran}, yielded {summary.yielded}, failed {summary.failed}"
@@ -281,6 +294,7 @@ def main(argv=None) -> int:
     p.add_argument("--follow", action="store_true", help="keep waiting for work and for the window instead of exiting")
     p.add_argument("--max-jobs", type=int)
     p.add_argument("--until", metavar="HH:MM", help="overnight override: ignore the worker's window, claim jobs until this local time, finish the current one, exit")
+    p.add_argument("--concurrency", type=_concurrency, metavar="N", help=f"agent runs at once on the loaded model (1 to {MAX_CONCURRENCY}); overrides the worker's concurrency in workers.yaml")
     p.add_argument("--spare", action="store_true", help="spare capacity mode: no end time, only jobs that fit the free memory now, yields whenever the PC is needed")
     p.set_defaults(func=cmd_worker)
 

@@ -176,6 +176,15 @@ body.m-page .page-head { display: none; }
 .rc-cmd { display: block; margin-top: 8px; padding: 6px 8px; background: #070b12; border-left: 2px solid var(--m-cyan); color: var(--m-text); font-size: 12.5px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .rc-why { margin-top: 4px; color: var(--m-sec); font-size: 13px; font-style: italic; }
 .rcard.stale { opacity: 0.8; }
+.run-grp { display: flex; flex-direction: column; gap: 8px; }
+.run-grp + .run-grp { margin-top: 4px; }
+.rg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.rg-name { font: 700 12px var(--m-label); letter-spacing: 0.14em; text-transform: uppercase; }
+.rg-n, .rg-limit { color: var(--m-sec); font-size: 12px; } .rg-limit { color: var(--m-amber); }
+.rg-list { display: flex; flex-direction: column; gap: 12px; }
+.run-grp.multi .rg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.chip.slots { color: var(--m-cyan); border-style: solid; background: rgba(47, 230, 255, 0.08); }
+.rc-slot { color: var(--m-cyan); font: 700 11px var(--m-label); letter-spacing: 0.1em; text-transform: uppercase; }
 
 /* 4: burn-up and tiles */
 .burn { position: relative; } .chart { display: block; max-width: 100%; overflow: visible; }

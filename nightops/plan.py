@@ -81,13 +81,19 @@ def load_plan(name: str, plans_dir: Path | None = None) -> Plan:
 
 # -- estimates --------------------------------------------------------------------------------------------------
 
-def measured_seconds(results: list[dict]) -> dict[str, float]:
-    """Median wall seconds per run for each model, from past sandbox results."""
+def measured_seconds(results: list[dict], throughput_factor: float = 1.0) -> dict[str, float]:
+    """Median seconds of the night one run takes, for each model, from past sandbox results.
+
+    A run that ran alone took its wall time of the night; with throughput_factor above 1 (the worker will run several at once)
+    that is shortened by the factor. A run that already ran beside others (its row says concurrency above 1) took its wall time
+    while sharing the GPU, so it is divided by the number that ran together instead, and the factor is not applied twice."""
     per: dict[str, list[float]] = {}
     for r in results:
         w = r.get("wall_s")
         if isinstance(w, (int, float)) and w > 0 and r.get("model"):
-            per.setdefault(r["model"], []).append(float(w))
+            c = r.get("concurrency")
+            share = c if isinstance(c, int) and not isinstance(c, bool) and c > 1 else throughput_factor
+            per.setdefault(r["model"], []).append(float(w) / max(share, 1.0))
     return {m: statistics.median(v) for m, v in per.items()}
 
 
@@ -153,7 +159,6 @@ def size_plan(plan: Plan, registry, settings, scenarios: dict, budget_s: float, 
     missing_models = missing_models or set()
     unreachable_workers = unreachable_workers or set()
     out = Sizing()
-    measured = measured_seconds(results)
     tiers = lineup_tiers(lineup)
     done_ids = {r["job_id"] for r in results if "job_id" in r}
     chosen = [s for sid, s in scenarios.items() if plan.scenarios == ["*"] or sid in plan.scenarios]
@@ -168,6 +173,8 @@ def size_plan(plan: Plan, registry, settings, scenarios: dict, budget_s: float, 
         if worker in unreachable_workers:
             out.dropped.append((worker, "its Ollama host did not answer"))
             continue
+        factor = max(float(getattr(wcfg, "throughput_factor", 1.0) or 1.0), 0.01)
+        measured = measured_seconds(results, factor)
         mp = MachinePlan(worker, budget_s=budget_s * mach.capacity_factor)
         usable: list[str] = []
         for m in mach.models:
@@ -184,6 +191,8 @@ def size_plan(plan: Plan, registry, settings, scenarios: dict, budget_s: float, 
         for mi, m in enumerate(usable):
             spec_m = registry.models[m]
             secs, src = estimate(m, spec_m.model, measured, tiers, sizing_cfg["default_seconds"])
+            if src != "measured":
+                secs /= factor                      # the tier defaults are one-at-a-time seconds
             secs += sizing_cfg["overhead_seconds"]
             mp.sources[m] = src
             for sc in chosen:

@@ -6,7 +6,9 @@ Idempotent: a job id is a hash of its grid cell, so enqueueing twice adds nothin
 
 from __future__ import annotations
 
+import functools
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -38,26 +40,64 @@ class QueuedJob:
     attempts: int
 
 
+def _locked(fn):
+    """In-memory queues share one connection between threads, so every method runs under the queue's lock."""
+    @functools.wraps(fn)
+    def wrapper(self, *a, **kw):
+        with self._mem_lock if self._memory else _NOLOCK:
+            return fn(self, *a, **kw)
+    return wrapper
+
+
 class JobQueue:
+    """Safe to share between threads. A queue file gives every thread its own connection (SQLite's busy timeout and
+    BEGIN IMMEDIATE then keep every claim atomic, across threads and across processes alike). An in-memory queue
+    (tests) is one connection shared under a lock, because a second connection would be a different database."""
+
     def __init__(self, path: Path, clock: Callable[[], float] = time.time, max_attempts: int = 3):
         self.path = Path(path)
         self.clock = clock
         self.max_attempts = max_attempts
-        if str(path) != ":memory:":
+        self._memory = str(path) == ":memory:"
+        if not self._memory:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(path), isolation_level=None, timeout=30)
-        self.db.row_factory = sqlite3.Row
+        self._local = threading.local()
+        self._conns: list[sqlite3.Connection] = []
+        self._conns_lock = threading.Lock()
+        self._mem_lock = threading.RLock()
+        self._shared = self._connect() if self._memory else None
         self.db.executescript(SCHEMA)
+
+    def _connect(self) -> sqlite3.Connection:
+        con = sqlite3.connect(str(self.path) if not self._memory else ":memory:", isolation_level=None, timeout=60,
+                              check_same_thread=not self._memory)
+        con.row_factory = sqlite3.Row
+        if not self._memory:
+            con.execute("PRAGMA busy_timeout=60000")
+        with self._conns_lock:
+            self._conns.append(con)
+        return con
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        """This thread's connection."""
+        if self._shared is not None:
+            return self._shared
+        con = getattr(self._local, "con", None)
+        if con is None:
+            con = self._local.con = self._connect()
+        return con
 
     @contextmanager
     def _tx(self):
-        self.db.execute("BEGIN IMMEDIATE")
-        try:
-            yield
-            self.db.execute("COMMIT")
-        except BaseException:
-            self.db.execute("ROLLBACK")
-            raise
+        with self._mem_lock if self._memory else _NOLOCK:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self.db.execute("COMMIT")
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
 
     def enqueue(self, jobs: list[tuple[JobSpec, str, str]]) -> tuple[int, int]:
         """jobs: (spec, host, backend). Returns (added, already_present)."""
@@ -80,6 +120,7 @@ class JobQueue:
                 "UPDATE jobs SET status='pending', worker=NULL WHERE status='running' AND lease_expires < ?", (self.clock(),))
             return cur.rowcount
 
+    @_locked
     def over_budget(self, budgets: dict[str, int]) -> list[str]:
         """Backends that have already started their allowed number of jobs in the last 24 hours."""
         since = self.clock() - 86400
@@ -105,6 +146,7 @@ class JobQueue:
             params += blocked
         return cond, params
 
+    @_locked
     def pending_models(self, hosts: list[str], extra_backends: list[str], budgets: dict[str, int] | None = None) -> list[str]:
         """Model names with pending work this worker may take, highest priority (lowest queue position) first."""
         cond, params = self._claimable(hosts, extra_backends, budgets)
@@ -134,13 +176,16 @@ class JobQueue:
                 (worker, now, now + lease_seconds, row["job_id"]))
         return QueuedJob(_spec(row), row["host"], row["attempts"] + 1)
 
+    @_locked
     def release(self, job_id: str) -> None:
         """Put a job back without counting the attempt (the worker yielded; nothing went wrong)."""
         self.db.execute("UPDATE jobs SET status='pending', worker=NULL, claimed_at=NULL, attempts=MAX(attempts-1, 0) WHERE job_id=? AND status='running'", (job_id,))
 
+    @_locked
     def complete(self, job_id: str) -> None:
         self.db.execute("UPDATE jobs SET status='done', finished_at=?, error=NULL WHERE job_id=?", (self.clock(), job_id))
 
+    @_locked
     def fail(self, job_id: str, error: str) -> str:
         row = self.db.execute("SELECT attempts FROM jobs WHERE job_id=?", (job_id,)).fetchone()
         status = "failed" if row and row["attempts"] >= self.max_attempts else "pending"
@@ -148,18 +193,38 @@ class JobQueue:
                         (status, error[:500], self.clock(), job_id))
         return status
 
+    @_locked
     def counts(self) -> dict[str, int]:
         out = {"pending": 0, "running": 0, "done": 0, "failed": 0}
         for r in self.db.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"):
             out[r["status"]] = r["n"]
         return out
 
+    @_locked
     def get(self, job_id: str) -> dict | None:
         r = self.db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
         return dict(r) if r else None
 
     def close(self) -> None:
-        self.db.close()
+        with self._conns_lock:
+            conns, self._conns = self._conns, []
+        for con in conns:
+            try:
+                con.close()
+            except sqlite3.ProgrammingError:  # another thread's connection: it is closed when that thread's reference goes
+                pass
+        self._local = threading.local()
+
+
+class _NoLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+_NOLOCK = _NoLock()
 
 
 def _spec(row: sqlite3.Row) -> JobSpec:
