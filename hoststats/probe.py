@@ -21,6 +21,7 @@ class HostSample:
     vram_used_gb: float | None = None
     gpu_util: float | None = None
     idle_s: float | None = None
+    ollama_vram_gb: float | None = None  # measured from the OS, per process: Ollama's own GPU memory on this machine
 
     @property
     def vram_free_gb(self) -> float | None:
@@ -55,6 +56,11 @@ class HostProbe:
             s.idle_s = self.reader.input_idle_seconds()
         except Exception:
             s.idle_s = None
+        try:
+            ob = self.reader.ollama_vram_bytes() if hasattr(self.reader, "ollama_vram_bytes") else None
+            s.ollama_vram_gb = None if ob is None else ob / GB
+        except Exception:
+            s.ollama_vram_gb = None
         return s
 
 

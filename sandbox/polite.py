@@ -258,7 +258,8 @@ class PoliteGuest:
         if s is None:
             return ""
         if s.vram_used_gb is not None:
-            other = max(s.vram_used_gb - self._ps_vram_gb, 0.0)
+            ours = max(self._ps_vram_gb, getattr(s, "ollama_vram_gb", None) or 0.0)  # /api/ps under-reports some models
+            other = max(s.vram_used_gb - ours, 0.0)
             if other > self.cfg.other_vram_gb:
                 return f"another program is using {other:.1f} GB of GPU memory"
         if s.gpu_util is not None and s.gpu_util > self.cfg.other_gpu_util_pct and not self.in_use:

@@ -73,6 +73,80 @@ def windows_input_idle_seconds() -> float | None:
     return ((now - info.dwTime) & 0xFFFFFFFF) / 1000.0
 
 
+# Ollama's model runner and server. Their GPU memory counts as the sandbox's own, whatever /api/ps reports for a model.
+OLLAMA_PROCESS_NAMES = frozenset({"llama-server.exe", "ollama.exe", "ollama_llama_server.exe", "ollama app.exe"})
+GPU_PROCESS_COUNTER = r"\GPU Process Memory(*)\Dedicated Usage"
+_PDH_FMT_LARGE = 0x00000400
+_PDH_MORE_DATA = 0x800007D2
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+class _PdhValue(ctypes.Structure):
+    class _U(ctypes.Union):
+        _fields_ = [("longValue", ctypes.c_long), ("doubleValue", ctypes.c_double), ("largeValue", ctypes.c_longlong)]
+    _fields_ = [("CStatus", ctypes.c_ulong), ("u", _U)]
+
+
+class _PdhItem(ctypes.Structure):
+    _fields_ = [("szName", ctypes.c_wchar_p), ("FmtValue", _PdhValue)]
+
+
+def _process_image_name(pid: int) -> str:
+    """The lower-case file name of a process's image (QueryFullProcessImageNameW), or "" if it cannot be opened."""
+    k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    h = k32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = ctypes.c_ulong(len(buf))
+        if not k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return ""
+        return buf.value.replace("/", "\\").rsplit("\\", 1)[-1].lower()
+    finally:
+        k32.CloseHandle(h)
+
+
+def windows_gpu_dedicated_by_pid() -> dict[int, int]:
+    """Dedicated GPU memory per process id, in bytes, from the "GPU Process Memory" performance counters (PDH)."""
+    pdh = ctypes.windll.pdh  # type: ignore[attr-defined]
+    query, counter = ctypes.c_void_p(), ctypes.c_void_p()
+    if pdh.PdhOpenQueryW(None, None, ctypes.byref(query)) != 0:
+        raise OSError("PdhOpenQueryW failed")
+    try:
+        if pdh.PdhAddEnglishCounterW(query, GPU_PROCESS_COUNTER, None, ctypes.byref(counter)) != 0:
+            raise OSError("PdhAddEnglishCounterW failed")
+        if pdh.PdhCollectQueryData(query) != 0:
+            raise OSError("PdhCollectQueryData failed")
+        size, count = ctypes.c_ulong(0), ctypes.c_ulong(0)
+        rc = pdh.PdhGetFormattedCounterArrayW(counter, _PDH_FMT_LARGE, ctypes.byref(size), ctypes.byref(count), None) & 0xFFFFFFFF
+        if rc != _PDH_MORE_DATA or size.value == 0:
+            return {}
+        buf = (ctypes.c_byte * size.value)()
+        if pdh.PdhGetFormattedCounterArrayW(counter, _PDH_FMT_LARGE, ctypes.byref(size), ctypes.byref(count), buf) != 0:
+            raise OSError("PdhGetFormattedCounterArrayW failed")
+        items = ctypes.cast(buf, ctypes.POINTER(_PdhItem))
+        out: dict[int, int] = {}
+        for i in range(count.value):
+            name = items[i].szName or ""  # "pid_1234_luid_0x..._phys_0"
+            parts = name.split("_")
+            if len(parts) > 1 and parts[0] == "pid" and parts[1].isdigit() and items[i].FmtValue.CStatus == 0:
+                pid = int(parts[1])
+                out[pid] = out.get(pid, 0) + max(int(items[i].FmtValue.u.largeValue), 0)
+        return out
+    finally:
+        pdh.PdhCloseQuery(query)
+
+
+def windows_ollama_vram_bytes() -> int | None:
+    """Dedicated GPU memory held by Ollama's processes (server and model runners), in bytes."""
+    total = 0
+    for pid, used in windows_gpu_dedicated_by_pid().items():
+        if used and _process_image_name(pid) in OLLAMA_PROCESS_NAMES:
+            total += used
+    return total
+
+
 def windows_uptime_seconds() -> float:
     """Seconds since boot (GetTickCount64)."""
     fn = ctypes.windll.kernel32.GetTickCount64  # type: ignore[attr-defined]
@@ -225,6 +299,15 @@ class Reader:
                 return linux_uptime_seconds()
         except Exception:
             return None
+        return None
+
+    def ollama_vram_bytes(self) -> int | None:
+        """GPU memory Ollama's own processes hold on this machine, or None where it cannot be measured."""
+        if self.platform == "windows":
+            try:
+                return windows_ollama_vram_bytes()
+            except Exception:
+                return None
         return None
 
     def disk(self, path: Path) -> tuple[int, int]:

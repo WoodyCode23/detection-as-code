@@ -88,6 +88,7 @@ class SpareGate:
                 ours = max(float(self.resident()[0]), 0.0)
             except Exception:
                 ours = 0.0
+            ours = max(ours, getattr(s, "ollama_vram_gb", None) or 0.0)  # /api/ps under-reports some models
             other = max(s.vram_used_gb - ours, 0.0)
             if other > c.other_vram_gb:
                 return f"another program is using {other:.1f} GB of GPU memory"
