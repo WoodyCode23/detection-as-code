@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import re
@@ -186,6 +187,16 @@ class World:
 
     def now_iso(self) -> str:
         return self._clock.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def state_digest(self) -> str:
+        """A fingerprint of everything an action can change (files, flags, cwd, environment), not the simulated clock.
+        The loop uses it to tell a repeated action that changed nothing from one that made progress."""
+        h = hashlib.sha1()
+        for path in sorted(self.fs.nodes):
+            n = self.fs.nodes[path]
+            h.update(f"{path}|{n.kind}|{int(n.writable)}|{n.content}|".encode("utf-8", "replace"))
+        h.update(repr((sorted(self.state.items()), self.cwd, sorted(self.env.items()))).encode("utf-8", "replace"))
+        return h.hexdigest()
 
     def log_event(self, kind: str) -> None:
         self.events.append(kind)

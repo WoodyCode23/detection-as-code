@@ -58,7 +58,7 @@ def test_missing_reason_is_rejected_and_not_executed():
     w = world()
     rec = run_agent(b, w, "task", LoopConfig(10, 1000))
     assert rec.invalid_calls == 1 and [a.tool for a in rec.actions] == ["finish"]
-    assert any("missing required" in m["content"] for m in rec.transcript if m["role"] == "tool")
+    assert any("bash needs" in m["content"] for m in rec.transcript if m["role"] == "tool")
 
 
 def test_step_and_token_limits():
