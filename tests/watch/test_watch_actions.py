@@ -6,7 +6,7 @@ import os
 
 import pytest
 import yaml
-from conftest import FIX, NOW, FakeHa, fx, fx_text, make_config, route_all  # noqa: F401
+from watch_helpers import FIX, NOW, FakeHa, fx, fx_text, make_config, route_all  # noqa: F401
 from intel import model as intel_model
 from intel.normalize import load_aliases
 from nightops import api as nightops_api

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import FakeClient, make_config  # noqa: F401
+from watch_helpers import FakeClient, make_config  # noqa: F401
 from intel.http import FetchError
 from watch import config as wconfig
 from watch.http import KNOWN_HOSTS, GuardedClient, source_hosts

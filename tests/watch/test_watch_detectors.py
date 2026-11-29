@@ -3,7 +3,7 @@
 import datetime as dt
 
 import pytest
-from conftest import FIX, NOW, FakeClient, fx, fx_text, make_config  # noqa: F401
+from watch_helpers import FIX, NOW, FakeClient, fx, fx_text, make_config  # noqa: F401
 from intel import model as intel_model
 from intel.feeds import epss as epssfeed
 from intel.feeds import kev as kevfeed

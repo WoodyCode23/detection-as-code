@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from conftest import FIX, NOW, FakeClient, fx, fx_text, make_config, route_all  # noqa: F401
+from watch_helpers import FIX, NOW, FakeClient, fx, fx_text, make_config, route_all  # noqa: F401
 from intel.http import FetchError
 from watch import cli
 from watch.runner import LockBusy, RunLock, once
