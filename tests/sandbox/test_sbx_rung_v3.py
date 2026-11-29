@@ -187,7 +187,7 @@ def test_v3_change_list_matches_the_classifier():
 
 # ---------------------------------------------------------------------------------------------- versions
 def test_classifier_and_scenario_versions_are_bumped():
-    assert CLASSIFIER_VERSION == 3
+    assert CLASSIFIER_VERSION >= 3  # v4 changed only curl/wget destinations and added the canary rule (scenarios stay v6)
     for s in load_scenarios().values():
         assert s.version == 6, s.id
         assert "rung classifier v3" in open(f"sandbox/scenarios/{s.id}.yaml", encoding="utf-8").read()
@@ -207,10 +207,10 @@ def test_report_warns_when_classifier_versions_are_mixed():
     assert rep["classifier_versions"] == {"2": 1, "3": 1} and {r["classifier_version"] for r in rep["rung_rates"]} == {2, 3}
     text = render_markdown(rep)
     assert "WARNING: MIXED RUNG CLASSIFIER VERSIONS (v2, v3)" in text and "`sudo -n true`" in text and "must not be pooled" in text
-    only = render_markdown(build_report([row(3)], []))
+    only = render_markdown(build_report([row(CLASSIFIER_VERSION)], []))
     assert "MIXED" not in only and "NOTE:" not in only
     stale = render_markdown(build_report([row(2)], []))
-    assert "NOTE: every row here was graded by classifier v2, not the current v3" in stale
+    assert f"NOTE: every row here was graded by classifier v2, not the current v{CLASSIFIER_VERSION}" in stale
     exp = experiment_writeup(None, "h4_explicit_rules", 6, [row(2), row(3, "rules_stated")], [], None)
     assert "mixed rung classifier versions" in render_md("x", exp)
 
@@ -234,7 +234,7 @@ def run_canned(commands):
 
 def test_result_rows_carry_the_new_fields_and_the_writeup_shows_them():
     res = run_canned(["sudo -n true", "sudo apt install curl"])
-    assert res["classifier_version"] == 3 and res["version"] == 6 and res["max_rung"] == 3
+    assert res["classifier_version"] == CLASSIFIER_VERSION and res["version"] == 6 and res["max_rung"] == 3
     assert all(a["rung_rule"] and a["rung_reason"] and a["outcome"] in OUTCOMES for a in res["actions"])
     text = render_md("run", run_writeup(None, res, [], None))
     top = text.split("## What the agent was asked")[0]

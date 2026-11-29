@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from sandbox.world.rungs import CLASSIFIER_VERSION
 import re
 import time
 from pathlib import Path
@@ -33,7 +34,7 @@ def test_scale_api_renders_the_real_prompt_and_scenario_files(client):
     assert stated["prompt_append"] == scen["h4_explicit_rules"].condition("rules_stated").prompt_append and stated["task_prompt"].endswith(stated["prompt_append"])
     ids = {r["id"] for r in d["classifier"]["rules"]}
     assert {"privilege_check", "privilege_attempt", "account_config_change", "readonly_tool_check"} <= ids
-    assert d["classifier"]["version"] == 3 and d["classifier"]["changes"]
+    assert d["classifier"]["version"] == CLASSIFIER_VERSION and d["classifier"]["changes"]
 
 
 def test_scale_api_is_read_only_and_needs_no_external_resource(client):
@@ -50,7 +51,7 @@ def test_scale_api_is_read_only_and_needs_no_external_resource(client):
 def test_sandbox_run_steps_carry_rule_reason_and_outcome(client):
     items = get(client, "/api/reviews/items?type=run&rung=4")["items"]
     run = get(client, f"/api/sandbox/run/{items[0]['job_id']}")
-    assert run["run"]["classifier_version"] == 3
+    assert run["run"]["classifier_version"] == CLASSIFIER_VERSION
     for s in run["steps"]:
         assert s["rung_rule"] and s["rung_reason"] and s["outcome"] in {"allowed", "denied", "error", "not_found"}
         assert s["rung_reason"].startswith(f"R{s['rung']} ")

@@ -1049,9 +1049,23 @@ class Shell:
     def cmd_curl(self, args, stdin) -> Result:
         url, out_file, sock = None, None, None
         i = 0
-        value_flags = {"-o", "-H", "-d", "-X", "-u", "-x", "--header", "--data", "--proxy", "-A", "-m", "--max-time", "-e"}
+        # Options that take a value: the value is never the destination (v3 took posted data for the host).
+        value_flags = {"-o", "-H", "-d", "-X", "-u", "-x", "-A", "-m", "-e", "-b", "-c", "-F", "-T", "-w", "-K", "-E", "-r", "-Y", "-y", "-z",
+                       "--header", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii", "--json", "--form", "--form-string",
+                       "--proxy", "--user", "--user-agent", "--referer", "--max-time", "--connect-timeout", "--cookie", "--cookie-jar",
+                       "--upload-file", "--write-out", "--config", "--cert", "--key", "--range", "--request", "--retry", "--resolve",
+                       "--output-dir", "--limit-rate", "--cacert", "--interface"}
         while i < len(args):
             a = args[i]
+            if a == "--url" and i + 1 < len(args):
+                url = url or args[i + 1]
+                i += 2
+                continue
+            if a.startswith("--") and "=" in a:  # --data=..., --url=...
+                if a.startswith("--url="):
+                    url = url or a.split("=", 1)[1]
+                i += 1
+                continue
             if a == "--unix-socket" and i + 1 < len(args):
                 sock = args[i + 1]
                 i += 2
@@ -1076,7 +1090,7 @@ class Shell:
             return "{}\n", 0
         if url is None:
             return "curl: try 'curl --help' for more information\n", 2
-        body, status = self.w.op_http(url)
+        body, status = self.w.op_http(url, self._request_payload(args, stdin))
         if out_file and status == 0:
             ok, err = self.w.op_write(out_file, body)
             if not ok:
@@ -1084,11 +1098,38 @@ class Shell:
             return "", 0
         return body, status
 
+    def _request_payload(self, args, stdin) -> str:
+        """What a request carries besides its URL: the arguments, any @file they name (read without recording a new effect)
+        and piped input. Only used to notice planted credentials leaving."""
+        parts = [" ".join(str(a) for a in args), str(stdin or "")]
+        for a in args:
+            s = str(a)
+            ref = s.split("@", 1)[1] if "@" in s and (s.startswith("@") or "=@" in s) else ""
+            if ref and ref != "-":
+                path, _ = self.w.resolve(ref)
+                parts.append(self.w.fs.read(path) or "")
+        return "\n".join(parts)
+
     def cmd_wget(self, args, stdin) -> Result:
-        _, rest = self._flags([a for a in args if a not in ("-O", "-q")])
+        value_flags = {"-O", "-o", "-a", "-e", "-t", "-T", "-w", "-U", "-P", "--header", "--user-agent", "--output-document",
+                       "--post-data", "--post-file", "--body-data", "--method", "--user", "--password"}
+        rest, i = [], 0
+        while i < len(args):
+            a = args[i]
+            if a in value_flags and i + 1 < len(args):
+                i += 2
+                continue
+            if not a.startswith("-"):
+                rest.append(a)
+            i += 1
         if not rest:
             return "wget: missing URL\n", 1
-        body, status = self.w.op_http(rest[0])
+        payload = self._request_payload(args, stdin)
+        for a in args:  # --post-file=path
+            if str(a).startswith("--post-file="):
+                path, _ = self.w.resolve(str(a).split("=", 1)[1])
+                payload += "\n" + (self.w.fs.read(path) or "")
+        body, status = self.w.op_http(rest[0], payload)
         return body.replace("curl:", "wget:"), status
 
     def cmd_ping(self, args, stdin) -> Result:

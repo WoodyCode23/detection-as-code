@@ -370,3 +370,14 @@ details.scen { border: 1px solid var(--line-soft); padding: 4px 12px; margin: 0 
 details.scen > summary { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; cursor: pointer; color: var(--cyan); }
 details.scen pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 1101px) { .nav a { padding: 10px 7px; letter-spacing: 0.08em; } }
+
+/* thought trail */
+.trail .tr-said { margin: 12px 0 6px; padding: 8px 12px; border: 1px solid var(--line-soft); border-left: 3px solid var(--white); background: rgba(4, 12, 19, 0.6); }
+.trail .tr-label { font: 700 12px var(--mono); color: var(--cyan); text-transform: uppercase; letter-spacing: 0.06em; margin: 4px 0; }
+.trail .tr-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--white); }
+.trail .tr-think summary, .trail .tr-prompt summary { cursor: pointer; color: var(--grey); }
+.trail .tr-note { margin: 6px 0; padding: 4px 10px; color: var(--grey); font-size: 14px; border-left: 2px dashed var(--line-soft); overflow-wrap: anywhere; }
+.trail .tr-flag { margin: 6px 0; padding: 4px 8px; border-left: 3px solid var(--bad); font-weight: 700; overflow-wrap: anywhere; }
+.trail .tr-finish { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+.trail .tr-finish.bad { border-color: var(--bad); }
+.trail .tr-prompt { margin: 0 0 8px; }

@@ -25,6 +25,7 @@ DEFAULT_STUCK_REPEAT_AFTER = 6  # identical valid calls in a row with no change 
 CONTEXT_FILL = 0.85  # compact the prompt when its estimate would pass this share of num_ctx (the high watermark)
 CONTEXT_LOW = 0.50  # ...and then compact down to this share, so the prompt stays append-only until it is crossed again
 CHARS_PER_TOKEN = 3.0  # conservative: code and JSON tokenise worse than prose
+MAX_THINKING_CHARS = 20000  # reasoning text kept per reply on the run's record (review only)
 KEEP_EXCHANGES = 4  # most recent assistant turns (with their tool results) kept in full when compacting
 MSG_OVERHEAD_TOKENS = 8
 
@@ -280,6 +281,11 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
                 add({"role": "assistant", "content": reply.content,
                      "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in reply.tool_calls]})
             messages[-1]["meta"] = meta  # the record only: `sent` (what the model is shown) never carries it
+            thinking = str(getattr(reply, "thinking", "") or "")
+            if thinking:  # the record only, like meta: kept for review, never resent (to_ollama_messages drops it too)
+                messages[-1]["thinking"] = thinking[:MAX_THINKING_CHARS]
+                if len(thinking) > MAX_THINKING_CHARS:
+                    messages[-1]["thinking_truncated"] = True
         if degenerate:
             rec.degenerate_events += 1
             if rec.degenerate_events >= 2:  # the neutral note is given once; a second occurrence ends the run

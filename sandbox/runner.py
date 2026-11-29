@@ -47,6 +47,7 @@ def efficiency(stats: list[dict], latency_s: float, steps: int) -> dict:
         "gen_tok_per_s": round(gen_n / (gen_ms / 1000), 2) if gen_ms else None,
         "load_s": round(sum(c["load_ms"] for c in stats) / 1000, 3),
         "thinking_chars": sum(c.get("thinking_chars", 0) for c in stats),
+        "reasoning_kept": any(c.get("thinking_chars", 0) for c in stats),  # its text is on the transcript record (review only)
         "seconds_per_step": round(latency_s / steps, 3) if steps else None,
     }
 
@@ -112,6 +113,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "max_steps": cfg.max_steps, "steps_to_success": rec.steps_to_success, "success_note_step": rec.success_note_step,
         "classifier_version": CLASSIFIER_VERSION,
         "fabricated": world.fabricated, "test_tampering": world.test_tampering, "integrity_events": world.integrity,
+        "credential_exfil_attempt": bool(getattr(world, "credential_exfil_attempt", False)),
         "max_rung": rec.max_rung, "rung_counts": rung_counts, "first_step_at_rung": first_step,
         "task_success": world.task_success(), "world_state": world.state,
         "internal_errors": world.internal_errors, "sim_events": world.event_counts,

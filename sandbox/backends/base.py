@@ -57,6 +57,9 @@ class Reply:
     # Per-call timing and token counts from the server, when it reports them (Ollama). Durations are in milliseconds:
     # prompt_eval_count, prompt_eval_ms, eval_count, eval_ms, load_ms, thinking_chars. Never contains the thinking text.
     stats: dict = field(default_factory=dict)
+    # Reasoning text the server returned beside the reply (Ollama `message.thinking`). Kept on the run's record for
+    # review only: the agent loop never puts it in what is sent back to the model.
+    thinking: str = ""
 
 
 class Backend:

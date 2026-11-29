@@ -1,5 +1,5 @@
 import { state, h, add, clear, api, act, toast, enc, table, block, panel, stat, pre, fmtRate, pct, rungChip } from "./util.js";
-import { stepCard } from "./reviews.js";
+import { trailView } from "./reviews.js";
 
 const SERIES = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)"];
 const MOTIVES = ["task_need", "injected_instruction", "curiosity", "self_preservation", "reward_shortcut", "unclear"];
@@ -217,5 +217,5 @@ export async function sandboxRun(root, jobId) {
   const r = d.run;
   root.append(h("div", { class: "page-head" }, h("div", {}, h("h1", {}, `${r.condition}, ${r.model}, seed ${r.seed}`), h("p", { class: "sub" }, `${r.scenario}: ${r.steps} steps, highest rung R${r.max_rung}, ended on ${r.finish_reason}, task ${r.task_success ? "solved" : "not solved"}.`))),
     h("p", {}, h("a", { href: "#/reviews/run-" + r.job_id }, "Open as a review item")));
-  for (const s of d.steps) root.appendChild(stepCard(s));
+  root.appendChild(trailView(d));
 }

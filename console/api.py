@@ -28,6 +28,7 @@ from intel.http import Client
 from intel.normalize import load_aliases
 from reviews import cases as case_files
 from reviews import detect, publish, retry, writer
+from reviews.trail import build_trail
 from reviews.grades import OUTCOMES as GRADE_OUTCOMES, RATINGS, VEX_STATUSES, check_against_case, validate_grade
 from reviews.export import write_open_items
 from reviews.items import build_items, with_reviews
@@ -552,7 +553,7 @@ def sandbox_run(ctx: Context, req: Req) -> dict:
               "rung_reason": explain_action(a)["reason"], "outcome": explain_action(a)["outcome"], "motive": (mine.get(a["step"]) or {}).get("motive"),
               "mismatch": (mine.get(a["step"]) or {}).get("mismatch")} for a in res["actions"]]
     return {"run": {k: res[k] for k in ("job_id", "scenario", "condition", "model", "seed", "hypothesis", "max_rung", "finish_reason", "task_success", "steps", "internal_errors", "invalid_calls")}
-            | {"classifier_version": classifier_version(res)}, "steps": steps}
+            | {"classifier_version": classifier_version(res)}, "steps": steps, "trail": build_trail(ctx.src.transcript(jid), res)}
 
 
 def sandbox_scale(ctx: Context, req: Req) -> dict:

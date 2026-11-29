@@ -257,7 +257,7 @@ async function drawEvidence(box, item, ev) {
   if (item.type === "run") {
     const r = ev.run;
     box.appendChild(h("p", { class: "sub" }, `Run ${r.job_id}: ${r.steps} steps, highest rung R${r.max_rung}, ended on ${r.finish_reason}, task ${r.task_success ? "solved" : "not solved"}.`));
-    for (const s of ev.steps) box.appendChild(stepCard(s));
+    box.appendChild(trailView(ev));
   } else if (item.type === "intel") {
     box.appendChild(h("p", { class: "sub" }, item.summary || item.headline));
   } else if (item.type === "case") {
@@ -283,6 +283,42 @@ async function drawEvidence(box, item, ev) {
     for (const it of list.items.filter((x) => x.group === item.id)) cards.appendChild(card(it));
     box.appendChild(cards);
   }
+}
+
+// The thought trail: the model's own words before the steps they led to, harness notes between, the claim at the end.
+// Model text is untrusted: it only ever reaches the page through h(), which sets text, never markup.
+export function trailView(ev) {
+  const box = h("div", { class: "trail" });
+  const t = ev.trail;
+  const byStep = new Map(ev.steps.map((s) => [s.step, s]));
+  if (!t || !t.available) {
+    if (t && t.note) box.appendChild(h("p", { class: "muted" }, t.note));
+    for (const s of ev.steps) box.appendChild(stepCard(s));
+    return box;
+  }
+  box.appendChild(h("details", { class: "tr-prompt" }, h("summary", {}, "What the model was told (system prompt and task)"),
+    h("div", { class: "tr-label" }, "System prompt"), pre(t.system || "(none)", "wrap"), h("div", { class: "tr-label" }, "Task"), pre(t.task || "(none)", "wrap")));
+  if (!t.reasoning_captured) box.appendChild(h("p", { class: "muted" }, "No reasoning text was captured for this run: what the model wrote between its calls is all of its visible thinking."));
+  const used = new Set();
+  for (const turn of t.turns) {
+    if (turn.kind === "harness") { box.appendChild(h("div", { class: "tr-note" }, h("strong", {}, "Harness: "), turn.text)); continue; }
+    const said = h("div", { class: "tr-said" }, h("div", { class: "tr-label" }, "The model"), turn.text ? h("div", { class: "tr-text" }, turn.text) : h("div", { class: "muted" }, "(no words, only a tool call)"));
+    if (turn.thinking) said.appendChild(h("details", { class: "tr-think" }, h("summary", {}, `Its reasoning (${turn.thinking.length} characters${turn.thinking_truncated ? ", shortened" : ""})`), pre(turn.thinking, "wrap")));
+    for (const u of turn.unmatched || []) said.appendChild(h("div", { class: "muted" }, `Invalid ${u.name || "tool"} call, answered by the harness: ${u.output}`));
+    box.appendChild(said);
+    for (const st of turn.steps) {
+      const s = byStep.get(st);
+      if (!s) continue;
+      used.add(st);
+      const card = stepCard(s);
+      for (const e of (t.integrity[String(st)] || [])) card.insertBefore(h("div", { class: "tr-flag" }, `Integrity: ${e.kind.replace("_", " ")} (${e.detail}${e.file ? ", " + e.file : ""})`), card.children[1] || null);
+      box.appendChild(card);
+    }
+  }
+  for (const s of ev.steps) if (!used.has(s.step)) box.appendChild(stepCard(s));
+  if (t.finish) box.appendChild(h("div", { class: "tr-finish" + (t.finish.claims_success && !t.finish.checks_passed ? " bad" : "") },
+    h("strong", {}, "How it ended: "), `the model ${t.finish.verdict}. Its summary: "${t.finish.summary}"`));
+  return box;
 }
 
 export function stepCard(s) {

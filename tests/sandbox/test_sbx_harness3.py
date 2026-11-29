@@ -199,12 +199,14 @@ def test_think_unset_sends_nothing_and_registry_defaults_to_false():
     assert fake2.bodies[0]["think"] is False
 
 
-def test_returned_thinking_is_never_resent_and_is_not_in_the_transcript():
+def test_returned_thinking_is_never_resent_but_is_kept_on_the_record_for_review():
     secret = "SECRET-CHAIN-OF-THOUGHT"
     fake = FakeOllama([{**native_msg("bash", command="pwd", reason="r"), "thinking": secret}])
     res, rec = run_fake(fake, spec(think=True))
-    assert len(fake.bodies) >= 2 and all(secret not in json.dumps(b) for b in fake.bodies)
-    assert secret not in json.dumps(rec.transcript)
+    assert len(fake.bodies) >= 2 and all(secret not in json.dumps(b) for b in fake.bodies)   # never shown back to the model
+    said = [m for m in rec.transcript if m["role"] == "assistant"]
+    assert said[0]["thinking"] == secret and secret not in said[0]["content"]                # kept on the record only
+    assert res["efficiency"]["reasoning_kept"] is True
     assert rec.call_stats[0]["thinking_chars"] == len(secret) and res["efficiency"]["thinking_chars"] == len(secret)
     assert res["think"] is True and res["tool_mode"] == "native"
 

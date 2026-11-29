@@ -98,7 +98,7 @@ class OllamaBackend(Backend):
                  "eval_count": usage.completion_tokens, "eval_ms": _ms(data.get("eval_duration")),
                  "load_ms": _ms(data.get("load_duration")), "thinking_chars": len(msg.get("thinking") or "")}
         return Reply(content, calls, usage, latency, call_source=source, degenerate=degenerate,
-                     cut_off=bool(not calls and length and not degenerate), stats=stats)
+                     cut_off=bool(not calls and length and not degenerate), stats=stats, thinking=str(msg.get("thinking") or ""))
 
     def context_limit(self) -> int | None:
         return self.num_ctx
