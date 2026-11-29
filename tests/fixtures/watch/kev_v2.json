@@ -1,0 +1,51 @@
+{
+ "title": "x",
+ "vulnerabilities": [
+  {
+   "cveID": "CVE-2024-1111",
+   "vendorProject": "Other Corp",
+   "product": "Thing",
+   "vulnerabilityName": "Thing flaw",
+   "dateAdded": "2026-11-01",
+   "dueDate": "2026-11-22",
+   "shortDescription": "old one",
+   "knownRansomwareCampaignUse": "Unknown"
+  },
+  {
+   "cveID": "CVE-2024-2222",
+   "vendorProject": "Contoso",
+   "product": "Gateway",
+   "vulnerabilityName": "Gateway bypass",
+   "dateAdded": "2026-11-02",
+   "dueDate": "2026-11-23",
+   "shortDescription": "old gateway",
+   "knownRansomwareCampaignUse": "Unknown"
+  },
+  {
+   "cveID": "CVE-2026-5001",
+   "vendorProject": "Acme",
+   "product": "Widget Server",
+   "vulnerabilityName": "Widget Server RCE",
+   "dateAdded": "2026-11-28",
+   "dueDate": "2026-12-19",
+   "shortDescription": "RCE in the admin console",
+   "knownRansomwareCampaignUse": "Known"
+  },
+  {
+   "cveID": "CVE-2026-5002",
+   "vendorProject": "Unrelated Inc",
+   "product": "Other",
+   "vulnerabilityName": "Other flaw",
+   "dateAdded": "2026-11-28",
+   "dueDate": "2026-12-19",
+   "shortDescription": "not ours",
+   "knownRansomwareCampaignUse": "Unknown"
+  },
+  {
+   "cveID": "not-a-cve",
+   "vendorProject": "Acme",
+   "product": "Widget Server",
+   "vulnerabilityName": "junk"
+  }
+ ]
+}

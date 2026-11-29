@@ -1,0 +1,4 @@
+budget_gb: 30
+models:
+  - {tag: "qwenx:1b", gb: 1.0, tier: gpu, tools: true, why: "test"}
+  - {tag: "qwenx:4b", gb: 3.0, tier: gpu, tools: true, why: "test"}

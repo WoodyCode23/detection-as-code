@@ -1,0 +1,25 @@
+{
+ "title": "x",
+ "vulnerabilities": [
+  {
+   "cveID": "CVE-2024-1111",
+   "vendorProject": "Other Corp",
+   "product": "Thing",
+   "vulnerabilityName": "Thing flaw",
+   "dateAdded": "2026-11-01",
+   "dueDate": "2026-11-22",
+   "shortDescription": "old one",
+   "knownRansomwareCampaignUse": "Unknown"
+  },
+  {
+   "cveID": "CVE-2024-2222",
+   "vendorProject": "Contoso",
+   "product": "Gateway",
+   "vulnerabilityName": "Gateway bypass",
+   "dateAdded": "2026-11-02",
+   "dueDate": "2026-11-23",
+   "shortDescription": "old gateway",
+   "knownRansomwareCampaignUse": "Unknown"
+  }
+ ]
+}

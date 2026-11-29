@@ -1,0 +1,22 @@
+[
+ {
+  "company": "Fabrikam, Inc.",
+  "noticed": "2026-11-10T00:00:00.000",
+  "cause": "Ransomware"
+ },
+ {
+  "company": "Acme Corporation",
+  "noticed": "2026-11-27T00:00:00.000",
+  "cause": "Unauthorized access"
+ },
+ {
+  "company": "Acme Credit Union",
+  "noticed": "2026-11-27T00:00:00.000",
+  "cause": "not a match"
+ },
+ {
+  "company": "Northwind Traders",
+  "noticed": "2026-11-27T00:00:00.000",
+  "cause": "vendor window ended"
+ }
+]

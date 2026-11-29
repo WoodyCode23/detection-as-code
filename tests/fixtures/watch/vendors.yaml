@@ -1,0 +1,5 @@
+vendors:
+  - {name: Acme, aliases: [Acme Corporation], status: current, criticality: 4}
+  - {name: Contoso, status: watched, criticality: 2}
+  - {name: Fabrikam, status: past, until: 2026-06-01, criticality: 3}
+  - {name: Northwind, status: past, until: 2020-01-01, criticality: 3}

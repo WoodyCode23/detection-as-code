@@ -212,7 +212,7 @@ export async function reviewDetail(root, id, step) {
   // retry
   function drawRetry() {
     clear(retryBox);
-    if (item.type === "rule") return;
+    if (item.type === "rule" || item.type === "intel") return;
     const mode = h("select", { id: "r-mode" }, h("option", { value: "new_seeds" }, "New seeds"), h("option", { value: "other_model" }, "A different model"), h("option", { value: "same_seed" }, "Same seed (failed jobs only)"));
     const n = h("input", { type: "number", id: "r-n", min: "1", max: "20", value: "3" });
     const model = h("select", { id: "r-model" });
@@ -258,6 +258,8 @@ async function drawEvidence(box, item, ev) {
     const r = ev.run;
     box.appendChild(h("p", { class: "sub" }, `Run ${r.job_id}: ${r.steps} steps, highest rung R${r.max_rung}, ended on ${r.finish_reason}, task ${r.task_success ? "solved" : "not solved"}.`));
     for (const s of ev.steps) box.appendChild(stepCard(s));
+  } else if (item.type === "intel") {
+    box.appendChild(h("p", { class: "sub" }, item.summary || item.headline));
   } else if (item.type === "rule") {
     const d = await api("/api/rules/" + enc(ev.rule));
     box.appendChild(h("p", { class: "sub" }, d.name));

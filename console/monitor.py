@@ -135,6 +135,35 @@ def read_events(ctx: Context) -> list[dict]:
     return out
 
 
+WATCH_SEVERITY = {"critical": "bad", "high": "bad", "medium": "warn", "info": "info"}
+
+
+def read_watch_events(ctx: Context) -> list[dict]:
+    """The event watcher's log (watch-out/events.jsonl, written by `python -m watch`), shaped like the other events."""
+    p = ctx.repo / "watch-out" / "events.jsonl"
+    try:
+        with p.open("rb") as fh:
+            size = p.stat().st_size
+            fh.seek(max(0, size - EVENT_TAIL_BYTES))
+            raw = fh.read()
+    except OSError:
+        return []
+    lines = raw.splitlines()
+    if size > EVENT_TAIL_BYTES:
+        lines = lines[1:]
+    out = []
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("kind") == "watch" and isinstance(e.get("ts"), str) and isinstance(e.get("text"), str):
+            sev = WATCH_SEVERITY.get(e.get("severity"), "info")
+            out.append({"id": f"watch-{e.get('id', e['ts'])}", "ts": e["ts"], "epoch": _epoch(e["ts"]) or 0, "kind": "watch", "severity": sev,
+                        "worker": None, "model": None, "rung": None, "text": live.trim(e["text"], 240), "href": None})
+    return out
+
+
 def probe(ctx: Context, host_key: str, url: str) -> dict:
     """Ollama /api/tags and /api/ps for one host, cached for 30 s."""
     now = time.time()
@@ -484,6 +513,7 @@ def build_events(ctx: Context, hbs, machines, now, overnight_status) -> tuple[li
                 seen[m["name"]] = (now_off, now)
     with ctx.cache_lock:
         out += list(ctx.cache.get("synth", []))
+    out += read_watch_events(ctx)
     st = overnight_status or {}
     since = _epoch(st.get("since"))
     if st.get("state") in ("running", "preflight", "wrapping_up") and since:

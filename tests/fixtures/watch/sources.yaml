@@ -1,0 +1,11 @@
+lookback_days: 180
+sources:
+  - id: example-state-breaches
+    type: socrata
+    level: state
+    domain: data.example-state.gov
+    dataset: abcd-1234
+    org_field: company
+    date_field: noticed
+    description_fields: [cause]
+    url: https://data.example-state.gov/d/abcd-1234

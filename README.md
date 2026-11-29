@@ -188,6 +188,8 @@ watchlists for Sentinel. A real stack and its report are git-ignored.
 `python -m intel run` works out of the box on a fictional example stack.
 ([docs/intel.md](docs/intel.md))
 
+Event watcher (`python -m watch once`, hourly): notices new KEV entries, stack CVEs, package advisories, vendor disclosures and new AI models, then fires triage, the detection tests and model pulls per policy: [docs/watch.md](docs/watch.md).
+
 ## Lab
 
 A personal Azure subscription with Sentinel, a Windows 11 VM in a home lab

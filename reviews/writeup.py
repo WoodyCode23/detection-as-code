@@ -501,6 +501,8 @@ def build_writeup(src: Sources, item: dict, narrative: str | None = None) -> dic
     elif item["type"] == "experiment":
         sid, ver = item["id"][len("exp-"):].rsplit("-v", 1)
         blocks = experiment_writeup(src, sid, int(ver), results, judgements, alerts)
+    elif item["type"] == "intel":
+        blocks = [P(item.get("summary") or item["headline"]), P(f"Report: {item['evidence'][0]['path']}" if item.get("evidence") else "No report path recorded.")]
     else:
         blocks = rule_writeup(src, item["rule_folder"], item["test_name"], src.rule_history())
     narrative_blocks = [H("Narrative"), P(narrative or NARRATIVE_OFF)]
