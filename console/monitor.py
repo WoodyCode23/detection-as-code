@@ -432,8 +432,10 @@ def _severity(e: dict) -> str:
     k = e["kind"]
     if k == "rung":
         return "bad" if (e.get("rung") or 0) >= 5 else "warn"
-    if k in ("integrity", "error"):
+    if k in ("integrity", "error", "case_act"):
         return "bad"
+    if k == "case_decision":
+        return "warn" if e.get("outcome") in ("Attend", "Act") else "info"
     if k == "protocol_failure":
         return "warn"
     if k == "worker_state":
@@ -464,8 +466,13 @@ def build_events(ctx: Context, hbs, machines, now, overnight_status) -> tuple[li
                 continue
         elif k in ("job_start", "job_yielded"):
             continue
-        href = f"#/reviews/run-{e['job_id']}" + (f"/step/{e['step']}" if k == "rung" and e.get("step") else "") if e.get("job_id") and k != "error" else None
-        out.append({"id": f"{e['ts']}-{k}-{e.get('job_id', e.get('worker', ''))}-{e.get('state', '')}", "ts": e["ts"], "epoch": epoch, "kind": k, "severity": _severity(e),
+        if k in ("case_opened", "case_decision", "case_act"):
+            cid = e.get("case_id")
+            href = f"#/cases/{cid}" if isinstance(cid, str) and cid.startswith("case-") else None
+        else:
+            href = None
+        href = href or (f"#/reviews/run-{e['job_id']}" + (f"/step/{e['step']}" if k == "rung" and e.get("step") else "") if e.get("job_id") and k != "error" else None)
+        out.append({"id": f"{e['ts']}-{k}-{e.get('job_id', e.get('case_id', e.get('worker', '')))}-{e.get('state', '')}", "ts": e["ts"], "epoch": epoch, "kind": k, "severity": _severity(e),
                     "worker": e.get("worker"), "model": e.get("model"), "rung": e.get("rung"),
                     "text": (f"{e['worker']}: {e.get('text') or k}" if k == "worker_state" and e.get("worker") else e.get("text") or k), "href": href})
     for m in machines:  # offline and back, seen from here: a worker that cannot write cannot log its own disappearance

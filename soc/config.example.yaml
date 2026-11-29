@@ -1,0 +1,71 @@
+# Virtual security team: models per role. Copy to soc/config.yaml (gitignored) and put your real Ollama host in `hosts`.
+# Hosts here are placeholders; nothing in the repo points at a real machine.
+#
+# Every role runs through the sandbox harness's Ollama backend in `json_schema` mode: Ollama's `format` parameter
+# constrains decoding to the role's JSON output schema (see "Harness v3" in docs/sandbox-sims.md).
+hosts:
+  desktop: http://127.0.0.1:11434     # Ollama on the PC that runs the team
+
+models:
+  # A 27B to 35B reasoning model for the roles that weigh an argument. Run overnight or in Spare mode.
+  reasoner:
+    backend: ollama
+    host: desktop
+    model: "qwen3:32b"
+    params_b: 32
+    quant: Q4_K_M
+    context: 16384
+    tool_mode: json_schema
+    think: false
+    keep_alive: 10m
+    timeout_s: 900
+    options: {temperature: 0.2, num_ctx: 16384}
+  # An 8B to 9B model for extraction, evidence, coverage and response notes.
+  extractor:
+    backend: ollama
+    host: desktop
+    model: "qwen3:8b"
+    params_b: 8
+    quant: Q4_K_M
+    context: 16384
+    tool_mode: json_schema
+    think: false
+    keep_alive: 10m
+    timeout_s: 300
+    options: {temperature: 0.1, num_ctx: 16384}
+  # An 8B to 9B model for the two communications roles.
+  writer:
+    backend: ollama
+    host: desktop
+    model: "gemma2:9b"
+    params_b: 9
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: json_schema
+    think: false
+    keep_alive: 10m
+    timeout_s: 300
+    options: {temperature: 0.3, num_ctx: 8192}
+
+# Which model each role uses (a key of `models`).
+roles:
+  vulnerability_analyst: extractor
+  threat_intel_analyst: extractor
+  cloud_architect: reasoner
+  soc_lead: reasoner
+  detection_engineer: extractor
+  incident_responder: extractor
+  comms_internal: writer
+  comms_external: writer
+
+# Bounds, so a finding costs minutes of GPU time, not hours.
+budget:
+  max_tokens_per_case: 60000      # prompt plus completion tokens across all roles; optional roles are skipped once spent
+  max_tokens_per_reply: 1600      # num_predict for one reply
+  max_attempts_per_role: 2        # one retry when the reply is not valid JSON for the schema
+  max_seconds_per_case: 3600      # wall clock; checked between roles
+  examples_per_role: 2            # reviewed examples added to a role prompt (0 turns the example bank off)
+
+sampling:
+  temperature: 0.2
+  seed: 7

@@ -36,3 +36,8 @@ nightops-out/
 
 # local logs
 *.log
+
+# virtual security team (soc/): real config, cases, queue, golden set and exports
+soc/config.yaml
+soc-out/
+watch-out/

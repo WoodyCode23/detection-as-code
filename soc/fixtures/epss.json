@@ -1,0 +1,42 @@
+{
+ "note": "synthetic EPSS fixture for tests, not real scores",
+ "status": "OK",
+ "data": [
+  {
+   "cve": "CVE-2025-90001",
+   "epss": "0.01",
+   "percentile": "0.30",
+   "date": "2025-06-05"
+  },
+  {
+   "cve": "CVE-2025-90002",
+   "epss": "0.31",
+   "percentile": "0.96",
+   "date": "2025-06-05"
+  },
+  {
+   "cve": "CVE-2025-90003",
+   "epss": "0.72",
+   "percentile": "0.99",
+   "date": "2025-06-05"
+  },
+  {
+   "cve": "CVE-2025-90004",
+   "epss": "0.02",
+   "percentile": "0.50",
+   "date": "2025-06-05"
+  },
+  {
+   "cve": "CVE-2025-90005",
+   "epss": "0.004",
+   "percentile": "0.20",
+   "date": "2025-06-05"
+  },
+  {
+   "cve": "CVE-2025-90007",
+   "epss": "0.18",
+   "percentile": "0.93",
+   "date": "2025-06-05"
+  }
+ ]
+}

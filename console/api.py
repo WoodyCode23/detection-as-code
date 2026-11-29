@@ -26,7 +26,9 @@ from dac.rules import load_rules, load_sample
 from intel import lifecycle, model as intel_model, pipeline, report as intel_report
 from intel.http import Client
 from intel.normalize import load_aliases
+from reviews import cases as case_files
 from reviews import detect, publish, retry, writer
+from reviews.grades import OUTCOMES as GRADE_OUTCOMES, RATINGS, VEX_STATUSES, check_against_case, validate_grade
 from reviews.export import write_open_items
 from reviews.items import build_items, with_reviews
 from reviews.store import OPEN_STATUSES, STATUSES, ReviewError
@@ -34,7 +36,9 @@ from reviews.writeup import build_writeup
 from sandbox.backends.registry import load_registry
 from sandbox.config import WORKERS_EXAMPLE, WORKERS_PATH, load_settings
 from sandbox.polite import PoliteConfig, PoliteGuest
+from intel.feeds import is_cve
 from sandbox.queue import JobQueue
+from soc.queue import PRIORITY_CVE, SocQueue
 from sandbox.report import build_report
 from sandbox.scenarios import expand, load_scenarios
 from soar import audit as soar_audit
@@ -603,6 +607,8 @@ def reviews_item(ctx: Context, req: Req) -> dict:
     evidence: dict = {}
     if item["type"] == "run":
         evidence = sandbox_run(ctx, Req({}, {}, req.author, (item["job_id"],)))
+    elif item["type"] == "case":
+        evidence = {"case": item["id"]}
     elif item["type"] == "rule":
         evidence = {"rule": item["rule_folder"], "samples": [e["ref"].split("/")[1] for e in item["evidence"] if e["kind"] == "sample"]}
     return {"item": item, "writeup": {"blocks": wu["blocks"], "narrative": wu["narrative"]}, "review": state, "evidence": evidence}
@@ -649,6 +655,65 @@ def review_publish(ctx: Context, req: Req) -> dict:
 def review_export(ctx: Context, req: Req) -> dict:
     path = write_open_items(ctx.src, ctx.store)
     return {"path": path, "text": ctx.src.open_items_path.read_text(encoding="utf-8")}
+
+
+# ============================================================================== virtual security team cases
+def _case_rows(ctx: Context) -> list[dict]:
+    state = ctx.store.state()
+    rows = []
+    for c in case_files.list_cases(ctx.src.cases_dir):
+        st = state.get(c["id"])
+        rows.append({**c, "review_status": st["status"] if st else None, "graded": bool(st and st["grade"]), "comment_count": len(st["comments"]) if st else 0})
+    rows.sort(key=lambda r: ({"Act": 0, "Attend": 1, "Track*": 2, "Track": 3}.get(r["outcome"], 4), r["generated"]), reverse=False)
+    return rows
+
+
+def _soc_queue_counts(ctx: Context) -> dict:
+    p = ctx.src.soc_dir / "queue.db"
+    out = {"pending": 0, "running": 0, "done": 0, "failed": 0}
+    if p.is_file():
+        for status, n in _ro(p).execute("SELECT status, COUNT(*) FROM soc_jobs GROUP BY status"):
+            out[status] = n
+    return out
+
+
+def cases_list(ctx: Context, req: Req) -> dict:
+    rows = _case_rows(ctx)
+    return {"cases": rows, "counts": dict(Counter(r["outcome"] for r in rows)), "queue": _soc_queue_counts(ctx), "demo": ctx.demo}
+
+
+def case_detail(ctx: Context, req: Req) -> dict:
+    case = case_files.load_case(ctx.src.cases_dir, req.match[0])
+    need(case is not None, "no such case", 404)
+    case.pop("summary", None)
+    return {"case": case, "review": ctx.store.for_item(case["id"]),
+            "form": {"outcomes": list(GRADE_OUTCOMES), "ratings": list(RATINGS), "vex_statuses": list(VEX_STATUSES)}}
+
+
+def case_grade(ctx: Context, req: Req) -> dict:
+    cid = body_str(req.body, "id", 80)
+    case = case_files.load_case(ctx.src.cases_dir, cid)
+    need(case is not None, "no such case", 404)
+    grade = validate_grade(req.body.get("grade"))
+    check_against_case(grade, case)
+    ctx.store.record_grade(cid, grade, req.author)
+    if ctx.store.for_item(cid)["status"] in (None, "finding", "investigate", "ok"):
+        ctx.store.set_status(cid, "ok" if grade["decision"] == "agree" else "finding", req.author)
+    return {"review": ctx.store.for_item(cid)}
+
+
+def case_enqueue(ctx: Context, req: Req) -> dict:
+    """Queue a CVE for the team. The console never runs a model: `python -m soc run` works the queue on the PC."""
+    cve = body_str(req.body, "cve", 30).strip().upper()
+    need(is_cve(cve), "that is not a CVE id (CVE-YYYY-NNNN)")
+    need(not ctx.demo, "demo mode does not queue work", 409)
+    q = SocQueue(ctx.src.soc_dir / "queue.db")
+    try:
+        job, added = q.enqueue("cve", {"cve": cve}, cve, PRIORITY_CVE)
+        counts = q.counts()
+    finally:
+        q.close()
+    return {"job": job, "added": added, "queue": counts}
 
 
 # ============================================================================== deploy and runbook
@@ -722,6 +787,8 @@ GET = [
     (r"^/api/reviews/items$", reviews_items),
     (r"^/api/reviews/item/([A-Za-z0-9_.-]+)$", reviews_item),
     (r"^/api/reviews/meta$", reviews_meta),
+    (r"^/api/cases$", cases_list),
+    (r"^/api/cases/(case-[a-z0-9-]{3,60})$", case_detail),
     (r"^/api/overnight$", overnight_get),
     (r"^/api/overnight/report$", overnight_report),
     (r"^/api/overnight/apps$", overnight_apps_get),
@@ -739,6 +806,8 @@ POST = [
     (r"^/api/response/simulate$", response_simulate),
     (r"^/api/sandbox/enqueue$", sandbox_enqueue),
     (r"^/api/sandbox/requeue$", sandbox_requeue),
+    (r"^/api/cases/grade$", case_grade),
+    (r"^/api/cases/enqueue$", case_enqueue),
     (r"^/api/reviews/status$", review_status),
     (r"^/api/reviews/comment$", review_comment),
     (r"^/api/reviews/edit$", review_edit),

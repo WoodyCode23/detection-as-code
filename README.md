@@ -140,6 +140,24 @@ set up the GPUs: [docs/sandbox-sims.md](docs/sandbox-sims.md). A worker can run 
 one loaded model (`concurrency` in `sandbox/workers.yaml`, measured 1.5x to 1.65x faster on an 8 GB GPU): see
 "Parallel slots" there.
 
+## Virtual security team
+
+`soc/` runs a role-played security team for a **fictional freight company** (`company/`) on local models through Ollama. For a
+CVE or a vendor disclosure it builds a facts pack from NVD, KEV and EPSS, has eight roles argue it (vulnerability analyst, cloud
+architect, threat intel analyst, SOC lead, detection engineer, incident responder, internal and external comms), checks
+preconditions against the company profile in code, and issues a CISA SSVC decision (Track, Track\*, Attend or Act) with an
+OpenVEX statement per affected product. Output is drafts on disk, a review item per case and a Cases page in the console;
+your grades feed an example bank, a golden-set evaluation and a JSONL export.
+
+```bash
+python -m soc case CVE-2025-90003 --scripted --fixtures soc/fixtures --out /tmp/soc-demo   # offline, scripted model
+python -m soc run --from-watch      # work the queue from the event watcher's file, Act-level first
+python -m soc eval                  # score the team on the cases you graded
+```
+
+How to configure models per role, run, review and evaluate: [docs/soc-agents.md](docs/soc-agents.md). Design:
+[docs/soc-agents-design.md](docs/soc-agents-design.md).
+
 ## Console: review and manage everything locally
 
 A local web app (loopback only, no build step, works offline, installable on a phone) for rules, intel, response runs

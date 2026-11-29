@@ -1,0 +1,11 @@
+# The prompt version each role runs. `python -m soc eval --candidate ROLE=VERSION --adopt` changes a line here only
+# when the evaluation does not regress. Roles not listed run v1.
+adopted:
+  vulnerability_analyst: v1
+  threat_intel_analyst: v1
+  cloud_architect: v1
+  soc_lead: v1
+  detection_engineer: v1
+  incident_responder: v1
+  comms_internal: v1
+  comms_external: v1
