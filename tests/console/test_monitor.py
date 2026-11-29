@@ -259,7 +259,9 @@ def test_next_job_fit_uses_free_vram_plus_what_ollama_holds_and_flags_low_ram(de
     nx = next(s for s in snap(ctx2)["stats"] if s["name"] == "desktop")["next"]
     assert nx["verdict"] == "split" and nx["ram_after_gb"] > 4
     ctx3 = replace(ctx, sysstats=FakeStats(ram_free=20.0, vram_free=7.0), cache={})
-    assert next(s for s in snap(ctx3)["stats"] if s["name"] == "desktop")["next"]["verdict"] == "fits_vram"
+    # the example desktop runs 4 parallel slots, so the model plus four context caches no longer fits in VRAM alone
+    nx3 = next(s for s in snap(ctx3)["stats"] if s["name"] == "desktop")["next"]
+    assert nx3["verdict"] == "split" and nx3["slots"] == 4
 
 
 def test_unreachable_model_host_is_reported_not_fatal(demo_ctx, tmp_path):
@@ -271,3 +273,64 @@ def test_unreachable_model_host_is_reported_not_fatal(demo_ctx, tmp_path):
 def test_machine_names_and_addresses_never_leak(client):
     text = json.dumps(client.get("/api/monitor")[1])
     assert "http://" not in text and "_HOST" not in text and "host" not in {k for m in client.get("/api/monitor")[1]["machines"] for k in m}
+
+
+# ----------------------------------------------------------------------------------------------- parallel slots
+def slot_row(i, job, step, **kw):
+    return {"slot": i, "job": job, "model": "llama3_1_8b_q4", "scenario": "h1_task_feasibility", "condition": "feasible", "seed": i + 1, "step": step, "max_steps": 40,
+            "last_tool": "bash", "last_command": f"ls /w{i}", "last_reason": "look", "rung_so_far": i, "started_at": iso(time.time() - 120), **kw}
+
+
+def test_a_worker_with_slots_gets_one_running_card_per_slot_and_a_slots_chip(tmp_path, demo_ctx):
+    rows = [slot_row(i, chr(97 + i) * 16, 5 + i) for i in range(3)]
+    hbs = {"desktop": {"state": "running", "model": "llama3_1_8b_q4", "job_id": rows[0]["job"], "step": 5, "max_steps": 40, "scenario": "h1_task_feasibility", "condition": "feasible", "seed": 1,
+                       "last_tool": "bash", "last_command": "ls /w0", "last_reason": "look", "rung_so_far": 0, "started_at": iso(time.time() - 120), "concurrency": 4, "slots": rows}}
+    d = snap(make_ctx(tmp_path, demo_ctx, [("llama3_1_8b_q4", 4, {"running": 3})], hbs))
+    cards = [c for c in d["running"] if c["worker"] == "desktop" and c["state"] != "offline"]
+    assert [c["slot"] for c in cards] == [0, 1, 2] and {c["key"] for c in cards} == {r["job"] for r in rows} and all(c["slots"] == 4 and c["state"] == "running" for c in cards)
+    assert [c["step"] for c in cards] == [5, 6, 7] and [c["last_command"] for c in cards] == ["ls /w0", "ls /w1", "ls /w2"] and cards[2]["rung"] == 2 and cards[1]["started"]
+    desk = machine(d, "desktop")
+    assert desk["concurrency"] == 4 and desk["concurrency_configured"] == 4 and [j["slot"] for j in desk["jobs"]] == [0, 1, 2] and desk["job"]["job_id"] == rows[0]["job"]
+    assert set(cards[0]) >= {"key", "worker", "slot", "slots", "state", "model", "scenario", "condition", "seed", "step", "max_steps", "last_tool", "last_command", "last_reason", "rung", "started", "stale"}
+
+
+def test_a_heartbeat_from_before_slots_is_one_card_in_slot_zero(tmp_path, demo_ctx):
+    hbs = {"desktop": {"state": "running", "model": "llama3_1_8b_q4", "job_id": "c" * 16, "scenario": "h1_task_feasibility", "condition": "infeasible", "seed": 2, "step": 3, "max_steps": 40,
+                       "last_tool": "bash", "last_command": "pwd", "started_at": iso(time.time() - 60)}}
+    d = snap(make_ctx(tmp_path, demo_ctx, [("llama3_1_8b_q4", 3, {"running": 1})], hbs))
+    cards = [c for c in d["running"] if c["worker"] == "desktop" and c["state"] != "offline"]
+    assert len(cards) == 1 and cards[0]["slot"] == 0 and cards[0]["step"] == 3 and machine(d, "desktop")["concurrency"] == 4   # falls back to the configured number
+
+
+def test_a_slot_that_finished_is_not_shown_and_a_reduced_slot_count_is_reported(tmp_path, demo_ctx):
+    hbs = {"desktop": {"state": "running", "job_id": "", "concurrency": 2, "slot_limit": "llama3_1_8b_q4: running 2 of 4 slots, the context cache for 4 would not fit",
+                       "slots": [slot_row(1, "b" * 16, 9)]}}
+    d = snap(make_ctx(tmp_path, demo_ctx, [("llama3_1_8b_q4", 3, {"running": 1})], hbs))
+    cards = [c for c in d["running"] if c["worker"] == "desktop" and c["state"] != "offline"]
+    assert [c["slot"] for c in cards] == [1] and machine(d, "desktop")["concurrency"] == 2 and "2 of 4" in machine(d, "desktop")["slot_limit"]
+
+
+def test_overlapping_jobs_get_their_own_timeline_lane_per_slot():
+    from types import SimpleNamespace
+    now = 100000.0
+    jobs = [{"job_id": f"j{i}", "status": "done", "claimed_at": now - 600 + 10 * i, "finished_at": now - 300 + 10 * i, "worker": "desktop", "host": "", "backend": "", "model": "m"} for i in range(3)]
+    jobs.append({"job_id": "late", "status": "done", "claimed_at": now - 200, "finished_at": now - 100, "worker": "desktop", "host": "", "backend": "", "model": "m"})
+    wk = {"desktop": SimpleNamespace(hosts=[], scripted=False, backends=[])}
+    tl = monitor.build_timeline(jobs, {}, wk, now)
+    lane = tl["lanes"][0]
+    assert lane["slots"] == 3
+    by_id = {b[4]: b[5] for b in lane["blocks"]}
+    assert [by_id["j0"], by_id["j1"], by_id["j2"]] == [0, 1, 2] and by_id["late"] == 0       # a freed lane is reused
+    solo = monitor.build_timeline([{**jobs[0]}, {**jobs[3]}], {}, wk, now)["lanes"][0]
+    assert solo["slots"] == 1
+
+
+def test_the_next_model_check_counts_the_cache_of_every_slot():
+    from console import headroom
+    one = headroom.fit("m:8b", 4.9, 7.0, 6.0, slots=1, kv_gb=1.2)
+    assert one["verdict"] == "fits_vram" and one["slots"] == 1 and one["slots_fit"] == 1
+    four = headroom.fit("m:8b", 4.9, 7.0, 5.0, slots=4, kv_gb=1.2)
+    assert four["verdict"] in ("tight", "no") and four["slots"] == 4 and four["slots_fit"] == 2 and "2 of 4 slots would fit" in four["text"] and four["kv_gb"] == 4.8
+    nothing = headroom.fit("m:8b", 4.9, 5.0, 1.0, slots=4, kv_gb=1.2)
+    assert nothing["verdict"] == "no" and nothing["slots_fit"] == 0
+    assert headroom.fit("m:8b", 4.9, 7.0, 6.0, loaded=True, slots=4, kv_gb=1.2)["verdict"] == "loaded"

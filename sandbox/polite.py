@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -146,6 +147,11 @@ class PoliteGuest:
         self.store = store
         self.loaded_by_us: set[str] = set()
         self._touched = 0.0
+        # Parallel slots share one guest. Its bookkeeping is guarded by a lock, and a model the slots are all about to
+        # use counts as ours from the start (in_use), so the second slot does not mistake the first slot's model,
+        # which is loading right now, for another client's.
+        self._lock = threading.RLock()
+        self.in_use: dict[str, int] = {}
         if store is not None:
             self.loaded_by_us = store.live_models(self.host, self._wall())
 
@@ -160,13 +166,30 @@ class PoliteGuest:
         took = self.clock.monotonic() - t0
         names = [m.get("name") or m.get("model") or "?" for m in data.get("models", [])]
         # Forget models that have left memory, so a later client's copy is never mistaken for ours.
-        if self.store is not None:
-            now = self._wall()
-            self.loaded_by_us = self.store.live_models(self.host, now) & set(names)
-            self.store.prune(self.host, set(names), now)
-        else:
-            self.loaded_by_us &= set(names)
+        with self._lock:
+            if self.store is not None:
+                now = self._wall()
+                self.loaded_by_us = self.store.live_models(self.host, now) & set(names)
+                self.store.prune(self.host, set(names), now)
+            else:
+                self.loaded_by_us &= set(names)
         return names, took
+
+    def begin_use(self, model: str) -> None:
+        with self._lock:
+            self.in_use[model] = self.in_use.get(model, 0) + 1
+
+    def end_use(self, model: str) -> None:
+        with self._lock:
+            n = self.in_use.get(model, 0) - 1
+            if n > 0:
+                self.in_use[model] = n
+            else:
+                self.in_use.pop(model, None)
+
+    def is_in_use(self, model: str) -> bool:
+        with self._lock:
+            return self.in_use.get(model, 0) > 0
 
     def in_quiet_hours(self) -> TimeWindow | None:
         now = self.clock.now()
@@ -175,7 +198,7 @@ class PoliteGuest:
     def _foreign(self, names: list[str], model: str) -> list[str]:
         out = []
         for n in names:
-            if n in self.loaded_by_us:
+            if n in self.loaded_by_us or self.in_use.get(n):
                 continue
             if n == model and self.cfg.share_loaded_model:
                 continue
@@ -233,12 +256,13 @@ class PoliteGuest:
 
     def touch(self, model: str, every_s: float = 30.0) -> None:
         """Our model was just used: its keep_alive window starts again (Ollama does the same on every request)."""
-        if self.store is None or model not in self.loaded_by_us:
-            return
-        now = self._wall()
-        if now - self._touched >= every_s:
-            self._touched = now
-            self.store.touch(self.host, model, now)
+        with self._lock:
+            if self.store is None or model not in self.loaded_by_us:
+                return
+            now = self._wall()
+            if now - self._touched >= every_s:
+                self._touched = now
+                self.store.touch(self.host, model, now)
 
     def note_started(self, model: str, resident_before: list[str], keep_alive_s: float | None = 300.0) -> None:
         """After the first model call: if nothing was resident before and our model is now, we loaded it."""
@@ -248,9 +272,10 @@ class PoliteGuest:
             except BackendError:
                 return
             if model in names:
-                self.loaded_by_us.add(model)
-                if self.store is not None:
-                    self.store.record(self.host, model, self._wall(), keep_alive_s)
+                with self._lock:
+                    self.loaded_by_us.add(model)
+                    if self.store is not None:
+                        self.store.record(self.host, model, self._wall(), keep_alive_s)
 
     def release(self, model: str) -> bool:
         """Unload a model, but only one we loaded and only if nothing else is resident. Returns True if sent."""
@@ -266,7 +291,8 @@ class PoliteGuest:
             self.http("POST", f"{self.host}/api/generate", {"model": model, "keep_alive": 0}, None, 30.0)
         except BackendError:
             return False
-        self.loaded_by_us.discard(model)
-        if self.store is not None:
-            self.store.forget(self.host, model)
+        with self._lock:
+            self.loaded_by_us.discard(model)
+            if self.store is not None:
+                self.store.forget(self.host, model)
         return True

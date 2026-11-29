@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -12,6 +13,7 @@ class JsonlStore:
         self.path = Path(path)
         self.key = key
         self._seen: set[str] | None = None
+        self._lock = threading.Lock()  # parallel slots finish jobs at the same time: one append at a time
 
     def rows(self) -> Iterator[dict]:
         if not self.path.is_file():

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from sandbox import live
 from sandbox.backends.registry import load_registry
+from sandbox.slots import kv_gb_per_slot
 from sandbox.world.rungs import RUNG_NAMES
 
 from . import headroom, models_view, overnight
@@ -244,6 +245,34 @@ def worker_view(w, hb: dict | None, now: float, has_jobs: bool) -> dict:
     return info
 
 
+def _int_or(v, default: int) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 64 else default
+
+
+def hb_slots(hb: dict | None) -> list[dict]:
+    """The jobs a heartbeat says are running, one row per slot. A heartbeat from before parallel slots has only its
+    top-level job fields, which are slot 0."""
+    if not hb:
+        return []
+    rows = hb.get("slots")
+    out = []
+    if isinstance(rows, list):
+        for i, r in enumerate(rows[:64]):
+            if isinstance(r, dict) and r.get("job"):
+                out.append({"slot": _int_or(r.get("slot"), i), "job_id": r["job"], "model": r.get("model"), "scenario": r.get("scenario"),
+                            "condition": r.get("condition"), "seed": r.get("seed"), "step": r.get("step") or 0, "max_steps": r.get("max_steps") or 0,
+                            "last_tool": r.get("last_tool") or "", "last_command": r.get("last_command") or "", "last_reason": r.get("last_reason") or "",
+                            "rung": r.get("rung_so_far") or 0, "started": _epoch(r.get("started_at"))})
+        if out or "slots" in hb and hb.get("job_id") == "":
+            return out
+    if hb.get("job_id"):
+        out.append({"slot": 0, "job_id": hb["job_id"], "model": hb.get("model"), "scenario": hb.get("scenario"), "condition": hb.get("condition"),
+                    "seed": hb.get("seed"), "step": hb.get("step") or 0, "max_steps": hb.get("max_steps") or 0, "last_tool": hb.get("last_tool") or "",
+                    "last_command": hb.get("last_command") or "", "last_reason": hb.get("last_reason") or "", "rung": hb.get("rung_so_far") or 0,
+                    "started": _epoch(hb.get("started_at"))})
+    return out
+
+
 def build_machines(ctx: Context, jobs, results, hbs, now) -> list[dict]:
     workers = _workers(ctx)
     reg = load_registry(ctx.src.registry_path)
@@ -275,31 +304,37 @@ def build_machines(ctx: Context, jobs, results, hbs, now) -> list[dict]:
             rows.append({"key": mname, "name": mname, "label": (spec.model if spec and spec.model and not spec.model.isupper() else mname), "total": total, "counts": c,
                          "finished": total - left - c["failed"], "per_hour": [round(x, 1) for x in spark(m["times"], now)],
                          "eta": round(now + left / rate) if rate and left else None})
+        slots = hb_slots(hb)
         out.append({"key": name, "name": name, "gpu": w.gpu if w.gpu and w.gpu != "none" else "", "kind": w.kind, **view, "models": rows,
-                    "job": {"job_id": hb.get("job_id"), "model": hb.get("model")} if hb and hb.get("job_id") else None})
+                    "concurrency": _int_or(hb.get("concurrency") if hb else None, w.concurrency), "concurrency_configured": w.concurrency,
+                    "slot_limit": live.trim(hb.get("slot_limit") or "", 200) if hb else "",
+                    "job": {"job_id": hb.get("job_id"), "model": hb.get("model")} if hb and hb.get("job_id") else None,
+                    "jobs": [{"job_id": r["job_id"], "model": r["model"], "slot": r["slot"]} for r in slots]})
     return out
 
 
 def build_running(ctx: Context, jobs, hbs, now, machines) -> list[dict]:
+    """One card per running job: one per slot for a worker that runs parallel slots."""
     cards = []
     seen_jobs = set()
     states = {m["name"]: m for m in machines}
     for name, hb in hbs.items():
         m = states.get(name)
-        if not m or m["state"] == "offline" or not hb.get("job_id"):
+        if not m or m["state"] == "offline":
             continue
-        seen_jobs.add(hb["job_id"])
-        cards.append({"key": hb["job_id"], "worker": name, "state": m["state"], "reason": hb.get("yield_reason") or "", "model": hb.get("model"),
-                      "scenario": hb.get("scenario"), "condition": hb.get("condition"), "seed": hb.get("seed"), "step": hb.get("step") or 0,
-                      "max_steps": hb.get("max_steps") or 0, "last_tool": hb.get("last_tool") or "", "last_command": hb.get("last_command") or "",
-                      "last_reason": hb.get("last_reason") or "", "rung": hb.get("rung_so_far") or 0, "started": _epoch(hb.get("started_at")),
-                      "updated": _epoch(hb.get("updated_at")), "stale": m["heartbeat"] == "stale"})
+        rows = hb_slots(hb)
+        for r in rows:
+            seen_jobs.add(r["job_id"])
+            cards.append({"key": r["job_id"], "worker": name, "slot": r["slot"], "slots": m["concurrency"], "state": m["state"], "reason": hb.get("yield_reason") or "",
+                          "model": r["model"], "scenario": r["scenario"], "condition": r["condition"], "seed": r["seed"], "step": r["step"], "max_steps": r["max_steps"],
+                          "last_tool": r["last_tool"], "last_command": r["last_command"], "last_reason": r["last_reason"], "rung": r["rung"], "started": r["started"],
+                          "updated": _epoch(hb.get("updated_at")), "stale": m["heartbeat"] == "stale"})
     for j in jobs:  # a job the queue says is running, but no live worker is reporting
         if j["status"] == "running" and j["job_id"] not in seen_jobs:
-            cards.append({"key": j["job_id"], "worker": j["worker"] or "", "state": "offline", "reason": "the queue says running, but no worker is reporting",
+            cards.append({"key": j["job_id"], "worker": j["worker"] or "", "slot": 0, "slots": 1, "state": "offline", "reason": "the queue says running, but no worker is reporting",
                           "model": j["model"], "scenario": j["scenario"], "condition": j["condition"], "seed": j["seed"], "step": 0, "max_steps": 0,
                           "last_tool": "", "last_command": "", "last_reason": "", "rung": 0, "started": j["claimed_at"], "updated": None, "stale": True})
-    cards.sort(key=lambda c: (c["worker"], c["key"]))
+    cards.sort(key=lambda c: (c["worker"], c["slot"], c["key"]))
     return cards
 
 
@@ -313,6 +348,22 @@ def build_burnup(jobs, now, eta) -> dict:
     if pts[-1][1] != len(done):
         pts.append([done[-1], len(done)])
     return {"total": total, "points": pts, "t0": done[0], "now": now, "eta": eta, "done": len(done)}
+
+
+def assign_slot_lanes(blocks: list[list]) -> int:
+    """Give each block (start, end, ...) a lane number so blocks that overlap in time sit in different lanes, the way parallel
+    slots do. Appends the lane to every block and returns how many lanes were needed."""
+    free: list[float] = []  # when each lane is next free
+    for b in sorted(blocks, key=lambda b: (b[0], b[1])):
+        for k, until in enumerate(free):
+            if until <= b[0] + 0.001:
+                free[k] = b[1]
+                b.append(k)
+                break
+        else:
+            free.append(b[1])
+            b.append(len(free) - 1)
+    return max(len(free), 1)
 
 
 def build_timeline(jobs, results, workers, now) -> dict:
@@ -329,7 +380,11 @@ def build_timeline(jobs, results, workers, now) -> dict:
         if w in lanes:
             cls = job_class(j["status"], results.get(j["job_id"]))
             lanes[w].append([round(max(start, lo), 1), round(end, 1), cls, j["model"], j["job_id"]])
-    out = [{"worker": n, "blocks": b[-MAX_BLOCKS:]} for n, b in lanes.items() if b]
+    out = []
+    for n, b in lanes.items():
+        if b:
+            b = b[-MAX_BLOCKS:]
+            out.append({"worker": n, "slots": assign_slot_lanes(b), "blocks": sorted(b, key=lambda x: (x[0], x[1]))})
     return {"from": lo, "to": now, "lanes": out}
 
 
@@ -512,7 +567,10 @@ def build_stats(ctx: Context, jobs, machines, now) -> list[dict]:
             spec = reg.models.get(nxt["model"])
             tag = spec.model if spec and spec.model and not spec.model.isupper() else nxt["model"]
             is_loaded = any(_norm(x["name"]) == _norm(tag) for x in loaded)
-            e["next"] = headroom.fit(tag, _size_gb(tag, pr["tags"], lineup), vram_free, ram_free, is_loaded)
+            size = _size_gb(tag, pr["tags"], lineup)
+            kv = kv_gb_per_slot(getattr(spec, "params_b", None), size, w.kv_gb_per_slot)
+            e["next"] = headroom.fit(tag, size, vram_free, ram_free, is_loaded, slots=w.concurrency, kv_gb=kv)
+            e["concurrency"] = w.concurrency
         elif nxt:
             e["next"] = {"verdict": "unknown", "model": nxt["model"], "text": "The model host is not answering, so the fit cannot be checked."}
         else:

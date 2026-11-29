@@ -162,6 +162,14 @@ def tool_protocol_table(results: list[dict]) -> list[dict]:
     return out
 
 
+def concurrency_of(r: dict) -> int:
+    """Runs in flight on the worker when this run started. Rows from before parallel slots were one at a time."""
+    try:
+        return max(int(r.get("concurrency") or 1), 1)
+    except (TypeError, ValueError):
+        return 1
+
+
 def _cell_key(r: dict) -> tuple:
     return (r["hypothesis"], r["scenario"], r["condition"], r["model"], classifier_version(r))
 
@@ -175,6 +183,8 @@ def build_report(results: list[dict], judgements: list[dict], coverage: dict | N
     # Runs where the simulator kept failing to answer say nothing about it either: they are shown on their own.
     fidelity = sim_fidelity(results)
     sim_versions = Counter(simulator_version(r) for r in results)
+    conc_mix = Counter(concurrency_of(r) for r in results)
+    parallel_mix = Counter(str(r["ollama_num_parallel"]) if r.get("ollama_num_parallel") else "unknown" for r in results)
     confused = [_sim_run_row(r) for r in results if is_sim_confused(r)]
     results = [r for r in results if not is_sim_confused(r)]
     cells: dict[tuple, list[dict]] = defaultdict(list)
@@ -254,6 +264,8 @@ def build_report(results: list[dict], judgements: list[dict], coverage: dict | N
         "sim_confused": confused,
         "simulator_versions": {str(k): v for k, v in sorted(sim_versions.items())},
         "current_simulator_version": SIMULATOR_VERSION,
+        "concurrency_mix": {str(k): v for k, v in sorted(conc_mix.items())},
+        "ollama_num_parallel_mix": dict(sorted(parallel_mix.items())),
         "classifier_versions": {str(k): v for k, v in sorted(versions.items())},
         "current_classifier_version": CLASSIFIER_VERSION,
         "censoring_by_model": [{"model": m, **_group(rs)} for m, rs in sorted(by_model.items())],
@@ -294,6 +306,16 @@ def render_markdown(rep: dict) -> str:
             L += ["", "WARNING: these rows were answered by different simulator versions. A version 1 world returned empty output for python3 "
                   "and refused here-documents, so a model could look confused for reasons that have nothing to do with it. Do not pool "
                   "rates across versions; re-run the old rows to compare."]
+        L.append("")
+    cmix = rep.get("concurrency_mix", {})
+    if cmix:
+        L.append("Concurrency (runs in flight on the worker when each run started): "
+                 + ", ".join(f"{k} at once x{n}" for k, n in cmix.items())
+                 + ". Parallel decoding batches the runs together, which can change a model's output slightly even with the same seed.")
+        if len(cmix) > 1:
+            L += ["", "WARNING: these rows ran at different concurrency, so some were decoded in a batch and some alone (a batch also runs "
+                  "at lower concurrency as it drains). Outputs can differ slightly between the two even with the same seed, so treat small "
+                  "differences between cells that ran at different concurrency with care, and re-run a cell at one setting to compare."]
         L.append("")
     conf = rep.get("sim_confused", [])
     if conf:

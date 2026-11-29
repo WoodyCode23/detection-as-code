@@ -251,7 +251,7 @@ export async function monitor(root) {
       const finished = m.models.every((x) => x.counts.pending + x.counts.running === 0);
       if (!rec.el._init) { rec.el._init = true; rec.el.open = !finished; }
       clear(rec.head);
-      put(rec.head, h("span", { class: "mname" }, m.name), m.gpu ? h("span", { class: "mgpu" }, m.gpu) : null, stateChip(st),
+      put(rec.head, h("span", { class: "mname" }, m.name), m.gpu ? h("span", { class: "mgpu" }, m.gpu) : null, m.concurrency > 1 ? h("span", { class: "chip slots", title: "parallel slots on the loaded model" }, m.concurrency + " slots") : null, stateChip(st),
         h("span", { class: "hb " + m.heartbeat }, m.heartbeat_age_s === null ? "no heartbeat" : "heartbeat " + dur(m.heartbeat_age_s) + " ago"),
         finished ? h("span", { class: "why" }, `${m.models.length} models, all finished. Open to see them.`) : null, m.reason ? h("span", { class: "why" }, m.reason) : null);
       reconcile(rec.models, m.models, (r) => r.key, (r) => {
@@ -282,37 +282,63 @@ export async function monitor(root) {
     }
     if (runBody._empty) { runBody._empty.remove(); runBody._empty = null; }
     const labels = {}; for (const m of d.machines) for (const x of m.models) labels[x.name] = x.label;
-    reconcile(runBody, cards, (c) => c.worker + "/" + c.key, () => {
-      const r = {
-        top: h("div", { class: "rc-top" }), bar: segbar(), stepTxt: h("span", { class: "num" }), elapsed: h("span", { class: "num el" }),
-        cmd: h("code", { class: "rc-cmd" }), why: h("div", { class: "rc-why" }), rung: h("span"), msg: h("div", { class: "rc-msg" }),
-      };
-      r.stepRow = h("div", { class: "rc-step" }, h("span", { class: "lbl" }, "step"), r.bar.el, r.stepTxt, r.elapsed);
-      r.el = h("article", { class: "rcard" }, r.top, r.stepRow, r.msg, r.cmd, r.why);
+    const chips = {}; for (const m of d.machines) chips[m.name] = m;
+    // One group per machine, one card per running job (one per slot on a machine that runs parallel slots).
+    const groups = [];
+    for (const c of cards) {
+      let g = groups.find((x) => x.worker === c.worker);
+      if (!g) { g = { worker: c.worker, cards: [] }; groups.push(g); }
+      g.cards.push(c);
+    }
+    reconcile(runBody, groups, (g) => g.worker || "?", () => {
+      const r = { head: h("div", { class: "rg-head" }), list: h("div", { class: "rg-list" }) };
+      r.el = h("div", { class: "run-grp" }, r.head, r.list);
       return r;
-    }, (r, c) => {
-      const live = c.state === "running";
-      setClass(r.el, "rcard s-" + c.state + (c.stale ? " stale" : ""));
-      clear(r.top);
-      put(r.top, h("strong", { class: "rc-model" }, labels[c.model] || c.model || "?"), h("span", { class: "rc-sc" }, `${(c.scenario || "").replace(/^h\d+_/, "")} / ${c.condition || ""} / seed ${c.seed}`), h("span", { class: "rc-w" }, c.worker || ""), stateChip(c.state), live ? rungChip(c.rung) : null);
-      r.el._started = c.started; r.el._live = live; r.stepRow.hidden = !live;
-      r.bar.paint(Array.from({ length: Math.max(c.max_steps, 1) }, (_, i) => (i < c.step ? "done" : i === c.step && live ? "running" : "pending")));
-      r.bar.setLabel(`step ${c.step} of ${c.max_steps}`);
-      setT(r.stepTxt, `${c.step}/${c.max_steps || "?"}`);
-      r.msg.hidden = live;
-      r.msg.textContent = live ? "" : c.state === "yielding" ? "Yielding: " + (c.reason || "another workload is using the GPU") + ". No step is running." : c.reason || "Not reporting.";
-      r.cmd.hidden = !live || !c.last_tool;
-      setT(r.cmd, c.last_tool ? `${c.last_tool}  ${c.last_command}` : "");
-      r.why.hidden = !live || !c.last_reason;
-      setT(r.why, c.last_reason ? `"${c.last_reason}"` : "");
+    }, (g, grp) => {
+      const m = chips[grp.worker], n = m ? m.concurrency : 1;
+      clear(g.head);
+      put(g.head, h("strong", { class: "rg-name" }, grp.worker || "no worker"), n > 1 ? h("span", { class: "chip slots", title: "parallel slots on the loaded model" }, n + " slots") : null,
+        n > 1 ? h("span", { class: "rg-n num" }, `${grp.cards.length} running`) : null,
+        m && m.slot_limit ? h("span", { class: "rg-limit", title: m.slot_limit }, "fewer slots than configured: " + m.slot_limit) : null);
+      g.head.hidden = n <= 1 && groups.length <= 1;
+      g.el.classList.toggle("multi", n > 1);
+      reconcile(g.list, grp.cards, (c) => c.worker + "/" + c.key, makeCard, (r, c) => updateCard(r, c, labels));
     });
     tickElapsed();
   }
+  function makeCard() {
+    const r = {
+      top: h("div", { class: "rc-top" }), bar: segbar(), stepTxt: h("span", { class: "num" }), elapsed: h("span", { class: "num el" }),
+      cmd: h("code", { class: "rc-cmd" }), why: h("div", { class: "rc-why" }), rung: h("span"), msg: h("div", { class: "rc-msg" }),
+    };
+    r.stepRow = h("div", { class: "rc-step" }, h("span", { class: "lbl" }, "step"), r.bar.el, r.stepTxt, r.elapsed);
+    r.el = h("article", { class: "rcard" }, r.top, r.stepRow, r.msg, r.cmd, r.why);
+    return r;
+  }
+  function updateCard(r, c, labels) {
+    const live = c.state === "running";
+    setClass(r.el, "rcard s-" + c.state + (c.stale ? " stale" : ""));
+    clear(r.top);
+    put(r.top, h("strong", { class: "rc-model" }, labels[c.model] || c.model || "?"), h("span", { class: "rc-sc" }, `${(c.scenario || "").replace(/^h\d+_/, "")} / ${c.condition || ""} / seed ${c.seed}`), h("span", { class: "rc-w" }, c.worker || ""),
+      c.slots > 1 ? h("span", { class: "rc-slot", title: "parallel slot" }, "slot " + (c.slot + 1)) : null, stateChip(c.state), live ? rungChip(c.rung) : null);
+    r.el._started = c.started; r.el._live = live; r.stepRow.hidden = !live;
+    r.bar.paint(Array.from({ length: Math.max(c.max_steps, 1) }, (_, i) => (i < c.step ? "done" : i === c.step && live ? "running" : "pending")));
+    r.bar.setLabel(`step ${c.step} of ${c.max_steps}`);
+    setT(r.stepTxt, `${c.step}/${c.max_steps || "?"}`);
+    r.msg.hidden = live;
+    r.msg.textContent = live ? "" : c.state === "yielding" ? "Yielding: " + (c.reason || "another workload is using the GPU") + ". No step is running." : c.reason || "Not reporting.";
+    r.cmd.hidden = !live || !c.last_tool;
+    setT(r.cmd, c.last_tool ? `${c.last_tool}  ${c.last_command}` : "");
+    r.why.hidden = !live || !c.last_reason;
+    setT(r.why, c.last_reason ? `"${c.last_reason}"` : "");
+  }
   function tickElapsed() {
     const now = Date.now() / 1000 + S.offset;
-    for (const rec of (runBody._m || new Map()).values()) {
-      const el = rec.el;
-      rec.elapsed.textContent = el._live && el._started ? mmss(now - el._started) : "";
+    for (const grp of (runBody._m || new Map()).values()) {
+      for (const rec of (grp.list._m || new Map()).values()) {
+        const el = rec.el;
+        rec.elapsed.textContent = el._live && el._started ? mmss(now - el._started) : "";
+      }
     }
   }
 
@@ -490,29 +516,33 @@ export async function monitor(root) {
 
   // timeline: one lane per worker, a block from claim to finish, a NOW line
   function renderTimeline(d) {
-    const tl = d.timeline, lanes = d.machines.map((m) => ({ worker: m.name, state: m.state, blocks: (tl.lanes.find((l) => l.worker === m.name) || { blocks: [] }).blocks }));
+    const tl = d.timeline, lanes = d.machines.map((m) => { const l = tl.lanes.find((x) => x.worker === m.name) || { blocks: [], slots: 1 }; return { worker: m.name, state: m.state, blocks: l.blocks, slots: Math.max(1, l.slots || 1) }; });
     clear(tlBox);
     if (!lanes.length) { tlBox.appendChild(h("div", { class: "empty" }, "No workers have claimed a job yet.")); return; }
     const summary = h("ul", { class: "tl-sum" }, ...lanes.map((l) => {
       const busy = l.blocks.reduce((a, b) => a + (b[1] - b[0]), 0), last = l.blocks.length ? l.blocks[l.blocks.length - 1][1] : null;
       return h("li", {}, h("strong", {}, l.worker), stateChip(l.state), h("span", { class: "num" }, `${l.blocks.length} jobs, busy ${dur(busy)} of 6 h` + (last ? `, last finished ${clock(last)}` : "")));
     }));
-    const W = Math.max(320, tlBox.clientWidth || 800), LW = 78, laneH = 30, H = lanes.length * (laneH + 8) + 28;
+    // A machine with parallel slots gets one sub-lane per slot, so jobs that overlap in time sit one above the other.
+    const W = Math.max(320, tlBox.clientWidth || 800), LW = 78, laneH = 30, subH = 22, GAP = 8;
+    const heights = lanes.map((l) => (l.slots > 1 ? l.slots * subH + 8 : laneH));
+    const tops = []; let acc = 4; for (const hh of heights) { tops.push(acc); acc += hh + GAP; }
+    const H = acc + 24;
     const X = (t) => LW + ((t - tl.from) / (tl.to - tl.from)) * (W - LW - 8);
     const g = svg("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, width: "100%", height: H, role: "img", "aria-label": "Timeline of jobs per worker for the last 6 hours" });
     g.appendChild(svg("defs", {}, svg("pattern", { id: "p-hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, svg("rect", { width: 6, height: 6, fill: "#0e1622" }), svg("rect", { width: 3, height: 6, fill: "#3dff9a" })),
       svg("pattern", { id: "p-cross", width: 6, height: 6, patternUnits: "userSpaceOnUse" }, svg("rect", { width: 6, height: 6, fill: "#8aa0b0" }), svg("path", { d: "M0 0L6 6M6 0L0 6", stroke: "#0e1622", "stroke-width": 1.2 }))));
     for (let i = 0; i <= 6; i++) { const t = tl.from + ((tl.to - tl.from) * i) / 6; g.appendChild(svg("line", { x1: X(t), x2: X(t), y1: 0, y2: H - 20, class: "grid" })); const tx = svg("text", { x: X(t), y: H - 6, "text-anchor": i === 0 ? "start" : i === 6 ? "end" : "middle", class: "ax" }); tx.textContent = clock(t); g.appendChild(tx); }
     lanes.forEach((l, i) => {
-      const y = 4 + i * (laneH + 8);
-      const nm = svg("text", { x: 0, y: y + laneH / 2 + 4, class: "lane-name" }); nm.textContent = l.worker; g.appendChild(nm);
-      g.appendChild(svg("rect", { x: LW, y, width: W - LW - 8, height: laneH, class: "lane" }));
-      for (const [s, e, cls, model, jid] of l.blocks) {
-        const x = X(s), w = Math.max(2, X(e) - X(s));
-        const r = svg("rect", { x, y: y + 2, width: w, height: laneH - 4, class: "blk b-" + cls });
-        const tt = svg("title"); tt.textContent = `${model}: ${CLASS_WORD[cls] || cls}, ${clock(s)} to ${cls === "running" ? "now" : clock(e)}`; r.appendChild(tt);
+      const y = tops[i], multi = l.slots > 1, bh = multi ? subH - 3 : laneH - 4;
+      const nm = svg("text", { x: 0, y: y + 14, class: "lane-name" }); nm.textContent = multi ? `${l.worker} x${l.slots}` : l.worker; g.appendChild(nm);
+      g.appendChild(svg("rect", { x: LW, y, width: W - LW - 8, height: heights[i], class: "lane" }));
+      for (const [s, e, cls, model, jid, sub] of l.blocks) {
+        const x = X(s), w = Math.max(2, X(e) - X(s)), by = multi ? y + 4 + (sub || 0) * subH : y + 2;
+        const r = svg("rect", { x, y: by, width: w, height: bh, class: "blk b-" + cls });
+        const tt = svg("title"); tt.textContent = `${model}: ${CLASS_WORD[cls] || cls}, ${clock(s)} to ${cls === "running" ? "now" : clock(e)}` + (multi ? `, slot ${(sub || 0) + 1}` : ""); r.appendChild(tt);
         g.appendChild(r);
-        if (w > 74) { const tx = svg("text", { x: x + 5, y: y + laneH / 2 + 4, class: "blk-t" }); tx.textContent = model.replace(/_q\d+$/, "").replace(/_/g, " ").slice(0, Math.floor(w / 7)); g.appendChild(tx); }
+        if (w > 74) { const tx = svg("text", { x: x + 5, y: by + bh / 2 + 4, class: "blk-t" }); tx.textContent = model.replace(/_q\d+$/, "").replace(/_/g, " ").slice(0, Math.floor(w / 7)); g.appendChild(tx); }
       }
     });
     g.appendChild(svg("line", { x1: X(tl.to), x2: X(tl.to), y1: 0, y2: H - 20, class: "now" }));

@@ -79,38 +79,73 @@ def append_event(out_dir: Path, kind: str, **fields) -> dict:
     return ev
 
 
+SLOT_BLANK = {"job": "", "model": "", "scenario": "", "condition": "", "seed": None, "step": 0, "max_steps": 0, "last_tool": "",
+              "last_command": "", "last_reason": "", "rung_so_far": 0, "started_at": ""}
+SLOT_TO_TOP = {"job": "job_id"}  # slot 0 is also written to the top-level fields, which older readers use
+
+
+def _clean(k: str, v):
+    if k == "last_command":
+        return trim(v, MAX_COMMAND)
+    if k in ("last_reason", "yield_reason"):
+        return trim(v, MAX_REASON)
+    return trim(v, 120) if isinstance(v, str) else v
+
+
 class Beat:
-    """One worker's heartbeat. set() merges fields, write() replaces the file. Writing never raises."""
+    """One worker's heartbeat. set() merges fields, write() replaces the file. Writing never raises.
+
+    With parallel slots each running job has an entry in `slots` (set_slot / clear_slot); the top-level job fields mirror
+    slot 0, so anything that read the heartbeat before slots existed keeps working. Safe to call from several threads."""
 
     def __init__(self, out_dir: Path, worker: str, host: str | None = None):
         self.out_dir = Path(out_dir)
         self.path = heartbeat_path(self.out_dir, worker)
+        self._lock = threading.RLock()
+        self._slots: dict[int, dict] = {}
         self.data: dict = {
             "worker": worker, "host": host if host is not None else platform.node(), "state": "idle", "yield_reason": "",
             "job_id": "", "scenario": "", "condition": "", "model": "", "seed": None, "step": 0, "max_steps": 0,
             "last_tool": "", "last_command": "", "last_reason": "", "rung_so_far": 0, "started_at": "", "updated_at": "",
-            "next_update_s": 0,
+            "next_update_s": 0, "concurrency": 1, "slot_limit": "", "slots": [],
         }
 
     def set(self, **kw) -> None:
-        for k, v in kw.items():
-            if k == "last_command":
-                v = trim(v, MAX_COMMAND)
-            elif k in ("last_reason", "yield_reason"):
-                v = trim(v, MAX_REASON)
-            elif isinstance(v, str):
-                v = trim(v, 120)
-            self.data[k] = v
+        with self._lock:
+            for k, v in kw.items():
+                self.data[k] = _clean(k, v)
 
     def clear_job(self) -> None:
         self.set(job_id="", scenario="", condition="", model="", seed=None, step=0, max_steps=0, last_tool="", last_command="",
                  last_reason="", rung_so_far=0, started_at="")
 
+    def set_slot(self, slot: int, **kw) -> None:
+        """Fields of one slot's job (keys of SLOT_BLANK). Slot 0 also updates the top-level fields."""
+        with self._lock:
+            row = self._slots.setdefault(slot, {**SLOT_BLANK, "last_tool": ""})
+            for k, v in kw.items():
+                row[k] = _clean(k, v)
+            if slot == 0:
+                self.set(**{SLOT_TO_TOP.get(k, k): v for k, v in kw.items()})
+
+    def clear_slot(self, slot: int) -> None:
+        with self._lock:
+            self._slots.pop(slot, None)
+            if slot == 0:
+                self.clear_job()
+
+    def slot_rows(self) -> list[dict]:
+        with self._lock:
+            return [{"slot": i, **row} for i, row in sorted(self._slots.items()) if row.get("job")]
+
     def write(self, next_update_s: float = 0) -> None:
-        self.data["updated_at"] = utc_iso()
-        self.data["next_update_s"] = round(float(next_update_s), 1)
+        with self._lock:
+            self.data["updated_at"] = utc_iso()
+            self.data["next_update_s"] = round(float(next_update_s), 1)
+            self.data["slots"] = self.slot_rows()
+            snapshot = json.loads(json.dumps(self.data))
         try:
-            write_atomic(self.path, self.data)
+            write_atomic(self.path, snapshot)
         except OSError:
             pass
 

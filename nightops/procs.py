@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -26,6 +27,8 @@ from pathlib import Path
 
 from . import safety
 from .common import GUID_RE, HHMM_RE, WORKER_RE
+
+CONC_RE = re.compile(r"^[1-8]$")
 
 # Windows built-in power plans. Others are only usable if listed in config power.extra_guids, or if they are the
 # plan that was active when the night started (read back from powercfg itself, so it can be restored).
@@ -40,10 +43,13 @@ PY = "<python>"
 WORKER = "<worker>"
 HHMM = "<hh:mm>"
 GUID = "<guid>"
+CONC = "<int 1..8>"      # parallel slots: one digit, 1 to 8
 
 TEMPLATES: tuple[tuple[str, ...], ...] = (
     (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--until", HHMM),
     (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--spare"),
+    (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--until", HHMM, "--concurrency", CONC),
+    (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--spare", "--concurrency", CONC),
     (PY, "-m", "sandbox", "grade", "--judge", "scripted"),
     (PY, "-m", "sandbox", "telemetry"),
     (PY, "-m", "sandbox", "coverage"),
@@ -64,6 +70,17 @@ POST_STEPS = {
 
 
 APP = "<allowlisted app>"     # not a TEMPLATES entry: handled by Launcher.check_app (any number of recorded arguments)
+
+
+def _conc_args(concurrency) -> list[str]:
+    """--concurrency N for a worker that runs parallel slots; nothing for one slot (the worker's own config applies)."""
+    if concurrency is None:
+        return []
+    if isinstance(concurrency, bool) or not isinstance(concurrency, int) or not 1 <= concurrency <= 8:
+        raise LaunchRejected("concurrency must be a whole number from 1 to 8")
+    if concurrency == 1:
+        return []
+    return ["--concurrency", str(concurrency)]
 
 
 class LaunchRejected(ValueError):
@@ -150,14 +167,16 @@ class Launcher:
             return bool(HHMM_RE.match(value))
         if slot == GUID:
             return value in self.guids
+        if slot == CONC:
+            return bool(CONC_RE.match(value))
         return slot == value
 
     # -- builders (the only way callers get an argv) --------------------------------------------------
-    def argv_worker(self, name: str, until: str) -> list[str]:
-        return self._ok([self.python, "-m", "sandbox", "worker", "--name", name, "--follow", "--until", until])
+    def argv_worker(self, name: str, until: str, concurrency: int | None = None) -> list[str]:
+        return self._ok([self.python, "-m", "sandbox", "worker", "--name", name, "--follow", "--until", until, *_conc_args(concurrency)])
 
-    def argv_spare_worker(self, name: str) -> list[str]:
-        return self._ok([self.python, "-m", "sandbox", "worker", "--name", name, "--follow", "--spare"])
+    def argv_spare_worker(self, name: str, concurrency: int | None = None) -> list[str]:
+        return self._ok([self.python, "-m", "sandbox", "worker", "--name", name, "--follow", "--spare", *_conc_args(concurrency)])
 
     def argv_post(self, step: str) -> list[str]:
         if step not in POST_STEPS:
@@ -192,8 +211,8 @@ class Launcher:
                         cwd=workdir, creationflags=flags, close_fds=True)
         return p.pid
 
-    def start_worker(self, name: str, until: str | None = None, spare: bool = False) -> WorkerProc:
-        argv = self.argv_spare_worker(name) if spare else self.argv_worker(name, until or "")
+    def start_worker(self, name: str, until: str | None = None, spare: bool = False, concurrency: int | None = None) -> WorkerProc:
+        argv = self.argv_spare_worker(name, concurrency) if spare else self.argv_worker(name, until or "", concurrency)
         log = None
         if self.log_dir:
             self.log_dir.mkdir(parents=True, exist_ok=True)

@@ -173,6 +173,8 @@ def rig(tmp_path, plans_dir, cfg, night_start):
     clock = FakeClock(night_start)
     settings = dataclasses.replace(load_settings(WORKERS_EXAMPLE), queue=tmp_path / "sandbox-out" / "queue.db",
                                    results=tmp_path / "sandbox-out" / "results.jsonl", transcripts=tmp_path / "t")
+    # These tests describe one-run-at-a-time machines; the example's parallel desktop has its own tests (test_nightops_slots.py).
+    settings.workers = {n: dataclasses.replace(w, concurrency=1, throughput_factor=1.0, ollama_num_parallel=None) for n, w in settings.workers.items()}
     registry = load_registry(EXAMPLE_PATH)
     registry.hosts.update(HOSTS)
     http = make_http(ALL_TAGS)

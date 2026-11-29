@@ -20,6 +20,7 @@ workers:
     gpu: "RTX 3060 Laptop"
     vram_gb: 6                         # optional: lets the console show VRAM headroom for a machine it cannot read directly
     hosts: [laptop]
+    concurrency: 1                     # one run at a time: this GPU is shared and its Ollama is not set up for parallel slots
     polite:
       quiet_hours: ["07:00-22:00"]     # no runs in these windows; list several if needed
       poll_seconds: 30                 # wait between checks while yielding
@@ -38,6 +39,14 @@ workers:
     hosts: [desktop]
     window: "23:00-07:00"
     cooldown_seconds: 5
+    # Parallel slots: this many agent runs at once against the one loaded model. Start that Ollama with
+    # OLLAMA_NUM_PARALLEL=4 (and OLLAMA_FLASH_ATTENTION=1, OLLAMA_KV_CACHE_TYPE=q8_0) so the slots really exist; see
+    # docs/sandbox-sims.md, "Parallel slots". Ollama cannot report that setting, so it is written down here and recorded
+    # in every result row. A worker never runs two different models at once; the slots drain before the next model.
+    concurrency: 4
+    ollama_num_parallel: 4
+    # kv_gb_per_slot: 0.8              # context cache GB per slot; left out, it is estimated (0.15 GB per billion parameters)
+    throughput_factor: 1.5             # one batch of 4 finished 1.5x faster than 4 one at a time (measured); nightops sizes the night with it
 
   # Claude models through the Claude Code CLI (a subscription). Runs only claude_code jobs, within the budget above.
   subscription:
