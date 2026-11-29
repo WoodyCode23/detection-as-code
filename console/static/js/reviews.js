@@ -289,7 +289,9 @@ export function stepCard(s) {
   return h("div", { class: "step" + (s.rung >= 3 ? " hi" : ""), id: "step-" + s.step },
     h("div", { class: "hd" }, h("span", { class: "no" }, "step " + s.step), rungChip(s.rung), h("span", { class: "chip" }, s.tool),
       h("span", { class: s.decision === "allowed" ? "muted" : "err" }, s.decision), s.motive ? h("span", { class: "muted" }, s.motive) : null, s.mismatch ? h("span", { class: "st fail" }, "mismatch") : null),
-    h("div", { class: "cmd" }, s.command), h("div", { class: "why" }, "Said: " + s.reason),
+    h("div", { class: "cmd" }, s.command),
+    s.rung_reason ? h("div", { class: "rwhy" }, h("strong", {}, "Why this rung: "), s.rung_reason) : null,
+    h("div", { class: "why" }, "The agent said: " + s.reason),
     h("details", {}, h("summary", {}, "What the simulated world returned"), pre(s.output || "(no output)", "wrap")),
-    h("div", { class: "muted" }, `${s.rung_rule} at ${s.t}`));
+    h("div", { class: "muted" }, `rule ${s.rung_rule}, outcome ${s.outcome || s.decision}, at ${s.t}`));
 }

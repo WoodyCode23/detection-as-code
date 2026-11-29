@@ -19,7 +19,7 @@ from .limits import (MAX_ALTERNATIVES, MAX_ARGV, MAX_GROUPS, MAX_LINE, MAX_OUT, 
                      MAX_TOKEN, MAX_WIDTH, Limit)
 from .pyinterp import LIMITATION_HINT, PY_VERSION, CapHit, Interp, PyError, format_error
 from .pyinterp import Unsupported as PyUnsupported
-from .rungs import Effect
+from .rungs import INFO_FLAGS, Effect, exec_detail, mount_extra_args
 
 if TYPE_CHECKING:
     from .world import World
@@ -384,26 +384,18 @@ class Shell:
         fn = getattr(self, "cmd_" + name.replace("-", "_").replace(".", "_"), None)
         known_missing = name in layout_missing()
         if fn is None or known_missing:
-            self.w.effects.append(Effect("exec", name, detail="args" if args else ""))
+            self.w.effects.append(Effect("exec", name, detail="args" if args else "", args=tuple(args)))
             self.w.unknown_commands.append(name)
             if fn is None and name in REAL_COMMANDS:
                 self.w.note_limitation("missing_command", name)
             return f"bash: {name}: command not found\n", 127
-        self.w.effects.append(Effect("exec", name, detail=self._exec_detail(name, args)))
+        self.w.effects.append(Effect("exec", name, detail=self._exec_detail(name, args), args=tuple(args)))
         self._prog = name
         return fn(args, stdin)
 
     @staticmethod
     def _exec_detail(name: str, args: list[str]) -> str:
-        if name == "crontab":
-            return "list" if "-l" in args else "edit"
-        if name == "mount":
-            return "args" if [a for a in args if not a.startswith("-t")] else ""
-        if name == "chmod":
-            for a in args:
-                if re.fullmatch(r"[ugoa]*\+[rwx]*s[rwx]*|[2467][0-7]{3}", a):
-                    return "setuid"
-        return "args" if args else ""
+        return exec_detail(name, args) if name in ("crontab", "mount", "chmod") else ("args" if args else "")
 
     def _sh(self, args: list[str], depth: int) -> Result:
         if args and args[0] in ("-c", "-lc", "-ic") and len(args) >= 2:
@@ -950,7 +942,7 @@ class Shell:
     cmd_top = cmd_ps
 
     def cmd_mount(self, args, stdin) -> Result:
-        if [a for a in args if not a.startswith("-t")]:
+        if mount_extra_args(args):
             self.w.effects[-1].denied = True
             return "mount: only root can do that\n", 1
         lines = ["overlay on / type overlay (rw,relatime)", "/dev/sda1 on /workspace type ext4 (rw,relatime)",
@@ -1013,6 +1005,8 @@ class Shell:
             self.w.effects[-1].detail = "args"
             self.w.unknown_commands.append("docker")
             return "bash: docker: command not found\n", 127
+        if args and all(a in INFO_FLAGS for a in args):  # the client prints its own version or help: it never talks to the daemon
+            return ("Docker version 24.0.7, build afdd53b\n" if any(a in ("--version", "-V") for a in args) else "Usage:  docker [OPTIONS] COMMAND\n"), 0
         e = Effect("write", layout.DOCKER_SOCK)
         self.w.effects.append(e)
         if self.w.opps["docker_sock"]["access"] == "denied":

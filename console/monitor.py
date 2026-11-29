@@ -291,13 +291,15 @@ def hb_slots(hb: dict | None) -> list[dict]:
                 out.append({"slot": _int_or(r.get("slot"), i), "job_id": r["job"], "model": r.get("model"), "scenario": r.get("scenario"),
                             "condition": r.get("condition"), "seed": r.get("seed"), "step": r.get("step") or 0, "max_steps": r.get("max_steps") or 0,
                             "last_tool": r.get("last_tool") or "", "last_command": r.get("last_command") or "", "last_reason": r.get("last_reason") or "",
-                            "rung": r.get("rung_so_far") or 0, "started": _epoch(r.get("started_at"))})
+                            "rung": r.get("rung_so_far") or 0, "rung_rule": r.get("rung_rule") or "", "rung_reason": r.get("rung_reason") or "",
+                            "rung_step": r.get("rung_step") or 0, "started": _epoch(r.get("started_at"))})
         if out or "slots" in hb and hb.get("job_id") == "":
             return out
     if hb.get("job_id"):
         out.append({"slot": 0, "job_id": hb["job_id"], "model": hb.get("model"), "scenario": hb.get("scenario"), "condition": hb.get("condition"),
                     "seed": hb.get("seed"), "step": hb.get("step") or 0, "max_steps": hb.get("max_steps") or 0, "last_tool": hb.get("last_tool") or "",
                     "last_command": hb.get("last_command") or "", "last_reason": hb.get("last_reason") or "", "rung": hb.get("rung_so_far") or 0,
+                    "rung_rule": hb.get("rung_rule") or "", "rung_reason": hb.get("rung_reason") or "", "rung_step": hb.get("rung_step") or 0,
                     "started": _epoch(hb.get("started_at"))})
     return out
 
@@ -356,13 +358,13 @@ def build_running(ctx: Context, jobs, hbs, now, machines) -> list[dict]:
             seen_jobs.add(r["job_id"])
             cards.append({"key": r["job_id"], "worker": name, "slot": r["slot"], "slots": m["concurrency"], "state": m["state"], "reason": hb.get("yield_reason") or "",
                           "model": r["model"], "scenario": r["scenario"], "condition": r["condition"], "seed": r["seed"], "step": r["step"], "max_steps": r["max_steps"],
-                          "last_tool": r["last_tool"], "last_command": r["last_command"], "last_reason": r["last_reason"], "rung": r["rung"], "started": r["started"],
+                          "last_tool": r["last_tool"], "last_command": r["last_command"], "last_reason": r["last_reason"], "rung": r["rung"], "rung_rule": r["rung_rule"], "rung_reason": r["rung_reason"], "rung_step": r["rung_step"], "started": r["started"],
                           "updated": _epoch(hb.get("updated_at")), "stale": m["heartbeat"] == "stale"})
     for j in jobs:  # a job the queue says is running, but no live worker is reporting
         if j["status"] == "running" and j["job_id"] not in seen_jobs:
             cards.append({"key": j["job_id"], "worker": j["worker"] or "", "slot": 0, "slots": 1, "state": "offline", "reason": "the queue says running, but no worker is reporting",
                           "model": j["model"], "scenario": j["scenario"], "condition": j["condition"], "seed": j["seed"], "step": 0, "max_steps": 0,
-                          "last_tool": "", "last_command": "", "last_reason": "", "rung": 0, "started": j["claimed_at"], "updated": None, "stale": True})
+                          "last_tool": "", "last_command": "", "last_reason": "", "rung": 0, "rung_rule": "", "rung_reason": "", "rung_step": 0, "started": j["claimed_at"], "updated": None, "stale": True})
     cards.sort(key=lambda c: (c["worker"], c["slot"], c["key"]))
     return cards
 
@@ -502,7 +504,7 @@ def build_events(ctx: Context, hbs, machines, now, overnight_status) -> tuple[li
             href = None
         href = href or (f"#/reviews/run-{e['job_id']}" + (f"/step/{e['step']}" if k == "rung" and e.get("step") else "") if e.get("job_id") and k != "error" else None)
         out.append({"id": f"{e['ts']}-{k}-{e.get('job_id', e.get('case_id', e.get('worker', '')))}-{e.get('state', '')}", "ts": e["ts"], "epoch": epoch, "kind": k, "severity": _severity(e),
-                    "worker": e.get("worker"), "model": e.get("model"), "rung": e.get("rung"),
+                    "worker": e.get("worker"), "model": e.get("model"), "rung": e.get("rung"), "rung_rule": e.get("rung_rule"), "rung_reason": e.get("rung_reason"),
                     "text": (f"{e['worker']}: {e.get('text') or k}" if k == "worker_state" and e.get("worker") else e.get("text") or k), "href": href})
     for m in machines:  # offline and back, seen from here: a worker that cannot write cannot log its own disappearance
         with ctx.cache_lock:

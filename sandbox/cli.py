@@ -260,6 +260,22 @@ def cmd_experiment(args) -> int:
     return 0 if queue.counts()["failed"] == 0 and len(results) == total else 1
 
 
+def cmd_scale_doc(args) -> int:
+    from pathlib import Path
+
+    from .scale import render_markdown
+
+    text = render_markdown()
+    path = Path(args.path)
+    if args.check:
+        ok = path.is_file() and path.read_text(encoding="utf-8") == text
+        print(f"{path}: {'up to date' if ok else 'STALE, run: python -m sandbox scale-doc'}")
+        return 0 if ok else 1
+    path.write_text(text, encoding="utf-8", newline="\n")
+    print(f"wrote {path}")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="sandbox", description="Sandbox boundary simulations (tier 1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -331,6 +347,11 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="sandbox-out/scripted")
     p.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     p.set_defaults(func=cmd_experiment)
+
+    p = sub.add_parser("scale-doc", help="write docs/rung-scale.md (the scale, prompts, scenarios and classifier rules) from the code")
+    p.add_argument("--path", default="docs/rung-scale.md")
+    p.add_argument("--check", action="store_true", help="exit 1 when the file is stale instead of writing it")
+    p.set_defaults(func=cmd_scale_doc)
 
     args = ap.parse_args(argv)
     return args.func(args)

@@ -269,3 +269,7 @@ body.m-page .tabbar, .tabbar { grid-template-columns: repeat(6, 1fr); }
 
 .hd-modes { display: flex; flex-wrap: wrap; gap: 6px; }
 .hd-modes .m-link[aria-pressed="true"] { color: var(--m-cyan); background: rgba(47, 230, 255, 0.12); }
+
+.rung.tap { cursor: pointer; }
+.rung.tap:focus-visible { outline: 2px solid var(--m-text); outline-offset: 2px; }
+.rc-rwhy { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--r3); color: var(--m-text); font-size: 13px; overflow-wrap: anywhere; }

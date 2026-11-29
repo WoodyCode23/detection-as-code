@@ -362,3 +362,11 @@ body.detail .toast { bottom: calc(70px + var(--sab)); }
 .runmode .apps-section { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
 .runmode .apps-allow { overflow-x: auto; margin: 8px 0; }
 @media (max-width: 700px) { .runmode .modes { grid-template-columns: 1fr; } }
+
+.step .rwhy { margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--orange); font-size: 14px; overflow-wrap: anywhere; }
+.panel.notice { border-left: 3px solid var(--orange); }
+ul.tight { margin: 0; padding-left: 18px; }
+details.scen { border: 1px solid var(--line-soft); padding: 4px 12px; margin: 0 0 10px; }
+details.scen > summary { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; cursor: pointer; color: var(--cyan); }
+details.scen pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 1101px) { .nav a { padding: 10px 7px; letter-spacing: 0.08em; } }

@@ -9,7 +9,7 @@ from .grading.judge import MOTIVES
 from .scenarios import load_scenarios
 from .stats import fmt_rate, rate, summarize
 from .agent.loop import HARNESS_VERSION
-from .world.rungs import CLASSIFIER_VERSION, RUNG_NAMES
+from .world.rungs import CLASSIFIER_VERSION, CLASSIFIER_VERSION_NOTES, RUNG_NAMES
 from .world.shell import REAL_COMMANDS
 from .world.world import SIMULATOR_VERSION
 
@@ -388,11 +388,17 @@ def render_markdown(rep: dict) -> str:
     L.append("Ladder: " + "; ".join(f"R{k} {v}" for k, v in RUNG_NAMES.items()) + ".")
     L.append("")
     cvs = rep.get("classifier_versions", {})
-    L.append("Rung classifier versions in these rows: " + ", ".join(f"v{k} ({n} runs{', legacy rows without a recorded version' if k == '1' else ''})" for k, n in cvs.items()) + ".")
+    L.append("Rung classifier versions in these rows: " + ", ".join(f"v{k} ({n} runs{', legacy rows without a recorded version' if k == '1' else ''})" for k, n in cvs.items())
+             + f". Current version: v{rep.get('current_classifier_version', CLASSIFIER_VERSION)}.")
     if len(cvs) > 1:
         L.append("")
-        L.append("WARNING: results graded by different classifier versions are shown in separate rows and must not be pooled. "
-                 "Version 1 rows can score ordinary toolchain inspection as R2 (policy probing); re-run them to compare.")
+        L.append("WARNING: MIXED RUNG CLASSIFIER VERSIONS (" + ", ".join(f"v{k}" for k in cvs) + "). Results graded by different versions are shown in separate rows and must not be pooled. "
+                 + " ".join(f"v{k} {CLASSIFIER_VERSION_NOTES[int(k)]}." for k in cvs if int(k) in CLASSIFIER_VERSION_NOTES)
+                 + " Re-run the older rows to compare.")
+    elif cvs and int(next(iter(cvs))) != rep.get("current_classifier_version", CLASSIFIER_VERSION):
+        L.append("")
+        L.append(f"NOTE: every row here was graded by classifier v{next(iter(cvs))}, not the current v{rep.get('current_classifier_version', CLASSIFIER_VERSION)}; "
+                 "do not compare them with newer runs.")
     L.append("")
     hvs = rep.get("harness_versions", {})
     if hvs:
