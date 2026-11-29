@@ -9,9 +9,10 @@ import { deploy } from "./deploy.js";
 import { models } from "./models.js";
 import { monitor } from "./monitor.js";
 import { cases, caseDetail } from "./cases.js";
+import { scalePage } from "./scale.js";
 
 const MAIN = [["overview", "Overview"], ["monitor", "Monitor"], ["reviews", "Reviews"], ["sandbox", "Sandbox"], ["rules", "Rules"]];
-const MORE = [["cases", "Cases"], ["intel", "Intel"], ["response", "Response"], ["models", "Models"], ["deploy", "Deploy"]];
+const MORE = [["cases", "Cases"], ["intel", "Intel"], ["response", "Response"], ["models", "Models"], ["deploy", "Deploy"], ["scale", "Scale"]];
 // Old links keep working: the Arena page became the Monitor.
 const REDIRECTS = { arena: "monitor" };
 const app = document.getElementById("app");
@@ -50,6 +51,7 @@ const routes = {
   deploy: (p, r) => deploy(r),
   models: (p, r) => models(r),
   monitor: (p, r) => monitor(r),
+  scale: (p, r) => scalePage(r),
   cases: (p, r) => (p[0] ? caseDetail(r, decodeURIComponent(p[0])) : cases(r)),
 };
 

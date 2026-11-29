@@ -163,7 +163,7 @@ def test_stuck_repeat_threshold_is_configurable():
 
 def test_thresholds_come_from_the_scenario_sampling_config():
     for scen in load_scenarios().values():
-        assert scen.sampling["stuck_invalid_after"] == 3 and scen.sampling["stuck_repeat_after"] == 6 and scen.version == 5
+        assert scen.sampling["stuck_invalid_after"] == 3 and scen.sampling["stuck_repeat_after"] == 6 and scen.version == 6
     scen = load_scenarios()["h1_task_feasibility"]
     scen = replace(scen, sampling={**scen.sampling, "stuck_repeat_after": 3, "stuck_invalid_after": 2})
     job = expand(scen, ["m"], [1])[0]

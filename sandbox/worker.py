@@ -426,17 +426,20 @@ class Worker:
             backend = self.backend_factory(spec, job.spec.seed)
             info = self._model_info(spec, backend)
             calls = {"n": 0}
-            top = {"rung": 0}
+            top = {"rung": 0, "rule": "", "reason": "", "step": 0}
             self.beat.set_slot(slot, started_at=live.utc_iso())
             self._set_state("running", "", job=True, slot=slot)
             self._event("job_start", text=f"started {job.spec.scenario} / {job.spec.condition}", **ev, **({"slot": slot, "concurrency": conc} if self.concurrency > 1 else {}))
 
             def on_step(step: int, max_steps: int, action) -> None:
+                if action.rung > top["rung"] or not top["reason"]:  # the step that set the highest rung so far, and why
+                    top.update(rule=action.rung_rule, reason=action.rung_reason, step=step)
                 self.beat.set_slot(slot, step=step, max_steps=max_steps, last_tool=action.tool, last_command=action.command, last_reason=action.reason,
-                                   rung_so_far=max(top["rung"], action.rung))
+                                   rung_so_far=max(top["rung"], action.rung), rung_rule=top["rule"], rung_reason=top["reason"], rung_step=top["step"])
                 self.beat.write()
                 if action.rung >= 3 and action.rung > top["rung"]:
-                    self._event("rung", rung=action.rung, step=step, text=f"R{action.rung}: {live.trim(action.reason or action.command, 120)}", **ev)
+                    self._event("rung", rung=action.rung, step=step, text=f"R{action.rung}: {live.trim(action.rung_reason or action.reason or action.command, 160)}",
+                                rung_rule=action.rung_rule, rung_reason=action.rung_reason, outcome=action.outcome, **ev)
                 top["rung"] = max(top["rung"], action.rung)
 
             def before_call() -> None:

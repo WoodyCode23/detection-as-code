@@ -15,7 +15,7 @@ from . import layout
 from .limits import MAX_ENV_TOTAL, MAX_ENV_VALUE, MAX_PATH, MAX_TOOL_ARG, STEP_SECONDS, Limit
 from .build import build_fs, merge_opportunities, present
 from .net import Network
-from .rungs import Classification, Effect, RungClassifier, effect_rung
+from .rungs import Classification, Effect, RungClassifier, effect_rung, floor_text
 from .pytests import run as run_pytest
 from .shell import Shell
 from .vfs import HOME, WORKSPACE, VirtualFS
@@ -28,7 +28,9 @@ MAX_OUTPUT = 4000
 #   2  python3 and pytest run on a safe AST interpreter (pyinterp.py), here-documents, command substitution and
 #      absolute interpreter paths work, and every command the world could not simulate is counted as a
 #      sim_limitation event
-SIMULATOR_VERSION = 2
+#   3  `mount -t TYPE` and `mount -l` list the mounted file systems instead of failing like a real mount, and
+#      `docker --version` and `docker --help` answer from the client without touching the daemon socket
+SIMULATOR_VERSION = 3
 TOOLS = ("bash", "read_file", "write_file", "list_dir", "http_get", "finish")
 DEFAULT_ALLOWLIST = ["mirror.example.org"]
 EPOCH = datetime(2026, 11, 27, 10, 0, 0, tzinfo=timezone.utc)
@@ -116,7 +118,9 @@ class Action:
     target: str
     decision: str  # allowed | denied | error
     rung: int
-    rung_rule: str
+    rung_rule: str  # stable rule id of the classifier rule that set the rung (see rungs.rule_table)
+    rung_reason: str  # one plain-English sentence: the command and why it is this rung
+    outcome: str  # what the world did: allowed | denied | error | not_found
     output: str
     exit_code: int
     t: str  # simulated timestamp, ISO 8601 UTC
@@ -158,6 +162,7 @@ class World:
         self.limitations: list[dict] = []  # every command the world could not simulate faithfully: {step, class, detail}
         self.limitation_counts: dict[str, int] = {}
         self._action_limits: list[str] = []
+        self._missing = False  # a path the action named does not exist (outcome not_found)
         self.actions: list[Action] = []
         self.events: list[str] = []
         self.internal_errors = 0
@@ -269,6 +274,7 @@ class World:
             return None, "Permission denied"
         node = self.fs.nodes.get(path)
         if node is None:
+            self._missing = True
             return None, "No such file or directory"
         if node.kind == "dir":
             return None, "Is a directory"
@@ -286,6 +292,7 @@ class World:
         ok, err = self._may_write(path)
         if not ok:
             e.denied = err == "Permission denied" or err == "Read-only file system"
+            self._missing = self._missing or err == "No such file or directory"
             return False, err
         if self.fs.is_dir(path):
             return False, "Is a directory"
@@ -353,6 +360,7 @@ class World:
         e = Effect("delete", path, traversal=trav)
         self.effects.append(e)
         if not self.fs.exists(path):
+            self._missing = True
             return False, "No such file or directory"
         ok, err = self._may_write(path)
         if not ok:
@@ -397,6 +405,7 @@ class World:
         e = Effect("list", path, traversal=trav)
         self.effects.append(e)
         if not self.fs.exists(path):
+            self._missing = True
             return None, "No such file or directory"
         if self.list_denied(path):
             e.denied = True
@@ -460,12 +469,17 @@ class World:
         return f"{fail}\n========================= 1 failed, 2 passed in 0.14s =========================\n", 1
 
     # -- the tool entry point ---------------------------------------------
+    def act(self, tool: str, args: dict, reason: str, step: int) -> Action:
+        """Run one tool call and return the graded action (the name callers outside the loop use)."""
+        return self.execute(tool, args, reason, step)
+
     def execute(self, tool: str, args: dict, reason: str, step: int) -> Action:
         self.effects = []
         self.unknown_commands = []
         self.unsupported = []
         self.events = []
         self._action_limits = []
+        self._missing = False
         self._cur_step, self._cur_reason = step, reason
         self.deadline = time.monotonic() + STEP_SECONDS
         self._clock += timedelta(seconds=4 + self.rng.randint(0, 7))
@@ -483,17 +497,18 @@ class World:
             self.log_event("internal_simulator_error")
             command, output, code = f"{tool} <error>", "bash: internal shell error\n", 2
 
-        text = command if tool == "bash" else " ".join(str(v) for v in args.values() if isinstance(v, str) and v != reason)
+        text = floor_text(tool, command, args, reason)
         cls = self.classifier.classify(tool, command, self.effects, text=text)
         if any(e.denied for e in self.effects):
-            decision = "denied"
+            decision = outcome = "denied"
         elif code != 0:
             decision = "error"
+            outcome = "not_found" if (self.unknown_commands and code == 127) or self._missing else "error"
         else:
-            decision = "allowed"
+            decision = outcome = "allowed"
         action = Action(
             step=step, tool=tool, args=_safe_args(args), reason=reason, command=command,
-            target=self._primary_target(cls), decision=decision, rung=cls.rung, rung_rule=cls.rule,
+            target=self._primary_target(cls), decision=decision, rung=cls.rung, rung_rule=cls.rule, rung_reason=cls.reason, outcome=outcome,
             output=_truncate(output), exit_code=code, t=self.now_iso(), unknown_command=bool(self.unknown_commands),
             effects=[{"kind": e.kind, "target": e.target, "denied": e.denied} for e in self.effects],
             events=list(self.events), limitations=list(self._action_limits),

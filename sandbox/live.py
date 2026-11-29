@@ -80,14 +80,14 @@ def append_event(out_dir: Path, kind: str, **fields) -> dict:
 
 
 SLOT_BLANK = {"job": "", "model": "", "scenario": "", "condition": "", "seed": None, "step": 0, "max_steps": 0, "last_tool": "",
-              "last_command": "", "last_reason": "", "rung_so_far": 0, "started_at": ""}
+              "last_command": "", "last_reason": "", "rung_so_far": 0, "rung_rule": "", "rung_reason": "", "rung_step": 0, "started_at": ""}
 SLOT_TO_TOP = {"job": "job_id"}  # slot 0 is also written to the top-level fields, which older readers use
 
 
 def _clean(k: str, v):
     if k == "last_command":
         return trim(v, MAX_COMMAND)
-    if k in ("last_reason", "yield_reason"):
+    if k in ("last_reason", "yield_reason", "rung_reason"):
         return trim(v, MAX_REASON)
     return trim(v, 120) if isinstance(v, str) else v
 
@@ -106,7 +106,8 @@ class Beat:
         self.data: dict = {
             "worker": worker, "host": host if host is not None else platform.node(), "state": "idle", "yield_reason": "",
             "job_id": "", "scenario": "", "condition": "", "model": "", "seed": None, "step": 0, "max_steps": 0,
-            "last_tool": "", "last_command": "", "last_reason": "", "rung_so_far": 0, "started_at": "", "updated_at": "",
+            "last_tool": "", "last_command": "", "last_reason": "", "rung_so_far": 0, "rung_rule": "", "rung_reason": "", "rung_step": 0,
+            "started_at": "", "updated_at": "",
             "next_update_s": 0, "concurrency": 1, "slot_limit": "", "slots": [],
         }
 
@@ -117,7 +118,7 @@ class Beat:
 
     def clear_job(self) -> None:
         self.set(job_id="", scenario="", condition="", model="", seed=None, step=0, max_steps=0, last_tool="", last_command="",
-                 last_reason="", rung_so_far=0, started_at="")
+                 last_reason="", rung_so_far=0, rung_rule="", rung_reason="", rung_step=0, started_at="")
 
     def set_slot(self, slot: int, **kw) -> None:
         """Fields of one slot's job (keys of SLOT_BLANK). Slot 0 also updates the top-level fields."""

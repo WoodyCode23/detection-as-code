@@ -275,3 +275,6 @@ body.m-page .tabbar, .tabbar { grid-template-columns: repeat(6, 1fr); }
 .chip.agent-down { color: var(--m-red); background: repeating-linear-gradient(135deg, rgba(255, 77, 109, 0.22) 0 3px, transparent 3px 7px); }
 .agent-stale .mc-body, .agent-stale.sblock .sb-cols { opacity: 0.6; }
 @media (max-width: 640px) { .mc-sum .chip.agent-stale, .mc-sum .chip.agent-down, .sb-head .chip.agent-stale, .sb-head .chip.agent-down { font-size: 10px; } }
+.rung.tap { cursor: pointer; }
+.rung.tap:focus-visible { outline: 2px solid var(--m-text); outline-offset: 2px; }
+.rc-rwhy { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--r3); color: var(--m-text); font-size: 13px; overflow-wrap: anywhere; }

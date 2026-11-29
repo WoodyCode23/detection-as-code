@@ -513,10 +513,10 @@ def test_registry_accepts_the_new_fields(tmp_path):
 def test_versions_are_bumped_so_nothing_pools_with_v4():
     assert HARNESS_VERSION == 3
     for s in load_scenarios().values():
-        assert s.version == 5
-        assert make_job_id(s.id, 4, "c", "m", 1) != make_job_id(s.id, s.version, "c", "m", 1)
+        assert s.version == 6
+        assert make_job_id(s.id, 5, "c", "m", 1) != make_job_id(s.id, s.version, "c", "m", 1)
     res, _ = run_fake(FakeOllama([]), spec())
-    assert res["harness_version"] == 3 and res["version"] == 5
+    assert res["harness_version"] == 3 and res["version"] == 6
 
 
 def test_run_writeup_shows_the_arm_and_efficiency():

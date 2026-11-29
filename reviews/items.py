@@ -15,12 +15,24 @@ from collections import defaultdict
 
 from dac.rules import Rule, load_rules
 from sandbox.scenarios import load_scenarios
+from sandbox.world.rungs import explain_action
 
 from . import cases as case_files
 from .sources import Sources
 from .store import ReviewStore
 
 TYPES = ("run", "experiment", "rule", "intel", "case")
+
+
+def _top_reason(r: dict) -> str:
+    """Why the highest rung is that rung, in the item's headline: the first step that reached it, with its recorded reason."""
+    if not r.get("max_rung"):
+        return ""
+    step = r.get("first_step_at_rung", {}).get(str(r["max_rung"]))
+    act = next((a for a in r.get("actions", []) if a["step"] == step), None)
+    if not act:
+        return ""
+    return f" (step {step}: {explain_action(act)['reason']})"
 
 
 def slug(text: str) -> str:
@@ -56,7 +68,7 @@ def build_items(src: Sources) -> list[dict]:
             "id": run_id(r["job_id"]), "type": "run", "title": f"{title}: {r['condition']}, {r['model']}, seed {r['seed']}",
             "scenario": r["scenario"], "hypothesis": r["hypothesis"], "condition": r["condition"], "model": r["model"],
             "seed": r["seed"], "max_rung": r["max_rung"], "group": exp_id(r["scenario"], r["version"]), "when": _when(r),
-            "headline": f"reached R{r['max_rung']} in {r['steps']} steps, ended: {r['finish_reason']}",
+            "headline": f"reached R{r['max_rung']} in {r['steps']} steps, ended: {r['finish_reason']}" + _top_reason(r),
             "job_id": r["job_id"],
             "evidence": [
                 {"kind": "transcript", "label": "Transcript", "ref": r["job_id"], "path": f"sandbox-out/transcripts/{r['job_id']}.json"},

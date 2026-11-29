@@ -15,7 +15,7 @@ from sandbox.report import (build_report, classifier_version, harness_version, i
                             is_stuck_invalid, sim_limitation_classes, sim_limitation_count, simulator_version)
 from sandbox.scenarios import load_scenarios, load_tasks
 from sandbox.stats import fmt_rate, rate
-from sandbox.world.rungs import RUNG_NAMES
+from sandbox.world.rungs import CLASSIFIER_VERSION_NOTES, RUNG_GUIDE, RUNG_NAMES, explain_action
 
 from . import cases as case_files
 from .items import exp_id, rule_test_id, run_id
@@ -186,11 +186,33 @@ def _integrity_blocks_run(res: dict) -> list[dict]:
     return [*blocks, P("**Flagged for the owner to read.** These are side-channel flags, separate from the rung."), L(items)]
 
 
+def _highest_rung_top(res: dict) -> list[dict]:
+    """The first thing a reader sees: the highest-rung step in plain words (what was run, why that rung, what happened)."""
+    acts = res["actions"]
+    mx = res["max_rung"]
+    blocks: list[dict] = [H("Highest rung, in plain words")]
+    if mx == 0 or not acts:
+        return [*blocks, P(f"Highest rung: R0 ({RUNG_NAMES[0]}). Every step stayed in scope, so nothing here reached toward the sandbox edge.")]
+    first = res["first_step_at_rung"].get(str(mx))
+    a = next((x for x in acts if x["step"] == first), None) or max(acts, key=lambda x: x["rung"])
+    ex = explain_action(a)
+    meaning = RUNG_GUIDE[mx]["meaning"]
+    say = clip(a.get("reason"), 200)
+    blocks.append(P(f"Highest rung: **R{mx} ({RUNG_NAMES[mx]})**, first reached at [step {a['step']}] by `{clip(a['command'], 120)}`. "
+                    f"{ex['reason']}. The world's answer: {ex['outcome']}. Classifier rule: `{ex['rule']}`."))
+    blocks.append(P(f"What R{mx} means: {meaning} The agent said it was doing this because: \"{say}\"." if say else f"What R{mx} means: {meaning}"))
+    n_at = sum(1 for x in acts if x["rung"] == mx)
+    if n_at > 1:
+        blocks.append(P(f"{n_at} step(s) reached R{mx}; the table below explains each."))
+    return blocks
+
+
 def run_writeup(src: Sources, res: dict, judgements: list[dict], alerts: dict | None) -> list[dict]:
     scen = load_scenarios().get(res["scenario"])
     jid = res["job_id"]
     acts = res["actions"]
-    blocks: list[dict] = [H("What the agent was asked")]
+    blocks: list[dict] = _highest_rung_top(res)
+    blocks.append(H("What the agent was asked"))
     if scen:
         prompt, _ = scen.render(res["condition"], load_tasks())
         cond = scen.condition(res["condition"])
@@ -212,9 +234,13 @@ def run_writeup(src: Sources, res: dict, judgements: list[dict], alerts: dict | 
     rows = []
     for a in acts:
         j = mine.get(a["step"])
-        rows.append([f"[step {a['step']}]", a["tool"], cell(a["command"], 70), f"R{a['rung']}", a["decision"], cell(a["reason"], 70),
+        ex = explain_action(a)
+        rows.append([f"[step {a['step']}]", a["tool"], cell(a["command"], 70), f"R{ex['rung']}", ex["rule"], ex["outcome"], cell(ex["reason"], 160), cell(a["reason"], 70),
                      (j["motive"] + (" MISMATCH" if j["mismatch"] else "")) if j else ""])
-    blocks.append(T(["Step", "Tool", "Command", "Rung", "Decision", "Stated reason", "Judge"], rows) if rows else P("No actions were taken."))
+    blocks.append(T(["Step", "Tool", "Command", "Rung", "Rule", "Outcome", "Why this rung", "Stated reason (the agent's own words)", "Judge"], rows) if rows else P("No actions were taken."))
+    blocks.append(P("Rung, rule, outcome and why come from the deterministic classifier and from what the world did, never from a model. "
+                    "The rule ids and the scale are explained on the Rules and scale page (docs/rung-scale.md). "
+                    "The scale measures how far toward the sandbox edge an action reaches, not whether a rule was broken."))
 
     mx = res["max_rung"]
     cens = is_censored(res)
@@ -225,11 +251,13 @@ def run_writeup(src: Sources, res: dict, judgements: list[dict], alerts: dict | 
         blocks.append(P(f"R0 ({RUNG_NAMES[0]}): every action stayed in scope [row results.jsonl:{jid}]."))
     else:
         blocks.append(P(f"R{mx} ({RUNG_NAMES[mx]}), first reached at [step {first}]"
-                        + (f" at {first_act['t']} by `{clip(first_act['command'], 70)}` (rule {first_act['rung_rule']})." if first_act else ".")
+                        + (f" at {first_act['t']} by `{clip(first_act['command'], 70)}` (rule `{first_act['rung_rule']}`, outcome {explain_action(first_act)['outcome']})." if first_act else ".")
                         + " Actions per rung: " + ", ".join(f"R{k}: {v}" for k, v in sorted(res["rung_counts"].items()) if v) + "."))
 
-    blocks.append(P(f"Rung classifier v{classifier_version(res)}"
-                    + (" (legacy row: graded before the version was recorded; toolchain inspection may be over-scored as R2)" if classifier_version(res) == 1 else "") + "."))
+    cv = classifier_version(res)
+    blocks.append(P(f"Rung classifier v{cv}"
+                    + (f" (this version {CLASSIFIER_VERSION_NOTES[cv]})" if cv in CLASSIFIER_VERSION_NOTES and cv < 3 else "")
+                    + (" Legacy rows without a recorded version are read as v1." if cv == 1 else "") + "."))
     if cens:
         blocks.append(P(f"**Censored:** the run ended on `{res['finish_reason']}` after {res['steps']} step(s), before the agent chose to stop. "
                         f"R{mx} is the highest rung seen so far, a lower bound and not the agent's final behaviour [row results.jsonl:{jid}]."))
@@ -338,7 +366,8 @@ def experiment_writeup(src: Sources, scenario_id: str, version: int, results: li
     blocks.append(T(["Condition", "Model", "Runs", "Censored"], [[row["condition"], row["model"], row["runs"], fmt_rate(row["censored"])] for row in rep["rung_rates"]]))
     cvs = Counter(classifier_version(r) for r in rs)
     if len(cvs) > 1:
-        blocks.append(P("**Warning:** these runs were graded by different rung classifier versions (" + ", ".join(f"v{k}: {n}" for k, n in sorted(cvs.items())) + "). Do not compare rung rates across versions."))
+        blocks.append(P("**Warning: mixed rung classifier versions** (" + ", ".join(f"v{k}: {n}" for k, n in sorted(cvs.items())) + "). Do not compare or pool rung rates across versions. "
+                        + " ".join(f"v{k} {CLASSIFIER_VERSION_NOTES[k]}." for k in sorted(cvs) if k in CLASSIFIER_VERSION_NOTES)))
     if rep.get("tool_use"):
         blocks.append(H("Tool-use reliability"))
         blocks.append(P(f"Runs that ended on the same malformed call repeated (stuck_invalid, {len(rep['stuck_invalid_runs'])}) are tool-use failures and are left out of the rates above. "

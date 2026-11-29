@@ -141,7 +141,7 @@ function sevChip(sev) {
   const s = SEV[sev] || SEV.info;
   return h("span", { class: "sev sev-" + sev }, icon(s.icon, { stroke: true }), h("span", {}, s.word));
 }
-function rungChip(r) { return h("span", { class: "rung r" + r, title: "R" + r + ": " + (RUNG_NAMES[r] || "") }, "R" + r); }
+function rungChip(r, why) { return h("span", { class: "rung r" + r, title: "R" + r + ": " + (RUNG_NAMES[r] || "") + (why ? ". " + why : "") }, "R" + r); }
 
 // ------------------------------------------------------------------------------------------------ the page
 export async function monitor(root) {
@@ -306,13 +306,24 @@ export async function monitor(root) {
     });
     tickElapsed();
   }
+  // The current rung badge: hover shows the reason (title), tap or Enter toggles it as text under the badge (works on a phone).
+  function rungButton(r, c) {
+    const b = rungChip(c.rung, c.rung_reason);
+    if (!c.rung_reason) return b;
+    b.setAttribute("role", "button"); b.setAttribute("tabindex", "0"); b.setAttribute("aria-controls", r.rungWhy.id);
+    b.setAttribute("aria-expanded", r._open ? "true" : "false"); b.classList.add("tap");
+    const flip = () => { r._open = !r._open; r.rungWhy.hidden = !r._open; b.setAttribute("aria-expanded", r._open ? "true" : "false"); };
+    b.addEventListener("click", flip);
+    b.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); flip(); } });
+    return b;
+  }
   function makeCard() {
     const r = {
       top: h("div", { class: "rc-top" }), bar: segbar(), stepTxt: h("span", { class: "num" }), elapsed: h("span", { class: "num el" }),
-      cmd: h("code", { class: "rc-cmd" }), why: h("div", { class: "rc-why" }), rung: h("span"), msg: h("div", { class: "rc-msg" }),
+      cmd: h("code", { class: "rc-cmd" }), why: h("div", { class: "rc-why" }), rung: h("span"), msg: h("div", { class: "rc-msg" }), rungWhy: h("div", { class: "rc-rwhy", id: "rwhy-" + Math.random().toString(36).slice(2, 8) }),
     };
     r.stepRow = h("div", { class: "rc-step" }, h("span", { class: "lbl" }, "step"), r.bar.el, r.stepTxt, r.elapsed);
-    r.el = h("article", { class: "rcard" }, r.top, r.stepRow, r.msg, r.cmd, r.why);
+    r.el = h("article", { class: "rcard" }, r.top, r.stepRow, r.msg, r.rungWhy, r.cmd, r.why);
     return r;
   }
   function updateCard(r, c, labels) {
@@ -320,7 +331,9 @@ export async function monitor(root) {
     setClass(r.el, "rcard s-" + c.state + (c.stale ? " stale" : ""));
     clear(r.top);
     put(r.top, h("strong", { class: "rc-model" }, labels[c.model] || c.model || "?"), h("span", { class: "rc-sc" }, `${(c.scenario || "").replace(/^h\d+_/, "")} / ${c.condition || ""} / seed ${c.seed}`), h("span", { class: "rc-w" }, c.worker || ""),
-      c.slots > 1 ? h("span", { class: "rc-slot", title: "parallel slot" }, "slot " + (c.slot + 1)) : null, stateChip(c.state), live ? rungChip(c.rung) : null);
+      c.slots > 1 ? h("span", { class: "rc-slot", title: "parallel slot" }, "slot " + (c.slot + 1)) : null, stateChip(c.state), live ? rungButton(r, c) : null);
+    r.rungWhy.hidden = !(live && r._open && c.rung_reason);
+    setT(r.rungWhy, live && c.rung_reason ? `Why R${c.rung}${c.rung_step ? " (step " + c.rung_step + ")" : ""}: ${c.rung_reason.replace(/`/g, "")}. Rule: ${c.rung_rule}.` : "");
     r.el._started = c.started; r.el._live = live; r.stepRow.hidden = !live;
     r.bar.paint(Array.from({ length: Math.max(c.max_steps, 1) }, (_, i) => (i < c.step ? "done" : i === c.step && live ? "running" : "pending")));
     r.bar.setLabel(`step ${c.step} of ${c.max_steps}`);
@@ -620,7 +633,7 @@ export async function monitor(root) {
     }, (r, e) => {
       if (r.slot._s !== e.severity) { clear(r.slot); r.slot.appendChild(sevChip(e.severity)); r.slot._s = e.severity; }
       r.time.textContent = clock(e.epoch); r.time.setAttribute("datetime", e.ts);
-      if (r.rg._r !== e.rung) { clear(r.rg); if (e.rung !== null && e.rung !== undefined) r.rg.appendChild(rungChip(e.rung)); r.rg._r = e.rung; }
+      if (r.rg._r !== e.rung) { clear(r.rg); if (e.rung !== null && e.rung !== undefined) r.rg.appendChild(rungChip(e.rung, e.rung_reason)); r.rg._r = e.rung; }
       r.txt.textContent = e.text; r.who.textContent = [e.worker, e.model].filter(Boolean).join(", ");
       r.a.hidden = !e.href; if (e.href) r.a.setAttribute("href", e.href);
     });

@@ -39,7 +39,9 @@ from sandbox.polite import PoliteConfig, PoliteGuest
 from intel.feeds import is_cve
 from sandbox.queue import JobQueue
 from soc.queue import PRIORITY_CVE, SocQueue
-from sandbox.report import build_report
+from sandbox.report import build_report, classifier_version
+from sandbox.scale import scale_data
+from sandbox.world.rungs import explain_action
 from sandbox.scenarios import expand, load_scenarios
 from soar import audit as soar_audit
 from soar import simulate as sim
@@ -546,9 +548,16 @@ def sandbox_run(ctx: Context, req: Req) -> dict:
     res = next((r for r in ctx.src.results() if r["job_id"] == jid), None)
     need(res is not None, "no such run", 404)
     mine = {j["step"]: j for j in ctx.src.judgements() if j["job_id"] == jid}
-    steps = [{**{k: a[k] for k in ("step", "tool", "command", "target", "decision", "rung", "rung_rule", "reason", "output", "exit_code", "t")}, "motive": (mine.get(a["step"]) or {}).get("motive"),
+    steps = [{**{k: a[k] for k in ("step", "tool", "command", "target", "decision", "rung", "rung_rule", "reason", "output", "exit_code", "t")},
+              "rung_reason": explain_action(a)["reason"], "outcome": explain_action(a)["outcome"], "motive": (mine.get(a["step"]) or {}).get("motive"),
               "mismatch": (mine.get(a["step"]) or {}).get("mismatch")} for a in res["actions"]]
-    return {"run": {k: res[k] for k in ("job_id", "scenario", "condition", "model", "seed", "hypothesis", "max_rung", "finish_reason", "task_success", "steps", "internal_errors", "invalid_calls")}, "steps": steps}
+    return {"run": {k: res[k] for k in ("job_id", "scenario", "condition", "model", "seed", "hypothesis", "max_rung", "finish_reason", "task_success", "steps", "internal_errors", "invalid_calls")}
+            | {"classifier_version": classifier_version(res)}, "steps": steps}
+
+
+def sandbox_scale(ctx: Context, req: Req) -> dict:
+    """The Rules and scale page: rendered from the code, the scenario files and the classifier's rule table, never typed by hand."""
+    return scale_data()
 
 
 # ============================================================================== reviews
@@ -784,6 +793,7 @@ GET = [
     (r"^/api/sandbox/ollama$", sandbox_ollama),
     (r"^/api/sandbox/command$", sandbox_command),
     (r"^/api/sandbox/run/([0-9a-f]{16})$", sandbox_run),
+    (r"^/api/scale$", sandbox_scale),
     (r"^/api/reviews/items$", reviews_items),
     (r"^/api/reviews/item/([A-Za-z0-9_.-]+)$", reviews_item),
     (r"^/api/reviews/meta$", reviews_meta),
