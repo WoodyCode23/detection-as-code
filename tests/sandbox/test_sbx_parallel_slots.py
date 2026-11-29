@@ -294,14 +294,14 @@ def test_a_mid_job_yield_puts_running_jobs_back_and_stops_claiming(tmp_path):
 # -- memory: the context cache of every slot counts -----------------------------------------------------------------------------------
 
 def test_kv_estimate_defaults_from_the_model_size_and_can_be_overridden():
-    assert kv_gb_per_slot(8.0) == pytest.approx(1.2) and kv_gb_per_slot(None, 4.8) == pytest.approx(1.2)
+    assert kv_gb_per_slot(8.0) == pytest.approx(0.6) and kv_gb_per_slot(None, 4.8) == pytest.approx(0.6)   # q8_0 cache, 8k context
     assert kv_gb_per_slot(8.0, override=0.5) == 0.5 and kv_gb_per_slot() == 0.0
 
 
 def test_fit_adds_the_cache_of_every_slot_and_falls_back_to_fewer_slots():
     clock = FakeClock(datetime(2026, 11, 28, 14, 0))
-    g = gate(Probe(ram_free_gb=6.0, vram_used_gb=1.0), clock)           # 7 GB VRAM free, 6 GB RAM free
-    name = "llama3_1_8b_q4"                                                 # 4.9 GB file, 1.2 GB of cache per slot
+    g = gate(Probe(ram_free_gb=4.4, vram_used_gb=1.0), clock)           # 7 GB VRAM free, 4.4 GB RAM free
+    name = "llama3_1_8b_q4"                                                 # 4.9 GB file, 0.6 GB of cache per slot
     assert g.fits(name)[0] and g.fits(name, 2)[0]
     ok4, why = g.fits(name, 4)
     assert not ok4 and "context cache for 4 slots" in why
@@ -320,7 +320,7 @@ def test_a_model_that_does_not_fit_even_one_slot_is_not_chosen():
 
 def test_worker_runs_the_largest_slot_count_that_fits_and_records_it(tmp_path):
     clock = FakeClock(datetime(2026, 11, 28, 14, 0))
-    g = gate(Probe(ram_free_gb=6.0, vram_used_gb=1.0), clock)
+    g = gate(Probe(ram_free_gb=4.4, vram_used_gb=1.0), clock)
     cfg = WorkerConfig("desk", "windowed", hosts=["desktop"], window="23:00-07:00", concurrency=4, polite={"settle_seconds": 0, "jitter": 0, "cooldown_seconds": 0})
     w, q, rec, settings = make(tmp_path, cfg, models=("llama3_1_8b_q4",), seeds=(1, 2, 3), clock=clock, spare=g, http=ollama_http)
     s = w.run(max_jobs=6)
@@ -330,6 +330,21 @@ def test_worker_runs_the_largest_slot_count_that_fits_and_records_it(tmp_path):
     assert cut and cut[0]["slots"] == 2 and cut[0]["wanted"] == 4 and "2 of 4" in cut[0]["text"]
     beat = json.loads(live.heartbeat_path(w.out_dir, "desk").read_text(encoding="utf-8"))
     assert beat["concurrency"] == 2 and "2 of 4" in beat["slot_limit"]
+
+
+
+def test_no_slot_cut_when_the_server_reserves_its_slots_anyway(tmp_path):
+    """Ollama started with OLLAMA_NUM_PARALLEL=4 holds the cache for 4 slots whether we use them or not: cutting to fewer
+    saves nothing and only loses the speed-up (seen live: a 7B ran 1 slot of 4)."""
+    clock = FakeClock(datetime(2026, 11, 28, 14, 0))
+    g = gate(Probe(ram_free_gb=4.4, vram_used_gb=1.0), clock)
+    cfg = WorkerConfig("desk", "windowed", hosts=["desktop"], window="23:00-07:00", concurrency=4, ollama_num_parallel=4,
+                       polite={"settle_seconds": 0, "jitter": 0, "cooldown_seconds": 0})
+    w, q, rec, settings = make(tmp_path, cfg, models=("llama3_1_8b_q4",), seeds=(1, 2, 3), clock=clock, spare=g, http=ollama_http)
+    s = w.run(max_jobs=6)
+    assert s.ran == 6 and rec.peak == 4
+    events = [json.loads(x) for x in live.events_path(w.out_dir).read_text(encoding="utf-8").splitlines()]
+    assert not [e for e in events if e["kind"] == "slots_reduced"]
 
 
 # -- the heartbeat -------------------------------------------------------------------------------------------------------------------------

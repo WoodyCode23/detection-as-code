@@ -8,7 +8,10 @@ console's "fits next?" check both use them, so the worker and the page agree.
 
 from __future__ import annotations
 
-KV_GB_PER_B_PARAMS = 0.15      # GB of cache per billion parameters, per slot, at an 8k context with a q8_0 cache
+# GB of cache per billion parameters, per slot, at an 8k context with a q8_0 cache. Measured shape: a llama-style 8B
+# (32 layers, 8 KV heads of 128) needs 2 x 32 x 8 x 128 bytes x 8192 = 0.54 GB per slot at q8_0, about 0.07 GB per
+# billion parameters. 0.15 was the fp16 figure and made a 7B look like it could only run one slot of four.
+KV_GB_PER_B_PARAMS = 0.075
 WEIGHTS_GB_PER_B_PARAMS = 0.6  # about 4.8 bits per weight, the same rule SpareGate uses when no size is known
 
 

@@ -187,7 +187,12 @@ class Worker:
         """How many slots to run for this model. Without a spare gate that is the configured number; with one, the largest
         number whose context caches fit the free memory now (at least one). A cut is recorded in the heartbeat and an event."""
         wanted = self.concurrency
-        n, why = (wanted, "") if self.spare is None else self.spare.slots_for(model, wanted)
+        if self.cfg.ollama_num_parallel and wanted <= self.cfg.ollama_num_parallel:
+            # The server reserves the context cache for all of its slots whether we use them or not, so running fewer
+            # saves no memory and only throws the speed-up away. Spare mode's fit check still decides WHETHER the model runs.
+            n, why = wanted, ""
+        else:
+            n, why = (wanted, "") if self.spare is None else self.spare.slots_for(model, wanted)
         self.beat.set(concurrency=n, slot_limit=why)
         if why:
             self.log(f"[{self.cfg.name}] {why}")
