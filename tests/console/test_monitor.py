@@ -244,7 +244,7 @@ def test_machines_panel_local_and_remote(demo_ctx, tmp_path):
     assert desk["local"] and desk["cpu"] == 12.0 and desk["ram"]["free_gb"] == 10.0 and desk["vram"]["source"] == "gpu driver" and desk["disks"] and not desk["ram_low"]["flag"]
     assert desk["history"]["gpu_temp"] and desk["loaded_models"][0]["vram_gb"] == 4.0
     assert desk["next"]["verdict"] == "loaded"  # the next job is for the model already in memory
-    assert lap["local"] is False and lap["note"] == "remote: model memory only" and lap["cpu"] is None and lap["ram"] is None and lap["disks"] == []
+    assert lap["local"] is False and lap["note"] == "remote: model memory only (partial)" and lap["source"] == "api" and lap["vram"]["partial"] is True and lap["agent"] is None and lap["cpu"] is None and lap["ram"] is None and lap["disks"] == []
     assert lap["vram"]["source"] == "loaded models only" and lap["vram"]["total_gb"] == 6
     assert "ci" not in st  # scripted workers have no GPU to show
 

@@ -90,7 +90,8 @@ unreachable. Model host addresses are never shown on the page.
 
 The Monitor page answers four questions in under three seconds, on a desktop or a phone: is it working right now, what is
 running, how far along is it, and did anything interesting or bad happen. It replaces the old Arena page (`#/arena` now
-opens the Monitor). The design and its reasoning are in [monitor-design.md](monitor-design.md).
+opens the Monitor). The design and its reasoning are in [monitor-design.md](monitor-design.md). Machines other than the one the console runs on
+show full numbers when their worker has a `stats:` agent configured, otherwise partial ones: see [stats-agent.md](stats-agent.md).
 
 | Panel | What it shows |
 |---|---|

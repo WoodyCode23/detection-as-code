@@ -73,6 +73,13 @@ def windows_input_idle_seconds() -> float | None:
     return ((now - info.dwTime) & 0xFFFFFFFF) / 1000.0
 
 
+def windows_uptime_seconds() -> float:
+    """Seconds since boot (GetTickCount64)."""
+    fn = ctypes.windll.kernel32.GetTickCount64  # type: ignore[attr-defined]
+    fn.restype = ctypes.c_ulonglong
+    return fn() / 1000.0
+
+
 def windows_cpu_times() -> tuple[int, int]:
     """(busy, total) in 100 ns ticks since boot, from GetSystemTimes. Kernel time includes idle time."""
     idle, kernel, user = _FileTime(), _FileTime(), _FileTime()
@@ -95,6 +102,11 @@ def linux_memory(meminfo: str | None = None) -> dict:
         raise OSError("no MemTotal")
     free = kb.get("MemAvailable", kb.get("MemFree", 0))
     return {"ram_total": kb["MemTotal"], "ram_free": free, "commit_limit": kb.get("CommitLimit"), "commit_used": kb.get("Committed_AS")}
+
+
+def linux_uptime_seconds(text: str | None = None) -> float:
+    raw = text if text is not None else Path("/proc/uptime").read_text(encoding="utf-8")
+    return float(raw.split()[0])
 
 
 def linux_cpu_times(stat: str | None = None) -> tuple[int, int]:
@@ -204,6 +216,16 @@ class Reader:
             except Exception:
                 return None
         return None  # not measured on other platforms: input activity never pauses anything there
+
+    def uptime_seconds(self) -> float | None:
+        try:
+            if self.platform == "windows":
+                return windows_uptime_seconds()
+            if self.platform == "linux":
+                return linux_uptime_seconds()
+        except Exception:
+            return None
+        return None
 
     def disk(self, path: Path) -> tuple[int, int]:
         du = shutil.disk_usage(path)  # GetDiskFreeSpaceExW on Windows, statvfs on Linux

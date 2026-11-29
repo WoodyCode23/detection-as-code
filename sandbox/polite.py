@@ -134,6 +134,10 @@ class PoliteConfig:
     max_wait_seconds: float = 0  # 0 = wait forever
     share_loaded_model: bool = False
     jitter: float = 0.5  # each wait is poll_seconds * (1 + random 0..jitter)
+    # Only used when the worker has a `stats:` agent and use_for_headroom is on (see docs/stats-agent.md): also yield when the
+    # machine's GPU memory or GPU load is taken by a program other than Ollama. Without an agent reading these do nothing.
+    other_vram_gb: float = 2.0
+    other_gpu_util_pct: float = 60.0
 
     @classmethod
     def from_dict(cls, d: dict | None) -> PoliteConfig:
@@ -153,7 +157,7 @@ class Turn:
 
 class PoliteGuest:
     def __init__(self, host: str, cfg: PoliteConfig, http: Callable = request_json, clock=None, rng: random.Random | None = None,
-                 store: LoadStore | None = None):
+                 store: LoadStore | None = None, stats=None):
         self.host = host.rstrip("/")
         self.cfg = cfg
         self.http = http
@@ -161,6 +165,8 @@ class PoliteGuest:
         self.rng = rng or random.Random()
         self.quiet: list[TimeWindow] = parse_windows(cfg.quiet_hours)
         self.store = store
+        self.stats = stats          # optional: () -> hoststats.probe.HostSample | None, the remote machine's own numbers
+        self._ps_vram_gb = 0.0      # GPU memory held by every model /api/ps listed on the last look
         self.loaded_by_us: set[str] = set()
         self._touched = 0.0
         # Parallel slots share one guest. Its bookkeeping is guarded by a lock, and a model the slots are all about to
@@ -181,6 +187,10 @@ class PoliteGuest:
         data = self.http("GET", f"{self.host}/api/ps", None, None, 10.0)
         took = self.clock.monotonic() - t0
         names = [m.get("name") or m.get("model") or "?" for m in data.get("models", [])]
+        try:
+            self._ps_vram_gb = sum(max(float(m.get("size_vram") or 0), 0.0) for m in data.get("models", [])) / 1024**3
+        except (TypeError, ValueError):
+            self._ps_vram_gb = 0.0
         # Forget models that have left memory, so a later client's copy is never mistaken for ours.
         with self._lock:
             if self.store is not None:
@@ -234,6 +244,25 @@ class PoliteGuest:
             return "another client's model is loaded: " + ", ".join(foreign)
         if took > self.cfg.busy_latency_seconds:
             return f"server is busy (/api/ps took {took:.1f}s)"
+        return self._agent_blocker()
+
+    def _agent_blocker(self) -> str:
+        """With the machine's own numbers (stats agent): is a program other than Ollama using the GPU? '' when the agent
+        is off, does not answer, or has no GPU reading, so the guard then behaves exactly as it did without one."""
+        if self.stats is None:
+            return ""
+        try:
+            s = self.stats()
+        except Exception:
+            return ""
+        if s is None:
+            return ""
+        if s.vram_used_gb is not None:
+            other = max(s.vram_used_gb - self._ps_vram_gb, 0.0)
+            if other > self.cfg.other_vram_gb:
+                return f"another program is using {other:.1f} GB of GPU memory"
+        if s.gpu_util is not None and s.gpu_util > self.cfg.other_gpu_util_pct and not self.in_use:
+            return f"the GPU is {s.gpu_util:.0f}% busy with another program"
         return ""
 
     # -- the entry points the worker uses --------------------------------

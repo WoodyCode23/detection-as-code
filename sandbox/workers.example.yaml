@@ -21,6 +21,12 @@ workers:
     vram_gb: 6                         # optional: lets the console show VRAM headroom for a machine it cannot read directly
     hosts: [laptop]
     concurrency: 1                     # one run at a time: this GPU is shared and its Ollama is not set up for parallel slots
+    # Optional: the read-only stats agent on that machine (python -m hoststats serve, see docs/stats-agent.md). With it the
+    # Monitor page shows that machine's full RAM, VRAM, disk, CPU and GPU temperature, not just what Ollama reports.
+    # stats:
+    #   url: http://100.64.0.10:11500          # the machine's private-network address
+    #   token_file: ~/.dac-stats-agent/token   # a copy of the token the agent was installed with (kept out of git)
+    #   use_for_headroom: false                # true: the polite guard also yields when another program uses the GPU
     polite:
       quiet_hours: ["07:00-22:00"]     # no runs in these windows; list several if needed
       poll_seconds: 30                 # wait between checks while yielding

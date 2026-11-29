@@ -89,17 +89,24 @@ def cmd_status(args) -> int:
     return 0
 
 
-def make_spare_gate(settings: Settings, reg):
-    """The headroom gate for `worker --spare`: thresholds from <out>/spare.json, numbers from hoststats, sizes from the lineup."""
+def make_spare_gate(settings: Settings, reg, worker_cfg=None):
+    """The headroom gate for `worker --spare`: thresholds from <out>/spare.json, numbers from hoststats, sizes from the lineup.
+    A worker whose `stats:` entry sets use_for_headroom reads its machine's numbers from the stats agent instead, and
+    falls back to this computer's own numbers whenever the agent does not answer."""
     import yaml
     from hoststats.probe import HostProbe
 
     from .config import PKG_DIR
     from .spare import SpareConfig, SpareGate
+    from .stats_client import FallbackProbe, probe_for
     lp = PKG_DIR / "model-lineup.yaml"
     doc = yaml.safe_load(lp.read_text(encoding="utf-8")) if lp.is_file() else {}
     lineup = {m["tag"]: m for m in (doc or {}).get("models", []) if isinstance(m, dict) and "tag" in m}
-    return SpareGate(SpareConfig.load(settings.results.parent), HostProbe(), lineup=lineup, registry=reg)
+    probe = HostProbe()
+    remote = probe_for(getattr(worker_cfg, "stats", None))
+    if remote is not None:
+        probe = FallbackProbe(remote, probe)
+    return SpareGate(SpareConfig.load(settings.results.parent), probe, lineup=lineup, registry=reg)
 
 
 def _concurrency(text: str) -> int:
@@ -131,7 +138,7 @@ def cmd_worker(args) -> int:
         if until is not None:
             print("--spare runs until stopped; do not combine it with --until", file=sys.stderr)
             return 2
-        spare = make_spare_gate(settings, reg)
+        spare = make_spare_gate(settings, reg, settings.workers[args.name])
     wcfg = settings.workers[args.name]
     if args.concurrency is not None:
         wcfg = dataclasses.replace(wcfg, concurrency=args.concurrency)

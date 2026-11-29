@@ -110,8 +110,20 @@ class Worker:
             kw = {"http": self.http} if self.http else {}
             # The loads this worker made itself survive a restart, so its own model is not mistaken for another client's.
             store = LoadStore(live.loads_path(self.out_dir, self.cfg.name))
+            probe = self._agent_probe()
+            if probe is not None:
+                kw["stats"] = probe.sample
             self._guards[host_key] = PoliteGuest(self.registry.hosts[host_key], self.polite_cfg, clock=self.clock, store=store, **kw)
         return self._guards[host_key]
+
+    def _agent_probe(self):
+        """The stats agent of this worker's machine, only if workers.yaml turns use_for_headroom on. Otherwise None."""
+        if not hasattr(self, "_probe_cache"):
+            from .stats_client import probe_for
+            from .backends.http import request_json
+
+            self._probe_cache = probe_for(getattr(self.cfg, "stats", None), self.http or request_json)
+        return self._probe_cache
 
     def _tracker_for(self, host_key: str) -> PoliteGuest | None:
         """A guard used only to remember which models this worker loaded, so they can be unloaded when it stops. It never

@@ -269,3 +269,9 @@ body.m-page .tabbar, .tabbar { grid-template-columns: repeat(6, 1fr); }
 
 .hd-modes { display: flex; flex-wrap: wrap; gap: 6px; }
 .hd-modes .m-link[aria-pressed="true"] { color: var(--m-cyan); background: rgba(47, 230, 255, 0.12); }
+
+/* Stats agent on another machine: a stale reading is dimmed, and every state also has an icon and a word. */
+.chip.agent-stale { color: var(--m-amber); border-style: dashed; border-width: 2px; padding: 0 7px 0 5px; }
+.chip.agent-down { color: var(--m-red); background: repeating-linear-gradient(135deg, rgba(255, 77, 109, 0.22) 0 3px, transparent 3px 7px); }
+.agent-stale .mc-body, .agent-stale.sblock .sb-cols { opacity: 0.6; }
+@media (max-width: 640px) { .mc-sum .chip.agent-stale, .mc-sum .chip.agent-down, .sb-head .chip.agent-stale, .sb-head .chip.agent-down { font-size: 10px; } }
