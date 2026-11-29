@@ -151,6 +151,7 @@ export async function monitor(root) {
   const hd = {
     batch: h("span", { class: "num" }), done: h("span", { class: "hero num" }), total: h("span", { class: "hero2 num" }), pct: h("span", { class: "num" }),
     bar: segbar("Overall progress"), eta: h("span", { class: "hero num" }), etaIn: h("span", { class: "sub num" }), failed: h("button", { class: "m-link bad", type: "button" }),
+    tok: h("span", { class: "hero num" }), tokSub: h("span", { class: "sub num" }),
     night: h("span", { class: "chip" }), modes: h("div", { class: "hd-modes", role: "group", "aria-label": "Run mode" }), live: h("span", { class: "live-word" }), age: h("span", { class: "num" }), dot: h("span", { class: "live-dot" }), tick: h("span", { class: "live-tick" }),
   };
   const header = h("section", { class: "m-frame m-head", "aria-label": "Run summary" }, h("div", { class: "m-panel" }, h("div", { class: "m-in" },
@@ -158,6 +159,7 @@ export async function monitor(root) {
       h("div", { class: "hd-cell hd-title" }, h("h1", { class: "m-h1" }, "Run monitor"), h("div", { class: "lbl" }, "Batch ", hd.batch)),
       h("div", { class: "hd-cell" }, h("div", { class: "lbl" }, "Runs finished"), h("div", { class: "hd-big" }, hd.done, h("span", { class: "slash" }, " / "), hd.total), h("div", { class: "hd-barline" }, hd.bar.el, hd.pct)),
       h("div", { class: "hd-cell" }, h("div", { class: "lbl" }, "Estimated finish"), h("div", { class: "hd-big" }, hd.eta), hd.etaIn),
+      h("div", { class: "hd-cell hd-tok" }, h("div", { class: "lbl" }, "Tokens, all runs"), h("div", { class: "hd-big" }, hd.tok), hd.tokSub),
       h("div", { class: "hd-cell hd-side" }, hd.failed, hd.night, hd.modes),
       h("div", { class: "hd-cell live", role: "status" }, hd.dot, hd.live, h("span", { class: "sub" }, "updated ", hd.age, " ago"), hd.tick)))));
   const MODE_WORD = { off: "Off", spare: "Spare capacity", away: "Away" };
@@ -214,6 +216,13 @@ export async function monitor(root) {
   // ---------------------------------------------------------------------------------------------- renderers
   function renderHeader(d) {
     const t = d.totals;
+    const tk = d.tokens, big = (n) => (n >= 1e9 ? (n / 1e9).toFixed(2) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? (n / 1e3).toFixed(1) + "k" : fmtN(n || 0));
+    if (tk) {
+      const all = tk.all.total + tk.running.total;  // finished runs plus what the running jobs have used so far
+      setT(hd.tok, big(all));
+      hd.tokSub.textContent = `${big(tk.hour.total)} last hour, ${big(tk.running.total)} running now`;
+      hd.tok.title = `${fmtN(tk.all.prompt + tk.running.prompt)} prompt and ${fmtN(tk.all.gen + tk.running.gen)} generated tokens across ${fmtN(tk.all.runs)} finished runs and ${tk.running.jobs} running`;
+    }
     setT(hd.batch, d.batch.label);
     setT(hd.done, fmtN(t.finished)); setT(hd.total, fmtN(t.total)); setT(hd.pct, t.percent.toFixed(0) + "%");
     hd.bar.paint(spread({ done: t.finished - t.censored - t.protocol, censored: t.censored, protocol: t.protocol, failed: t.failed, running: t.running, pending: t.pending }, Math.max(t.total, 1), PHONE() ? 20 : 40));

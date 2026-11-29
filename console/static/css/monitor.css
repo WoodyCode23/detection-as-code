@@ -57,7 +57,7 @@ body.m-page .page-head { display: none; }
 @keyframes m-boot { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 /* 1: header */
-.hd-grid { display: grid; grid-template-columns: minmax(140px, 1.1fr) minmax(220px, 2fr) minmax(190px, 1.4fr) auto minmax(190px, 1.1fr); gap: 10px 22px; align-items: center; }
+.hd-grid { display: grid; grid-template-columns: minmax(140px, 1.1fr) minmax(220px, 2fr) minmax(190px, 1.4fr) minmax(160px, 1.1fr) auto minmax(190px, 1.1fr); gap: 10px 22px; align-items: center; }
 .hd-cell { min-width: 0; }
 .hd-big { font: 700 34px/1.05 var(--m-mono); color: var(--m-text); letter-spacing: -0.02em; white-space: nowrap; }
 .hd-big .hero2, .hd-big .slash { color: var(--m-sec); font-weight: 400; font-size: 24px; }

@@ -50,3 +50,8 @@ def test_the_page_draws_the_tokens_panel_and_card_line():
     js = open("console/static/js/monitor.js", encoding="utf-8").read()
     assert "function renderTokens" in js and "renderTokens," in js and "r.tok" in js
     assert "innerHTML" not in js
+
+
+def test_the_header_shows_the_token_total():
+    js = open("console/static/js/monitor.js", encoding="utf-8").read()
+    assert '"Tokens, all runs"' in js and "hd.tok" in js and "tk.all.total + tk.running.total" in js
