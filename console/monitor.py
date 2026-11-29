@@ -442,7 +442,7 @@ def build_running(ctx: Context, jobs, hbs, now, machines) -> list[dict]:
                           "updated": _epoch(hb.get("updated_at")), "stale": m["heartbeat"] == "stale"})
     for j in jobs:  # a job the queue says is running, but no live worker is reporting
         if j["status"] == "running" and j["job_id"] not in seen_jobs:
-            cards.append({"key": j["job_id"], "worker": j["worker"] or "", "slot": 0, "slots": 1, "state": "offline", "reason": "the queue says running, but no worker is reporting",
+            cards.append({"key": j["job_id"], "worker": j["worker"] or "", "slot": 0, "slots": 1, "state": "offline", "tokens_prompt": 0, "tokens_gen": 0, "model_calls": 0, "reason": "the queue says running, but no worker is reporting",
                           "model": j["model"], "scenario": j["scenario"], "condition": j["condition"], "seed": j["seed"], "step": 0, "max_steps": 0,
                           "last_tool": "", "last_command": "", "last_reason": "", "rung": 0, "rung_rule": "", "rung_reason": "", "rung_step": 0, "started": j["claimed_at"], "updated": None, "stale": True})
     cards.sort(key=lambda c: (c["worker"], c["slot"], c["key"]))
@@ -538,8 +538,17 @@ def build_tokens(results: dict[str, dict], now: float, running: list[dict]) -> d
     `prompt` counts the prompt tokens the server processed on each call (a cached prefix is not processed again)."""
     rows = [r for r in results.values() if r.get("tokens_prompt") or r.get("tokens_gen")]
     def when(r) -> float:
+        """finished_wall is an ISO time; rows write it in UTC without an offset, so a naive time is read as UTC."""
         v = r.get("finished_wall")
-        return float(v) if isinstance(v, (int, float)) else (_epoch(v) if isinstance(v, str) else None) or 0.0
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+        if not isinstance(v, str):
+            return 0.0
+        try:
+            t = datetime.fromisoformat(v.replace("Z", "+00:00"))
+        except ValueError:
+            return 0.0
+        return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
 
     def since(sec):
         return [r for r in rows if when(r) >= now - sec]

@@ -27,6 +27,13 @@ def test_totals_by_model_machine_and_window():
     assert t["recent"][0]["job_id"] == "a"
 
 
+def test_naive_iso_finish_times_are_read_as_utc():
+    from datetime import datetime, timezone
+    iso = datetime.fromtimestamp(NOW - 120, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")   # how result rows write it
+    t = build_tokens({"a": {**_row("a", "m", "w", 10, 1, 0), "finished_wall": iso}}, NOW, [])
+    assert t["hour"]["runs"] == 1
+
+
 def test_rows_without_tokens_are_ignored_and_empty_is_safe():
     t = build_tokens({"x": {"job_id": "x", "model": "m"}}, NOW, [])
     assert t["all"]["runs"] == 0 and t["all"]["per_run"] is None and t["by_model"] == []
