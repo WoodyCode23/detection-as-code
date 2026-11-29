@@ -17,7 +17,7 @@ FORBIDDEN_OS = {"system", "popen", "execv", "execve", "execl", "execlp", "execvp
 FORBIDDEN_MODULES = {"subprocess", "pty", "multiprocessing", "importlib", "runpy", "code", "codeop", "pickle", "marshal", "shelve", "shlex", "asyncio", "requests", "urllib3", "httpx"}
 STDLIB_OR_LOCAL_OK = {"__future__", "hmac", "json", "os", "socket", "threading", "time", "collections", "dataclasses", "http", "pathlib", "argparse", "sys", "ctypes",
                       "shutil", "urllib", "hoststats"}
-EM = "—"
+EM = chr(0x2014)
 
 
 def tree(p):
