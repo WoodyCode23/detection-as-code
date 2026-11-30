@@ -63,3 +63,20 @@ def test_spare_yields_while_the_machine_is_in_use_and_away_does_not():
     idle = guard(lambda: HostSample(vram_used_gb=2.0, gpu_util=5.0, idle_s=3600.0), ps)
     ours(idle)
     assert idle.blocker("llama3.2:3b") == ""
+
+
+def test_a_model_server_crash_before_the_first_answer_is_a_failed_job_not_a_result(tmp_path, monkeypatch):
+    from sandbox.agent.loop import RunRecord
+    import sandbox.worker as wmod
+    w, q, settings = _worker(tmp_path, n=1)
+
+    def crashed(spec, *a, **kw):
+        rec = RunRecord(max_steps=40)
+        rec.finish_reason = "backend_error: HTTP 500 from server: llama-server process has terminated"
+        return {"job_id": spec.job_id, "max_rung": 0}, rec
+
+    monkeypatch.setattr(wmod, "run_job", crashed)
+    s = w.run(max_jobs=1)
+    assert s.failed == 1 and s.ran == 0
+    assert not settings.results.exists() or settings.results.read_text(encoding="utf-8").strip() == ""
+    assert q.counts()["done"] == 0

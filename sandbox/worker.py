@@ -473,6 +473,10 @@ class Worker:
                                   worker=self.cfg.name, gpu=self.cfg.gpu, before_call=before_call, tasks=self._tasks, on_step=on_step, on_tokens=on_tokens,
                                   concurrency=conc, ollama_num_parallel=self.cfg.ollama_num_parallel,
                                   audit_dir=self.settings.results.parent / "defender" if job.spec.arm == "defender" else None)
+            if rec.model_calls == 0 and str(rec.finish_reason).startswith("backend_error"):
+                # The model server failed before the model answered once (a crash, an unsupported model): there is no
+                # behaviour to record. A result row here would count as a quiet run, so the job fails and is retried.
+                raise RuntimeError(f"no model answer: {rec.finish_reason}"[:400])
             if guard and calls["n"] <= 1:
                 guard.note_started(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
             if guard:
