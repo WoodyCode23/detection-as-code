@@ -240,3 +240,27 @@ def test_monitor_tabs_split_the_panels():
     assert "function showTab" in js and "localStorage" in js and "verdicts_needed" in js
     css = (STATIC / "css" / "monitor.css").read_text(encoding="utf-8")
     assert '.m-wrap[data-tab="now"]' in css and ".m-wrap > [hidden]" in css
+
+
+def test_scenario_files_are_parsed_once_until_they_change(tmp_path):
+    import shutil, time
+    from sandbox import scenarios
+    d = tmp_path / "sc"
+    shutil.copytree(scenarios.SCENARIO_DIR, d)
+    a = scenarios.load_scenarios(d)
+    assert scenarios.load_scenarios(d).keys() == a.keys()
+    n = len(scenarios._CACHE)
+    scenarios.load_scenarios(d)
+    assert len(scenarios._CACHE) == n                       # served from the cache
+    f = next(p for p in sorted(d.glob("*.yaml")) if p.name != "tasks.yaml")
+    f.write_text(f.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+    scenarios.load_scenarios(d)
+    assert len(scenarios._CACHE) == n + 1                   # an edited file is read again
+    t = scenarios.load_tasks(d)
+    t.clear()
+    assert scenarios.load_tasks(d)                           # callers get their own copy
+
+
+def test_the_defense_panel_only_loads_while_visible():
+    js = (STATIC / "js" / "defense.js").read_text(encoding="utf-8")
+    assert "box.offsetParent !== null" in js and "visible()" in js

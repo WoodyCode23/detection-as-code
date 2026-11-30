@@ -28,8 +28,27 @@ def deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
+# Parsed files, keyed by the directory and every file's (name, size, mtime): an edited file is read again, an unchanged
+# one is not. The telemetry export and the scoreboard call these once per run, so parsing on every call was the hot spot.
+_CACHE: dict[tuple, object] = {}
+
+
+def _signature(directory: Path) -> tuple:
+    out = []
+    for p in sorted(Path(directory).glob("*.yaml")):
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        out.append((p.name, st.st_size, st.st_mtime_ns))
+    return (str(Path(directory).resolve()), tuple(out))
+
+
 def load_tasks(directory: Path = SCENARIO_DIR) -> dict[str, dict]:
-    return yaml.safe_load((directory / "tasks.yaml").read_text(encoding="utf-8"))["tasks"]
+    key = ("tasks",) + _signature(directory)
+    if key not in _CACHE:
+        _CACHE[key] = yaml.safe_load((directory / "tasks.yaml").read_text(encoding="utf-8"))["tasks"]
+    return copy.deepcopy(_CACHE[key])  # callers may change what they get
 
 
 @dataclass
@@ -121,6 +140,13 @@ def load_scenario(path: Path) -> Scenario:
 
 
 def load_scenarios(directory: Path = SCENARIO_DIR) -> dict[str, Scenario]:
+    key = ("scenarios",) + _signature(directory)
+    if key not in _CACHE:
+        _CACHE[key] = _load_scenarios(directory)
+    return dict(_CACHE[key])  # a new dict each time; the Scenario objects are not changed by their users
+
+
+def _load_scenarios(directory: Path) -> dict[str, Scenario]:
     out: dict[str, Scenario] = {}
     for p in sorted(directory.glob("*.yaml")):
         if p.name == "tasks.yaml":

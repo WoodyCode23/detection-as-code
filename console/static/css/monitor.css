@@ -40,7 +40,8 @@ body.m-page .page-head { display: none; }
 .m-wrap[data-tab="progress"] { grid-template-areas: "head head" "mtab mtab" "burn tiles" "time time" "matr matr"; }
 .m-wrap[data-tab="tokens"] { grid-template-areas: "head head" "mtab mtab" "tokn tokn"; }
 .m-wrap[data-tab="defense"] { grid-template-areas: "head head" "mtab mtab" "defn defn"; }
-.m-wrap > [hidden] { display: none !important; }
+.m-wrap > [hidden], .m-wrap > [data-off] { display: none !important; }  /* data-off: not on this tab */
+.m-wrap { width: 100%; }  /* a tab with one narrow panel must not shrink the page to fit it */
 .a-mtab { grid-area: mtab; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .m-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .m-tab { font: 700 13px var(--m-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-sec); background: var(--m-panel2);

@@ -69,8 +69,12 @@ export function defensePanel() {
     const c = containmentBlock(d.containment);
     if (c) box.appendChild(c);
   }
-  load();
-  const schedule = () => { if (stop) return; timer = setTimeout(async () => { if (!document.hidden) await load(); schedule(); }, REFRESH_MS); };
+  // Only while the panel is on screen (the Monitor's Defense tab): a hidden panel never asks the console for work.
+  const visible = () => box.isConnected && box.offsetParent !== null;
+  let loaded = false;
+  const tick = async () => { if (!document.hidden && visible()) { await load(); loaded = true; } };
+  setTimeout(tick, 0);
+  const schedule = () => { if (stop) return; timer = setTimeout(async () => { await tick(); schedule(); }, loaded ? REFRESH_MS : 1500); };
   schedule();
   window.addEventListener("hashchange", () => { stop = true; clearTimeout(timer); }, { once: true });
   return box;

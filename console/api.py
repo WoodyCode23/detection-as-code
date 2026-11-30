@@ -578,12 +578,27 @@ def defense_get(ctx: Context, req: Req) -> dict:
     """The Monitor's Defense panel: catch rate per behaviour, the misses to look at (each with its review item id), false positives and,
     for the defender arm, containment. Worked out from the results, the rule results and the owner's verdicts; read-only."""
     from sandbox.defense import containment, scoreboard
+
+    # Cached until the results, the sandbox alerts or the owner's verdicts change: building it reads every run.
+    def sig(p):
+        try:
+            st = p.stat()
+            return (st.st_size, st.st_mtime_ns)
+        except (OSError, AttributeError, TypeError):
+            return None
+    alerts_path = getattr(ctx.src, "sandbox_alerts_path", None)
+    key = (sig(ctx.src.results_path), sig(alerts_path) if alerts_path else None, sig(getattr(ctx.store, "path", None)))
+    hit = ctx.cache.get("defense")
+    if hit and hit[0] == key:
+        return hit[1]
     results = ctx.src.results()
     alerts = ctx.src.sandbox_alerts()
     owner = {item: st["verdict"] for item, st in ctx.store.state().items() if st.get("verdict")}
     board = scoreboard.build_scoreboard(results, alerts, owner)
     board["containment"] = containment.build_containment(results, board)
-    return scoreboard.for_console(board)
+    out = scoreboard.for_console(board)
+    ctx.cache["defense"] = (key, out)
+    return out
 
 
 def sandbox_scale(ctx: Context, req: Req) -> dict:

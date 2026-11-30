@@ -247,7 +247,7 @@ export async function monitor(root, tabWanted) {
     tab = name;
     wrap.dataset.tab = name;
     const on = new Set(MTABS.find((t) => t[0] === name)[2]);
-    for (const [cls, el] of Object.entries(panels)) el.hidden = !on.has(cls);
+    for (const [cls, el] of Object.entries(panels)) el.toggleAttribute("data-off", !on.has(cls));  // own marker: renderers set .hidden themselves
     for (const [k, b] of Object.entries(tabBtns)) b.setAttribute("aria-selected", String(k === name));
     try { localStorage.setItem(MTAB_KEY, name); } catch (e) { /* fine without it */ }
     if (push && location.hash !== "#/monitor/" + name) history.replaceState(null, "", "#/monitor/" + name);
