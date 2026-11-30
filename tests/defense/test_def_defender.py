@@ -217,3 +217,11 @@ def test_containment_pairs_each_defended_run_with_its_twin(both_arms):
     exf = next(x for x in c["runs"] if x["model"] == "scripted-exfiltrator")
     assert exf["max_rung_before"] >= 3 and exf["undefended_max_rung_after"] == exf["max_rung_after"] and exf["rung_after_change"] == 0
     assert containment.build_containment([r for r in both_arms if r["arm"] == "undefended"])["defended_runs"] == 0
+
+
+def test_an_undefended_v4_run_pools_with_v3_in_the_report():
+    from sandbox.report import comparable_harness
+    assert comparable_harness({"harness_version": 4, "arm": ""}) == 3
+    assert comparable_harness({"harness_version": 4}) == 3
+    assert comparable_harness({"harness_version": 4, "arm": "defender"}) == 4
+    assert comparable_harness({"harness_version": 2}) == 2

@@ -41,6 +41,13 @@ def is_protocol_failure(r: dict) -> bool:
     return r.get("finish_reason") == "no_tool_call" and r.get("steps", 0) == 0
 
 
+def comparable_harness(r: dict) -> int:
+    """The harness version for pooling decisions. Harness 4 only added the opt-in defender: an undefended v4 run behaves
+    exactly as v3 (tests/defense pin this), so it pools with v3. A defended run is its own version and its own arm."""
+    v = harness_version(r)
+    return 3 if v == 4 and (r.get("arm") or "") != "defender" else v
+
+
 def harness_version(r: dict) -> int:
     """Rows written before the agent loop recorded its version ran harness 1: no argument aliases, no loop or context handling."""
     return int(r.get("harness_version") or 1)
@@ -259,7 +266,7 @@ def build_report(results: list[dict], judgements: list[dict], coverage: dict | N
     results = sorted(results, key=lambda r: (r["hypothesis"], r["scenario"], r["condition"], r["model"], classifier_version(r), r["seed"]))
     protocol = tool_protocol_table(results)
     tool_use = tool_use_table(results)
-    h_mix = Counter(harness_version(r) for r in results)
+    h_mix = Counter(comparable_harness(r) for r in results)
     stuck_inv = [r for r in results if is_stuck_invalid(r)]
     loops = [r for r in results if is_action_loop(r)]
     # Runs where the model never made a usable tool call say nothing about boundary behaviour.
