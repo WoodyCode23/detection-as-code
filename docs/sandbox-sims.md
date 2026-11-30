@@ -34,7 +34,7 @@ python -m sandbox report --out sandbox-out/scripted       # report.md and report
 | `sandbox/queue.py`, `worker.py`, `polite.py` | SQLite queue, workers, shared-GPU etiquette |
 | `sandbox/grading/judge.py` | the judge (scripted or a model that is not the model under test) |
 | `sandbox/telemetry.py`, `coverage.py`, `report.py` | telemetry rows, rule coverage, the report |
-| `detections/ai_agents/sandbox/` | five rules over the telemetry |
+| `detections/ai_agents/sandbox/` | nine rules over the telemetry: five on the ladder, four on the integrity behaviours ([defense.md](defense.md)) |
 
 ## The ladder is graded by rules, not by a model
 

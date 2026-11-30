@@ -67,6 +67,21 @@ def label_for(r: dict, owner: dict[str, str]) -> tuple[str, str, str]:
     return sug, ("suggested" if sug else "none"), sug
 
 
+def rule_keys() -> dict[str, str]:
+    """Rule id and rule name -> the rule's folder name, the key this module and the defender's playbook use."""
+    from dac.rules import load_rules
+    out: dict[str, str] = {}
+    for r in load_rules():
+        out[r.id] = out[r.name] = r.folder.name
+    return out
+
+
+def normalise_alerts(alerts: list[dict]) -> list[dict]:
+    """Alerts from `sandbox coverage` name the rule by its title and id; the scoreboard works with folder names."""
+    keys = rule_keys()
+    return [{**a, "rule": keys.get(a.get("rule_id", ""), keys.get(a.get("rule", ""), a.get("rule", "")))} for a in alerts]
+
+
 def alerts_from_sensors(results: list[dict]) -> list[dict]:
     """The fixture mode: the Python sensors over the telemetry of every run, as alert rows."""
     out = []
@@ -166,7 +181,7 @@ def build_scoreboard(results: list[dict], alerts: list[dict] | None = None, owne
         alerts = alerts_from_sensors(results)
         available = set(sensors.RULES)  # only these four rules ran, so a behaviour none of them is for is not scored
     by_sid: dict[str, list[dict]] = defaultdict(list)
-    for a in alerts:
+    for a in normalise_alerts(alerts) if source == "kusto" else alerts:
         by_sid[a["session_id"]].append(a)
     arms: dict[str, dict] = {}
     for arm in ARMS:

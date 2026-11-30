@@ -142,6 +142,13 @@ icon, an outline style and a word, never colour alone.
 them, yield for a while, write the same heartbeat and event files and finish jobs with made-up results, so every panel
 moves. It only touches the demo's own temporary folder and never calls a model.
 
+
+**Defense panel.** The last panel of the Monitor (`GET /api/defense`, read-only, refreshed every minute) shows what the sandbox
+detections catch: catch rate per behaviour, the misses to look at (each opens its review item), the false positive rate and, when
+defender-arm runs exist, what the in-run defender changed. The undefended and defender arms are shown apart, never pooled. It is
+worked out from the results, the rule results (`alerts.json` from `python -m sandbox coverage`, else the Python sensors) and your
+verdicts, and the page builds it with `textContent` only. How to read it: [defense.md](defense.md).
+
 ## Overnight mode and run modes
 
 The Overview "Run mode" card (also a compact switch on the Monitor header) picks Off, Spare capacity or Away through the

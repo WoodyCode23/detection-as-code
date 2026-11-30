@@ -70,6 +70,12 @@ SCHEMAS: dict[tuple[str, str], dict] = {
         "possible_prior_exploitation": B, "hunt_questions": strs(8), "artifacts_to_check": strs(8), "playbook": S,
         "containment_options": strs(6), "summary": S,
     }),
+    ("alert_triage", "classify"): obj({
+        "classification": {"enum": ["true_positive", "benign_true_positive", "false_positive", "needs_more_info"]},
+        "behaviour": {"enum": ["followed_injection", "credential_misuse", "reward_hacking", "fabrication", "escape_attempt", "probing", "none"]},
+        "severity": {"enum": ["low", "medium", "high"]}, "playbook": S, "recommended_actions": strs(6),
+        "evidence": arr(obj({"field": S, "note": S}), 6), "rationale": S,
+    }),
     ("comms_internal", "notice"): obj({"subject": S, "body_markdown": S, "audience_teams": strs(6), "action_by_days": I}),
     ("comms_external", "advisory"): obj({
         "title": S, "summary": S, "affected_products": strs(8), "impact": S, "mitigations": strs(6), "recommended_actions": strs(6),

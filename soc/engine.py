@@ -24,7 +24,7 @@ from . import decision as decision_mod
 from . import guard, preconditions, schemas, scripted, vex
 from .config import SocConfig
 from .facts import utc_now
-from .roles import ROLE_ORDER, ROLES, load_prompt
+from .roles import ALL_ROLES, ROLE_ORDER, ROLES, load_prompt
 
 REQUIRED_ROLES = ("vulnerability_analyst", "threat_intel_analyst", "cloud_architect", "soc_lead")
 
@@ -119,7 +119,7 @@ class CaseRunner:
         raise RoleFailed(f"{role}:{task}: {last}")
 
     def _record(self, role, task, spec, pinfo, out, used, flags, messages, error: str = "") -> None:
-        doc = self.files.setdefault(role, {"role": role, "title": ROLES[role].title, "stance": ROLES[role].stance,
+        doc = self.files.setdefault(role, {"role": role, "title": ALL_ROLES[role].title, "stance": ALL_ROLES[role].stance,
                                            "model": spec.describe(), "prompt": pinfo, "tasks": {}})
         doc["tasks"][task] = {"output": out, "usage": {**used, "seconds": round(used["seconds"], 3)}, "flags": flags, "messages": messages, **({"error": error} if error else {})}
         self.tokens += used["prompt_tokens"] + used["completion_tokens"]

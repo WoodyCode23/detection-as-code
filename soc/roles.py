@@ -34,6 +34,11 @@ ROLES: dict[str, Role] = {r.id: r for r in (
 )}
 ROLE_ORDER = tuple(ROLES)
 
+# The alert-facing role (python -m soc alerts). It is not one of the eight CVE-case roles: it has no place in a case's debate, a
+# config need not name a model for it (it falls back to the incident responder's), and the eight-role checks stay as they were.
+EXTRA_ROLES: dict[str, Role] = {"alert_triage": Role("alert_triage", "Alert triage analyst", "Classify, then recommend", ("classify",), "incident_responder")}
+ALL_ROLES: dict[str, Role] = {**ROLES, **EXTRA_ROLES}
+
 
 def adopted_versions(path: Path | None = None) -> dict[str, str]:
     p = path or ADOPTED_PATH
@@ -56,7 +61,7 @@ def available_versions(role: str, directory: Path | None = None) -> list[str]:
 def load_prompt(role: str, task: str, version: str | None = None, directory: Path | None = None) -> tuple[str, dict]:
     """(text, info). The text is the shared part of the file plus the section `## Task: <task>`. info records the version
     and a hash of the whole file, so a case can say exactly which prompt it ran."""
-    if role not in ROLES:
+    if role not in ALL_ROLES:
         raise KeyError(f"no such role: {role}")
     version = version or adopted_versions().get(role) or "v1"
     p = prompt_path(role, version, directory)
