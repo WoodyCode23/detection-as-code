@@ -169,7 +169,8 @@ def test_monitor_page_is_wired_into_the_app():
     app = (STATIC / "js" / "app.js").read_text(encoding="utf-8")
     assert 'import { monitor } from "./monitor.js"' in app and '["monitor", "Monitor"]' in app
     main = re.search(r"const MAIN = \[(.*?)\];", app).group(1)
-    assert main.index('"overview"') < main.index('"monitor"') < main.index('"reviews"')  # in the mobile tab bar, right after Overview
+    assert main.index('"monitor"') < main.index('"reviews"') < main.index('"overview"')  # Monitor is the home page and first tab
+    assert '(location.hash || "#/monitor")' in app and ': "monitor";' in app  # and the default route
     assert 'REDIRECTS = { arena: "monitor" }' in app and "location.replace" in app  # the old Arena route lands on the Monitor
     assert "arena" not in main and "Arena" not in re.search(r"const MORE = \[(.*?)\];", app).group(1)
     assert not (STATIC / "js" / "arena.js").exists()
@@ -229,3 +230,13 @@ def test_a_stale_csrf_token_is_refreshed_once_not_retried_forever():
     util = (STATIC / "js" / "util.js").read_text(encoding="utf-8") if "STATIC" in globals() else open("console/static/js/util.js", encoding="utf-8").read()
     assert "r.status === 403" in util and "/csrf/i.test" in util and "!retried" in util and "api(path, body, true)" in util
     assert "await loadSession()" in util
+
+
+
+def test_monitor_tabs_split_the_panels():
+    js = (STATIC / "js" / "monitor.js").read_text(encoding="utf-8")
+    for tab in ('["now", "Now"', '["machines", "Machines"', '["progress", "Progress"', '["tokens", "Tokens"', '["defense", "Defense"'):
+        assert tab in js
+    assert "function showTab" in js and "localStorage" in js and "verdicts_needed" in js
+    css = (STATIC / "css" / "monitor.css").read_text(encoding="utf-8")
+    assert '.m-wrap[data-tab="now"]' in css and ".m-wrap > [hidden]" in css

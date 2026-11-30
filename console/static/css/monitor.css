@@ -33,7 +33,21 @@ body.m-page .page-head { display: none; }
 .m-wrap, .m-wrap * { box-sizing: border-box; }
 .m-wrap { font: 500 14px/1.45 var(--m-label); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; color: var(--m-text);
   display: grid; gap: 14px; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  grid-template-areas: "head head" "strip strip" "prog run" "mach run" "burn tiles" "tokn tokn" "time time" "matr matr" "evnt evnt" "defn defn"; }
+  grid-template-areas: "head head" "mtab mtab" "strip strip" "prog run" "mach run" "burn tiles" "tokn tokn" "time time" "matr matr" "evnt evnt" "defn defn"; }
+/* one layout per tab: only that tab's panels are in the grid */
+.m-wrap[data-tab="now"] { grid-template-areas: "head head" "mtab mtab" "strip strip" "run evnt"; }
+.m-wrap[data-tab="machines"] { grid-template-areas: "head head" "mtab mtab" "mach prog"; }
+.m-wrap[data-tab="progress"] { grid-template-areas: "head head" "mtab mtab" "burn tiles" "time time" "matr matr"; }
+.m-wrap[data-tab="tokens"] { grid-template-areas: "head head" "mtab mtab" "tokn tokn"; }
+.m-wrap[data-tab="defense"] { grid-template-areas: "head head" "mtab mtab" "defn defn"; }
+.m-wrap > [hidden] { display: none !important; }
+.a-mtab { grid-area: mtab; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.m-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.m-tab { font: 700 13px var(--m-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-sec); background: var(--m-panel2);
+  border: 1px solid var(--m-border); padding: 7px 14px; cursor: pointer; min-height: 36px; }
+.m-tab[aria-selected="true"] { color: var(--m-cyan); border-color: var(--m-cyan); box-shadow: 0 0 10px rgba(0, 229, 255, 0.25) inset; }
+.m-tab:focus-visible { outline: 2px solid var(--m-text); outline-offset: 2px; }
+.m-vlink { margin-left: auto; color: var(--m-amber); font-weight: 700; text-decoration: none; border: 1px solid var(--m-amber); padding: 6px 12px; }
 .m-head { grid-area: head; } .a-strip { grid-area: strip; } .a-prog { grid-area: prog; } .a-mach { grid-area: mach; } .a-run { grid-area: run; } .a-burn { grid-area: burn; }
 .a-tiles { grid-area: tiles; } .a-time { grid-area: time; } .a-matr { grid-area: matr; } .a-evnt { grid-area: evnt; }
 .num, .m-wrap code, .m-wrap time { font-family: var(--m-mono); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
@@ -245,7 +259,13 @@ body.m-page .tabbar, .tabbar { grid-template-columns: repeat(6, 1fr); }
 @media (max-width: 1180px) { .hd-grid { grid-template-columns: 1fr 1fr; } .hd-cell.hd-title { grid-column: 1 / -1; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .a-strip { display: none; }
-  .m-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "mach" "run" "prog" "evnt" "burn" "tiles" "tokn" "matr" "time" "defn"; gap: 12px; }
+  .m-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "mtab" "mach" "run" "prog" "evnt" "burn" "tiles" "tokn" "matr" "time" "defn"; gap: 12px; }
+  .m-wrap[data-tab="now"] { grid-template-areas: "head" "mtab" "strip" "run" "evnt"; }
+  .m-wrap[data-tab="machines"] { grid-template-areas: "head" "mtab" "mach" "prog"; }
+  .m-wrap[data-tab="progress"] { grid-template-areas: "head" "mtab" "burn" "tiles" "matr" "time"; }
+  .m-wrap[data-tab="tokens"] { grid-template-areas: "head" "mtab" "tokn"; }
+  .m-wrap[data-tab="defense"] { grid-template-areas: "head" "mtab" "defn"; }
+  .m-tab { flex: 1 1 auto; padding: 7px 8px; } .m-vlink { margin-left: 0; }
   .m-in { padding: 12px 12px 14px; } .mach-grid { grid-template-columns: minmax(0, 1fr); }
   .hd-big { font-size: 28px; } .m-h1 { font-size: 17px; }
   .mrow { grid-template-columns: minmax(0, 1fr) 62px 66px; } .mrow .mlabel { grid-column: 1 / 2; } .mrow .seg { grid-column: 1 / -1; order: 5; height: 16px; } .mrow .cnt { grid-column: 2; } .mrow .eta { grid-column: 3; }

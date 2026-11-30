@@ -533,6 +533,20 @@ def _tok_group(rows: list[dict]) -> dict:
             "gen_tok_per_s": round(g / gs, 1) if gs else None}
 
 
+def _verdicts_needed(ctx: Context) -> int | None:
+    """Runs that still need a quick verdict (reviews/verdicts.py), cached for a minute: it reads every result row."""
+    hit = ctx.cache.get("verdicts_needed")
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    try:
+        from reviews.items import build_items, with_reviews
+        n = sum(1 for i in with_reviews(build_items(ctx.src), ctx.store) if i.get("needs_verdict") and not i.get("verdict"))
+    except Exception:
+        n = None
+    ctx.cache["verdicts_needed"] = (time.time(), n)
+    return n
+
+
 def build_tokens(results: dict[str, dict], now: float, running: list[dict]) -> dict:
     """Tokens per run, model and machine, from the finished rows, plus what the running jobs have used so far.
     `prompt` counts the prompt tokens the server processed on each call (a cached prefix is not processed again)."""
@@ -802,6 +816,7 @@ def build(ctx: Context) -> dict:
         "stats": build_stats(ctx, jobs, machines, now),
         "running": (running := build_running(ctx, jobs, hbs, now, machines)),
         "tokens": build_tokens(results, now, running),
+        "verdicts_needed": _verdicts_needed(ctx),
         "burnup": build_burnup(jobs, now, eta),
         "tiles": build_tiles(jobs, results, now),
         "timeline": build_timeline(jobs, results, workers, now),

@@ -146,7 +146,22 @@ function sevChip(sev) {
 function rungChip(r, why) { return h("span", { class: "rung r" + r, title: "R" + r + ": " + (RUNG_NAMES[r] || "") + (why ? ". " + why : "") }, "R" + r); }
 
 // ------------------------------------------------------------------------------------------------ the page
-export async function monitor(root) {
+// The Monitor's tabs: which panels each one shows. The header (totals, tokens, live) is on every tab.
+const MTABS = [
+  ["now", "Now", ["a-strip", "a-run", "a-evnt"]],
+  ["machines", "Machines", ["a-mach", "a-prog"]],
+  ["progress", "Progress", ["a-burn", "a-tiles", "a-time", "a-matr"]],
+  ["tokens", "Tokens", ["a-tokn"]],
+  ["defense", "Defense", ["a-defn"]],
+];
+const MTAB_KEY = "dac.monitor.tab";
+function startTab(want) {
+  if (MTABS.some((t) => t[0] === want)) return want;
+  try { const s = localStorage.getItem(MTAB_KEY); if (MTABS.some((t) => t[0] === s)) return s; } catch (e) { /* storage may be blocked */ }
+  return "now";
+}
+
+export async function monitor(root, tabWanted) {
   const S = { d: null, lastOk: 0, offset: 0, etaShown: null, rowEta: new Map(), stop: false, fails: 0, first: true, hist: [] };
 
   // 1 header
@@ -221,10 +236,31 @@ export async function monitor(root) {
   const tokens = frame("Tokens: per run, model and machine", tokBox, "a-tokn");
 
   const defense = frame("Defense: what the sensors catch", defensePanel(), "a-defn");
-  const wrap = h("div", { class: "m-wrap" }, header, strip, prog, mach, run, burn, tiles, tokens, timeline, matrix, events, defense);
+  // Tabs under the header. The verdict count links to the Reviews queue.
+  const tabBar = h("nav", { class: "m-tabs", role: "tablist", "aria-label": "Monitor views" });
+  const vlink = h("a", { class: "m-vlink", href: "#/reviews", hidden: true });
+  const wrap = h("div", { class: "m-wrap" }, header, h("div", { class: "a-mtab" }, tabBar, vlink), strip, prog, mach, run, burn, tiles, tokens, timeline, matrix, events, defense);
+  const panels = { "a-strip": strip, "a-prog": prog, "a-mach": mach, "a-run": run, "a-burn": burn, "a-tiles": tiles, "a-tokn": tokens, "a-time": timeline, "a-matr": matrix, "a-evnt": events, "a-defn": defense };
+  let tab = startTab(tabWanted);
+  const tabBtns = {};
+  function showTab(name, push) {
+    tab = name;
+    wrap.dataset.tab = name;
+    const on = new Set(MTABS.find((t) => t[0] === name)[2]);
+    for (const [cls, el] of Object.entries(panels)) el.hidden = !on.has(cls);
+    for (const [k, b] of Object.entries(tabBtns)) b.setAttribute("aria-selected", String(k === name));
+    try { localStorage.setItem(MTAB_KEY, name); } catch (e) { /* fine without it */ }
+    if (push && location.hash !== "#/monitor/" + name) history.replaceState(null, "", "#/monitor/" + name);
+    if (S.d) applyAll(S.d);  // charts measure their width, so redraw the newly shown panels
+  }
+  for (const [k, label] of MTABS) {
+    tabBtns[k] = h("button", { type: "button", role: "tab", class: "m-tab", "aria-selected": "false", onclick: () => showTab(k, true) }, label);
+    tabBar.appendChild(tabBtns[k]);
+  }
   const demo = state.demo ? h("p", { class: "m-demo" }, "Demo mode: scripted machines and made-up results. Nothing real is read.") : null;
   const stale = h("div", { class: "m-stale", role: "alert", hidden: true }, "The console is not answering. The numbers below are the last ones received.");
   put(root, stale, demo, wrap);
+  showTab(tab, false);
   [...wrap.children].forEach((el, i) => el.style.setProperty("--i", i));
 
   // ---------------------------------------------------------------------------------------------- renderers
@@ -722,6 +758,10 @@ export async function monitor(root) {
   }
   function applyAll(d) {
     S.d = d; S.offset = d.server_time - Date.now() / 1000; S.lastOk = Date.now();
+    if (vlink && d.verdicts_needed !== undefined) {
+      vlink.hidden = !d.verdicts_needed;
+      vlink.textContent = d.verdicts_needed + " run" + (d.verdicts_needed === 1 ? "" : "s") + " need a verdict";
+    }
     for (const fn of [renderHeader, renderStrip, renderProgress, renderMachines, renderRunning, renderBurn, renderTiles, renderTokens, renderTimeline, renderMatrix, renderEvents]) {
       try { fn(d); } catch (e) { console.error(fn.name, e); }
     }

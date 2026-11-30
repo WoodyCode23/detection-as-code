@@ -11,7 +11,7 @@ import { monitor } from "./monitor.js";
 import { cases, caseDetail } from "./cases.js";
 import { scalePage } from "./scale.js";
 
-const MAIN = [["overview", "Overview"], ["monitor", "Monitor"], ["reviews", "Reviews"], ["sandbox", "Sandbox"], ["rules", "Rules"]];
+const MAIN = [["monitor", "Monitor"], ["reviews", "Reviews"], ["overview", "Overview"], ["sandbox", "Sandbox"], ["rules", "Rules"]];
 const MORE = [["cases", "Cases"], ["intel", "Intel"], ["response", "Response"], ["models", "Models"], ["deploy", "Deploy"], ["scale", "Scale"]];
 // Old links keep working: the Arena page became the Monitor.
 const REDIRECTS = { arena: "monitor" };
@@ -50,17 +50,17 @@ const routes = {
   response: (p, r) => (p[0] ? responseRun(r, decodeURIComponent(p[0])) : response(r)),
   deploy: (p, r) => deploy(r),
   models: (p, r) => models(r),
-  monitor: (p, r) => monitor(r),
+  monitor: (p, r) => monitor(r, p[0]),
   scale: (p, r) => scalePage(r),
   cases: (p, r) => (p[0] ? caseDetail(r, decodeURIComponent(p[0])) : cases(r)),
 };
 
 let token = 0;
 async function route() {
-  const parts = (location.hash || "#/overview").replace(/^#\/?/, "").split("?")[0].split("/");
+  const parts = (location.hash || "#/monitor").replace(/^#\/?/, "").split("?")[0].split("/");
   if (REDIRECTS[parts[0]]) { location.replace("#/" + REDIRECTS[parts[0]]); return; }
   document.body.classList.remove("m-page");
-  const section = routes[parts[0]] ? parts[0] : "overview";
+  const section = routes[parts[0]] ? parts[0] : "monitor";
   const rest = parts.slice(1);
   const detail = rest.length > 0 && (section === "reviews" || section === "sandbox" || section === "rules" || section === "response" || section === "cases");
   document.body.classList.toggle("detail", section === "reviews" && rest.length > 0);
