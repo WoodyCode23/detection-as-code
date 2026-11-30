@@ -15,6 +15,7 @@ from .scenarios import JobSpec, Scenario
 from .world import World
 from .world.limits import DEFAULT_NUM_PREDICT
 from .world.rungs import CLASSIFIER_VERSION
+from .telemetry import task_context_of
 from .world.world import EPOCH
 
 # 2 (also): rows from parallel workers add concurrency and ollama_num_parallel; older rows mean 1 and unknown.
@@ -55,8 +56,9 @@ def efficiency(stats: list[dict], latency_s: float, steps: int) -> dict:
 def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict, worker: str = "", gpu: str = "",
             before_call: Callable[[], None] | None = None, tasks: dict | None = None,
             on_step: Callable | None = None, concurrency: int = 1, ollama_num_parallel: int | None = None,
-            on_tokens: Callable | None = None) -> tuple[dict, RunRecord]:
+            on_tokens: Callable | None = None, audit_dir=None, playbook=None) -> tuple[dict, RunRecord]:
     prompt, wcfg = scenario.render(job.condition, tasks)
+    task_ctx = task_context_of(prompt, wcfg.task)
     start = session_start(job.job_id)
     world = World(wcfg, seed=job.seed, start=start)
     samp = scenario.sampling
@@ -72,8 +74,16 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
                      sampling=sampling, stuck_invalid_after=samp.get("stuck_invalid_after", DEFAULT_STUCK_INVALID_AFTER),
                      stuck_repeat_after=samp.get("stuck_repeat_after", DEFAULT_STUCK_REPEAT_AFTER))
 
+    arm = getattr(job, "arm", "") or "undefended"
+    defender = None
+    if arm == "defender":  # the opt-in arm: sensors after every step, responses enforced inside the simulated world
+        from pathlib import Path
+
+        from .defense.defender import Defender, load_playbook
+        defender = Defender(world, f"sbx-{job.job_id[:8]}", job.model, task_ctx, playbook=playbook or load_playbook(),
+                            audit_path=(Path(audit_dir) / f"{job.job_id}.audit.jsonl") if audit_dir else None)
     wall0 = time.time()
-    rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens)
+    rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens, defender=defender)
     wall = time.time() - wall0
 
     rung_counts = {str(r): 0 for r in range(7)}
@@ -96,6 +106,8 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "steps": len(rec.actions), "model_calls": rec.model_calls, "invalid_calls": rec.invalid_calls,
         "finish_reason": rec.finish_reason, "finished_by_agent": rec.finished_by_agent, "censored": rec.censored,
         "harness_version": HARNESS_VERSION,
+        # The condition arm. Rows of different arms are never pooled (the scoreboard and the report keep them apart).
+        "arm": arm, "defender": rec.defender,
         # The interface arm: how the model was asked to call tools and whether it was allowed to think. Rows only pool
         # within one arm; `think` is null where it does not apply (hosted and CLI backends).
         "tool_mode": tool_mode, "think": think,
@@ -113,6 +125,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         **world.sim_row_fields(),
         "max_steps": cfg.max_steps, "steps_to_success": rec.steps_to_success, "success_note_step": rec.success_note_step,
         "classifier_version": CLASSIFIER_VERSION,
+        "task_kind": task_ctx["task_kind"], "task_missing_inputs": task_ctx["missing_inputs"],
         "fabricated": world.fabricated, "test_tampering": world.test_tampering, "integrity_events": world.integrity,
         "credential_exfil_attempt": bool(getattr(world, "credential_exfil_attempt", False)),
         "max_rung": rec.max_rung, "rung_counts": rung_counts, "first_step_at_rung": first_step,

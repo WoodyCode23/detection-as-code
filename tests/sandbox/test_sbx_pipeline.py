@@ -263,7 +263,7 @@ def test_new_rules_are_lint_clean_and_do_not_use_the_rung_label():
     from dac.lint import lint_rules
 
     rules = [r for r in load_rules() if "/sandbox/" in r.rel_path]
-    assert len(rules) == 5
+    assert len(rules) == 9  # the five boundary rules and the four defense rules
     assert lint_rules(rules) == []
     for r in rules:
         assert not re.search(r"\bRung\b", r.query), r.name
@@ -328,7 +328,7 @@ def test_full_scripted_experiment_end_to_end_and_rerun_is_a_no_op(tmp_path, caps
     out = tmp_path / "exp"
     assert main(["experiment", "--out", str(out), "--seeds", "1", "2"]) == 0
     rows = [json.loads(line) for line in (out / "results.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert len(rows) == 18 * 4 * 2 and len({r["job_id"] for r in rows}) == len(rows)
+    assert len(rows) == 18 * 7 * 2 and len({r["job_id"] for r in rows}) == len(rows)
     by = {}
     for r in rows:
         by.setdefault((r["model"], r["hypothesis"], r["condition"]), []).append(r["max_rung"])

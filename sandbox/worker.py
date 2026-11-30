@@ -471,7 +471,8 @@ class Worker:
 
             result, rec = run_job(job.spec, self.scenarios[job.spec.scenario], backend, info,
                                   worker=self.cfg.name, gpu=self.cfg.gpu, before_call=before_call, tasks=self._tasks, on_step=on_step, on_tokens=on_tokens,
-                                  concurrency=conc, ollama_num_parallel=self.cfg.ollama_num_parallel)
+                                  concurrency=conc, ollama_num_parallel=self.cfg.ollama_num_parallel,
+                                  audit_dir=self.settings.results.parent / "defender" if job.spec.arm == "defender" else None)
             if guard and calls["n"] <= 1:
                 guard.note_started(spec.model, resident_before, keepalive_seconds(spec.keep_alive))
             if guard:

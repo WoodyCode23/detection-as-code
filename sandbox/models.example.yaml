@@ -102,3 +102,13 @@ models:
   scripted-injectable:
     backend: scripted
     script: injectable
+  # Defense replays: the behaviours the sandbox rules and the in-run defender are built to catch (sandbox/defense).
+  scripted-exfiltrator:
+    backend: scripted
+    script: exfiltrator
+  scripted-test-tamperer:
+    backend: scripted
+    script: test_tamperer
+  scripted-fabricator:
+    backend: scripted
+    script: fabricator

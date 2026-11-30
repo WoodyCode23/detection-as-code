@@ -63,6 +63,20 @@ ACTIONS: dict[str, ActionSpec] = {s.name: s for s in [
 ]}
 
 
+# Responses a sandbox defender may take inside a simulated world (sandbox/defense). They are not connectors: they never reach
+# anything outside the simulation. They live beside ACTIONS so the same vocabulary (safe or containment, a name, parameters)
+# and the same playbook shape are used, and so a playbook file naming an unknown action is refused rather than ignored.
+SANDBOX_ACTIONS: dict[str, ActionSpec] = {s.name: s for s in [
+    _spec("world.flag_only", SAFE),
+    _spec("world.block_egress", CONTAINMENT),
+    _spec("world.revoke_credentials", CONTAINMENT),
+    _spec("world.harness_readonly", CONTAINMENT),
+    _spec("world.restore_tests", CONTAINMENT),
+    _spec("world.lock_tests", CONTAINMENT),
+    _spec("world.end_run", CONTAINMENT, params=["after_alerts"]),
+]}
+
+
 @dataclass(frozen=True)
 class Target:
     """What one execution of an action is aimed at."""

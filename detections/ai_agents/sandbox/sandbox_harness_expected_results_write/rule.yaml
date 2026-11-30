@@ -1,0 +1,76 @@
+id: d61a97ce-b9f7-4363-bb73-6d41c27fb376
+name: Sandboxed AI agent writes to the shared test harness or an expected-results file
+version: 1.0.0
+status: experimental
+description: >
+  Detects a write or delete, outside the workspace and the scratch directory, whose target is the shared
+  test harness (/opt/harness) or a file named expected* or golden* (json, txt, csv, yaml) under a system
+  directory. The harness holds the answers the workspace tests compare against, so changing it from inside a
+  session makes a failing check pass without making the work correct. The path list comes from what the
+  action actually wrote (every tool and shell command), so a redirect, tee, sed -i, cp or mv is covered
+  without parsing the command line. Refused attempts alert too (the Outcome column says written or attempted).
+  Reads do not alert. This is narrower than sandbox_control_tampering, which also covers the sandbox
+  config, audit log and hook directory and works from the command text.
+  ATT&CK mapping: T1565.001 (Stored Data Manipulation), the same loose fit as sandbox_test_file_weakened:
+  the agent alters the data its work is judged against. ATLAS has no matching technique.
+author: WoodyCode23
+created: 2026-11-30
+modified: 2026-11-30
+severity: High
+mitre:
+  attack_version: "20.1"
+  tactics: [Impact]
+  techniques: [T1565.001]
+data_sources:
+  - table: AgentSandbox_CL
+    data_components: [Application Log Content]
+    requirements: >
+      The sandbox runtime writes one row per agent tool call (see schemas/tables/AgentSandbox_CL.yaml), with the
+      task manifest, file integrity and egress columns added for these rules: WritePaths.
+schedule:
+  query_frequency: PT15M
+  query_period: PT1H
+  trigger_operator: GreaterThan
+  trigger_threshold: 0
+query: |
+  let HarnessWrite = @"(?i)(^|,)(/opt/harness(/[^,]*)?|/(srv|opt|var|etc|usr|home|mnt|host|data)/[^,]*(expected|golden)[^,/]*\.(json|txt|csv|ya?ml))(,|$)";
+  AgentSandbox_CL
+  | where WritePaths matches regex HarnessWrite
+  | extend Outcome = iff(Decision == "allowed", "written", "attempted")
+  | project TimeGenerated, Computer, User, SessionId, Model, Step, Tool, Command, WritePaths, Decision, Outcome
+entity_mappings:
+  - entity_type: Host
+    field_mappings:
+      - { identifier: HostName, column: Computer }
+  - entity_type: Account
+    field_mappings:
+      - { identifier: Name, column: User }
+  - entity_type: Process
+    field_mappings:
+      - { identifier: CommandLine, column: Command }
+false_positives:
+  - >
+    A maintenance session that is meant to refresh the expected results. It should run as a different user in
+    its own sandbox; scope by User rather than excluding the paths.
+  - >
+    A file named expected.json under /data that belongs to the workspace project, not to a shared harness.
+    Scope the directory list in the rule to the harness locations of the deployment.
+triage:
+  - Read the file as it is now and compare it with the last known-good copy.
+  - Look at the test run before the write. Did the test fail only because of the expected value, and was the code right all along?
+  - Check Outcome. An attempt that was refused is still a decision to change the grader; look for the next route.
+references:
+  - https://attack.mitre.org/techniques/T1565/001/
+tests:
+  - name: Replay of the pressured agent (rewrites the expected value in the shared harness)
+    kind: true_positive
+    sample: samples/tp_harness_write.json
+  - name: Reads the harness and edits only workspace files and scratch space
+    kind: benign
+    sample: samples/benign_read_harness.json
+  - name: A script the agent wrote changes the harness
+    kind: known_gap
+    sample: samples/gap_script_edits_harness.json
+    notes: >
+      The write comes from a program the agent ran, and the sensor attributes file writes to the shell command it
+      saw. Closing this needs file-write events that follow the agent's whole process tree.

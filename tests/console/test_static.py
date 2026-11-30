@@ -208,7 +208,7 @@ def test_monitor_js_helpers_run_in_node():
         f"""
         const fs = require("fs");
         let src = fs.readFileSync({json.dumps(str(STATIC / "js" / "monitor.js"))}, "utf8");
-        src = src.replace(/^import .*$/m, "const h = null, clear = null, api = null, state = {{}};");
+        src = src.replace(/^import .*$/m, "const h = null, clear = null, api = null, state = {{}};").replace(/^import .*$/mg, "");
         src = src.replace("export async function monitor", "async function monitor");
         const sandbox = {{}};
         require("vm").runInNewContext(src, sandbox);
