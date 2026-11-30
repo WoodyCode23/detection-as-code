@@ -81,5 +81,6 @@ def sample_from_payload(d: dict) -> HostSample | None:
     g = d.get("gpu")
     if isinstance(g, dict) and g.get("available"):
         s.vram_total_gb, s.vram_used_gb, s.gpu_util = num(g.get("vram_total_gb")), num(g.get("vram_used_gb")), num(g.get("util_percent"))
+        s.ollama_vram_gb = num(g.get("ollama_vram_gb"))  # absent from older agents: then None, as before
     s.idle_s = num(d.get("input_idle_s"))
     return s

@@ -68,3 +68,31 @@ def test_probe_carries_the_measured_number_and_none_when_unknown():
     r = _Reader()
     r.ollama_vram_bytes = lambda: None
     assert HostProbe(r).sample().ollama_vram_gb is None
+
+
+def test_a_remote_agent_reports_ollamas_own_gpu_memory_and_the_guard_uses_it():
+    from hoststats.probe import sample_from_payload
+    doc = {"ram": {"available": True, "free_gb": 7.0, "total_gb": 15.4}, "gpu": {"available": True, "vram_total_gb": 6.0, "vram_used_gb": 4.8,
+                                                                             "util_percent": 20.0, "ollama_vram_gb": 4.51}}
+    s = sample_from_payload(doc)
+    assert s.ollama_vram_gb == 4.51
+    g = guard(lambda: s, GEMMA)
+    ours(g, "gemma4:e4b")
+    assert g.blocker("gemma4:e4b") == ""                     # 4.8 used, 4.51 is Ollama's: 0.3 GB of others
+    old = sample_from_payload({**doc, "gpu": {k: v for k, v in doc["gpu"].items() if k != "ollama_vram_gb"}})
+    assert old.ollama_vram_gb is None                        # an older agent: unchanged behaviour
+
+
+def test_the_agent_snapshot_carries_ollama_vram():
+    from hoststats.sysinfo import SysStats
+    class R:
+        platform = "windows"
+        def memory(self): return {"ram_total": 16 * GIB, "ram_free": 8 * GIB, "commit_limit": 20 * GIB, "commit_used": 10 * GIB}
+        def cpu_times(self): return (100, 1000)
+        def input_idle_seconds(self): return 5.0
+        def uptime_seconds(self): return 100.0
+        def disk(self, path): return (100 * GIB, 50 * GIB)
+        def gpu(self): return {"name": "x", "vram_total": 6 * GIB, "vram_used": 5 * GIB, "util": 10, "temp_c": 50, "power_w": 20}
+        def ollama_vram_bytes(self): return int(4.5 * GIB)
+    snap = SysStats(repo=__import__("pathlib").Path("."), reader=R()).snapshot()
+    assert snap["gpu"]["ollama_vram_gb"] == 4.5

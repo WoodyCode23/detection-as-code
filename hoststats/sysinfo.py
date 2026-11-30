@@ -387,6 +387,11 @@ class SysStats:
             out["gpu"] = {"available": True, "name": g["name"], "util_percent": g["util"], "vram_total_gb": gb(g["vram_total"]), "vram_used_gb": gb(g["vram_used"]),
                           "vram_free_gb": gb(g["vram_total"] - g["vram_used"]), "vram_percent": round(100 * g["vram_used"] / g["vram_total"], 1) if g["vram_total"] else None,
                           "temp_c": g["temp_c"], "power_w": g["power_w"]}
+            try:  # Ollama's own processes, measured by the OS: /api/ps under-reports some models (gemma4)
+                ob = self.reader.ollama_vram_bytes() if hasattr(self.reader, "ollama_vram_bytes") else None
+            except Exception:
+                ob = None
+            out["gpu"]["ollama_vram_gb"] = gb(ob)
         else:
             out["gpu"] = {"available": False, "message": GPU_UNAVAILABLE}
         out["disks"] = [d for d in (self._disk("models folder", self.models_dir), self._disk("repo drive", self.repo)) if d]
