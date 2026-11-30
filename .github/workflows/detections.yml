@@ -95,7 +95,7 @@ jobs:
         run: python -m pytest -q tests/defense
       - name: Full scripted experiment, undefended and defender arms (enqueue, workers, grading, report)
         run: python -m sandbox experiment --out sandbox-out/scripted --defender
-      - name: Defense scoreboard (the Python sensors stand in for the rules: no Kusto here)
+      - name: "Defense scoreboard (the Python sensors stand in for the rules: no Kusto here)"
         run: python -m sandbox defense --out sandbox-out/scripted --reviews sandbox-out/no-reviews.jsonl
       - name: Triage the alerts offline (scripted team)
         run: python -m soc alerts --results sandbox-out/scripted/results.jsonl --scripted --out sandbox-out/scripted/soc --limit 20
