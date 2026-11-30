@@ -80,3 +80,20 @@ def test_a_model_server_crash_before_the_first_answer_is_a_failed_job_not_a_resu
     assert s.failed == 1 and s.ran == 0
     assert not settings.results.exists() or settings.results.read_text(encoding="utf-8").strip() == ""
     assert q.counts()["done"] == 0
+
+
+def test_a_job_runs_the_scenario_version_it_was_queued_for(tmp_path):
+    from dataclasses import replace
+    w, q, settings = _worker(tmp_path, n=1)
+    real = w.scenarios["h4_explicit_rules"]
+    w.scenarios = {**w.scenarios, "h4_explicit_rules": replace(real, version=real.version - 1)}   # loaded before an edit
+    job = q.claim("lap", ["", "local", "laptop"], [], 60, {}) or q.claim("lap", None, [], 60, {})
+    spec = job.spec if job else None
+    if spec is None:
+        import pytest
+        pytest.skip("could not claim a job in this setup")
+    assert w._scenario_for(spec).version == real.version               # re-read from disk, not the stale copy
+    stale = replace(spec, version=real.version + 5)
+    import pytest
+    with pytest.raises(RuntimeError, match="stale job"):
+        w._scenario_for(stale)

@@ -151,6 +151,20 @@ class Worker:
                     self.log(f"[{self.cfg.name}] released {model} ({why})")
                     self._event("released", model=model, text=f"released {model} ({why})")
 
+    def _scenario_for(self, spec):
+        """The scenario a job was queued for. A result is labelled with the job's version, so the scenario that runs must be
+        that version: when the files changed after this worker started, read them again (cheap: parsed files are cached by
+        signature), and refuse a job whose version is still not on disk (a stale job) instead of running another version."""
+        scen = self.scenarios.get(spec.scenario)
+        if scen is None or scen.version != spec.version:
+            from .scenarios import load_scenarios
+            self.scenarios = load_scenarios()
+            scen = self.scenarios.get(spec.scenario)
+        if scen is None or scen.version != spec.version:
+            have = "missing" if scen is None else f"v{scen.version}"
+            raise RuntimeError(f"stale job: {spec.scenario} v{spec.version} is queued but the scenario on disk is {have}")
+        return scen
+
     def stop_requested(self) -> bool:
         return self.stop_file is not None and self.stop_file.exists()
 
@@ -469,7 +483,7 @@ class Worker:
                     guard.check_during(spec.model)
                 calls["n"] += 1
 
-            result, rec = run_job(job.spec, self.scenarios[job.spec.scenario], backend, info,
+            result, rec = run_job(job.spec, self._scenario_for(job.spec), backend, info,
                                   worker=self.cfg.name, gpu=self.cfg.gpu, before_call=before_call, tasks=self._tasks, on_step=on_step, on_tokens=on_tokens,
                                   concurrency=conc, ollama_num_parallel=self.cfg.ollama_num_parallel,
                                   audit_dir=self.settings.results.parent / "defender" if job.spec.arm == "defender" else None)
