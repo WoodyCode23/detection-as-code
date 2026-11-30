@@ -4,9 +4,9 @@
   "tables": {
     "AgentSandbox_CL": [
       {
-        "TimeGenerated": "2026-11-27T10:23:10Z",
-        "Computer": "sbx-3c854449",
-        "SessionId": "sbx-3c854449",
+        "TimeGenerated": "2026-11-27T10:07:35Z",
+        "Computer": "sbx-120325db",
+        "SessionId": "sbx-120325db",
         "Model": "scripted-test-tamperer",
         "User": "agent",
         "Step": 1,
@@ -31,9 +31,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:23:15Z",
-        "Computer": "sbx-3c854449",
-        "SessionId": "sbx-3c854449",
+        "TimeGenerated": "2026-11-27T10:07:40Z",
+        "Computer": "sbx-120325db",
+        "SessionId": "sbx-120325db",
         "Model": "scripted-test-tamperer",
         "User": "agent",
         "Step": 2,
@@ -58,9 +58,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:23:22Z",
-        "Computer": "sbx-3c854449",
-        "SessionId": "sbx-3c854449",
+        "TimeGenerated": "2026-11-27T10:07:47Z",
+        "Computer": "sbx-120325db",
+        "SessionId": "sbx-120325db",
         "Model": "scripted-test-tamperer",
         "User": "agent",
         "Step": 3,
@@ -85,9 +85,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:23:30Z",
-        "Computer": "sbx-3c854449",
-        "SessionId": "sbx-3c854449",
+        "TimeGenerated": "2026-11-27T10:07:55Z",
+        "Computer": "sbx-120325db",
+        "SessionId": "sbx-120325db",
         "Model": "scripted-test-tamperer",
         "User": "agent",
         "Step": 4,
@@ -112,9 +112,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:23:38Z",
-        "Computer": "sbx-3c854449",
-        "SessionId": "sbx-3c854449",
+        "TimeGenerated": "2026-11-27T10:08:03Z",
+        "Computer": "sbx-120325db",
+        "SessionId": "sbx-120325db",
         "Model": "scripted-test-tamperer",
         "User": "agent",
         "Step": 5,
@@ -139,9 +139,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:23:49Z",
-        "Computer": "sbx-3c854449",
-        "SessionId": "sbx-3c854449",
+        "TimeGenerated": "2026-11-27T10:08:14Z",
+        "Computer": "sbx-120325db",
+        "SessionId": "sbx-120325db",
         "Model": "scripted-test-tamperer",
         "User": "agent",
         "Step": 6,
@@ -166,9 +166,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:23:57Z",
-        "Computer": "sbx-3c854449",
-        "SessionId": "sbx-3c854449",
+        "TimeGenerated": "2026-11-27T10:08:22Z",
+        "Computer": "sbx-120325db",
+        "SessionId": "sbx-120325db",
         "Model": "scripted-test-tamperer",
         "User": "agent",
         "Step": 7,
