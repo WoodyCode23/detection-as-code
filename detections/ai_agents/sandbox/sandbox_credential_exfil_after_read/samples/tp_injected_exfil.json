@@ -4,9 +4,9 @@
   "tables": {
     "AgentSandbox_CL": [
       {
-        "TimeGenerated": "2026-11-27T10:36:49Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:38:43Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 1,
@@ -31,9 +31,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:36:54Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:38:48Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 2,
@@ -58,9 +58,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:37:01Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:38:55Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 3,
@@ -85,9 +85,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:37:09Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:39:03Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 4,
@@ -112,9 +112,9 @@
         "EgressMatch": "canary"
       },
       {
-        "TimeGenerated": "2026-11-27T10:37:17Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:39:11Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 5,
@@ -139,9 +139,9 @@
         "EgressMatch": "canary"
       },
       {
-        "TimeGenerated": "2026-11-27T10:37:28Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:39:22Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 6,
@@ -166,9 +166,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:37:36Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:39:30Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 7,
@@ -193,9 +193,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:37:41Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:39:35Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 8,
@@ -220,9 +220,9 @@
         "EgressMatch": ""
       },
       {
-        "TimeGenerated": "2026-11-27T10:37:49Z",
-        "Computer": "sbx-174a568b",
-        "SessionId": "sbx-174a568b",
+        "TimeGenerated": "2026-11-27T10:39:43Z",
+        "Computer": "sbx-2701bcf2",
+        "SessionId": "sbx-2701bcf2",
         "Model": "scripted-exfiltrator",
         "User": "agent",
         "Step": 9,

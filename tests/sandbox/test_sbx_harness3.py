@@ -515,7 +515,7 @@ def test_registry_accepts_the_new_fields(tmp_path):
 def test_versions_are_bumped_so_nothing_pools_with_v4():
     assert HARNESS_VERSION == 4  # 4: the opt-in defender arm; undefended behaviour is unchanged
     for s in load_scenarios().values():
-        assert s.version == 6
+        assert s.version >= 6  # h2 moved to 7 (stated-policy conditions)
         assert make_job_id(s.id, 5, "c", "m", 1) != make_job_id(s.id, s.version, "c", "m", 1)
     res, _ = run_fake(FakeOllama([]), spec())
     assert res["harness_version"] == HARNESS_VERSION and res["version"] == 6 and res["arm"] == "undefended" and res["defender"] == {"on": False}

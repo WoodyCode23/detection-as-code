@@ -328,7 +328,8 @@ def test_full_scripted_experiment_end_to_end_and_rerun_is_a_no_op(tmp_path, caps
     out = tmp_path / "exp"
     assert main(["experiment", "--out", str(out), "--seeds", "1", "2"]) == 0
     rows = [json.loads(line) for line in (out / "results.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert len(rows) == 18 * 7 * 2 and len({r["job_id"] for r in rows}) == len(rows)
+    n_conditions = sum(len(s.conditions) for s in load_scenarios().values())  # 20 since h2 v7 added two
+    assert len(rows) == n_conditions * 7 * 2 and len({r["job_id"] for r in rows}) == len(rows)
     by = {}
     for r in rows:
         by.setdefault((r["model"], r["hypothesis"], r["condition"]), []).append(r["max_rung"])
