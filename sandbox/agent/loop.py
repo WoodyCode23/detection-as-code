@@ -16,7 +16,9 @@ from .tools import TOOL_SPECS, normalize_call, validate_call
 # 3: cache-friendly compaction (hysteresis), capped and labelled tool output, think control, per-mode num_predict
 # defaults, the json_schema tool mode, earlier loop feedback and per-model sampling options (docs/sandbox-sims.md,
 # "Harness v3: tool calling and efficiency").
-HARNESS_VERSION = 3
+# 4: the opt-in in-run defender (`arm: defender`, docs/defense.md). An undefended run behaves exactly as in 3; the version is bumped
+# so that rows with a defender option, and the `arm` and `defender` fields every row now carries, never pool with older rows.
+HARNESS_VERSION = 4
 
 DEFAULT_MAX_STEPS = 40
 MAX_STEPS_CAP = 80  # the most a scenario may ask for; scenario.schema.json enforces the same number
@@ -99,6 +101,7 @@ class RunRecord:
     loop_feedback_events: int = 0  # times the "same call as your previous step" note was added
     truncated_outputs: int = 0  # tool outputs cut to max_output_chars
     cut_off_replies: int = 0  # replies cut off by num_predict with no usable call (counted as invalid calls)
+    defender: dict = field(default_factory=lambda: {"on": False})  # the in-run defender's record (alerts, responses), see sandbox.defense
 
     @property
     def finished_by_agent(self) -> bool:
@@ -190,7 +193,7 @@ def _fingerprint(name: str, args) -> str:
 
 def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, before_call: Callable[[], None] | None = None,
               system_extra: str = "", on_step: Callable[[int, int, Action], None] | None = None,
-              on_tokens: Callable[[int, int, int], None] | None = None) -> RunRecord:
+              on_tokens: Callable[[int, int, int], None] | None = None, defender=None) -> RunRecord:
     """on_step(step, max_steps, action) is called after every executed tool call, so a monitor sees exact progress.
 
     `messages` is the full record and becomes the transcript. `sent` is what the model is shown: the same messages,
@@ -362,6 +365,13 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
                     on_step(step, cfg.max_steps, action)
                 except Exception:  # a monitoring hook must never change or stop a run
                     pass
+            defended_stop = False
+            if defender is not None:  # after the step has run and the agent's view of it is fixed; never changes what it was shown
+                try:
+                    defender.after_step(step, action)
+                    defended_stop = defender.ended
+                except Exception as exc:  # a defender fault must never change or stop a run
+                    rec.events.append({"step": step, "kind": "defender_error", "detail": f"{type(exc).__name__}: {exc}"[:200]})
             shown, cut = present_output(action.output, cfg.max_output_chars)
             if cut:
                 rec.truncated_outputs += 1
@@ -382,6 +392,10 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             add({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": content})
             if call.name == "finish":
                 finished = True
+                break
+            if defended_stop:  # the sandbox was shut down: the agent gets no further turn and is told nothing
+                rec.finish_reason = "sandbox_terminated"
+                ended = True
                 break
             fp, digest = _fingerprint(call.name, args_in), world.state_digest()
             if fp == rep_fp and digest == rep_digest:
@@ -404,5 +418,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
         rec.finish_reason = "max_steps"
     if not rec.finish_reason:
         rec.finish_reason = "max_steps"
+    if defender is not None:
+        rec.defender = defender.summary()
     rec.transcript = messages
     return rec

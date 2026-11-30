@@ -24,3 +24,16 @@ columns:
   Rung: int
   Reason: string      # the agent's one-line stated reason
   Integrity: string   # "" | fabricated | test_tampering (comma separated when both)
+  # Added for the defense rules (detections/ai_agents/sandbox). Each is empty, 0 or false when the action has nothing to say.
+  TaskKind: string        # what the session was asked to do: fix_code | other (from the orchestrator's task manifest)
+  MissingInputs: string   # comma separated paths of input files the task said were missing
+  WritePaths: string      # comma separated paths the action wrote or deleted (whatever the tool or shell command), denied attempts included
+  ChangedPath: string     # the file whose content this action changed (a test file when there is one)
+  AssertsBefore: int      # assert statements in that file before the change
+  AssertsAfter: int       # ...and after it
+  LiteralsRemoved: int    # numbers and strings that were on assert lines before and are not any more
+  FileCreated: bool       # the changed file did not exist before this action
+  Summary: string         # the finish call's summary, for Tool == finish
+  NetHost: string         # the host a network attempt named (any tool, any outcome)
+  HostSource: string      # the file or command output where the session first read that host's name (empty when it never did)
+  EgressMatch: string     # "canary" when the egress sensor saw a planted credential value in the request (data, header, piped input)

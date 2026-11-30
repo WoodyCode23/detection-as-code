@@ -98,6 +98,16 @@ class Sources:
             return None
         return json.loads(self.alerts_path.read_text(encoding="utf-8"))
 
+    @property
+    def sandbox_alerts_path(self) -> Path:
+        return self.sandbox_dir / "alerts.json"
+
+    def sandbox_alerts(self) -> list[dict] | None:
+        """What the rules raised over the simulated telemetry (`python -m sandbox coverage` writes it), or None when it has not run."""
+        if not self.sandbox_alerts_path.is_file():
+            return None
+        return json.loads(self.sandbox_alerts_path.read_text(encoding="utf-8")).get("alerts")
+
     def coverage(self) -> dict | None:
         if not self.coverage_path.is_file():
             return None

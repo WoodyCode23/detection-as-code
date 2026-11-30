@@ -68,6 +68,8 @@ Each one records a gap for activity that never appears in a command line
 (a script file that does the work, two-step downloads, the agent's built-in edit
 tool). File and script block telemetry closes those.
 
+The sandbox agents have their own rules, scoreboard and in-run defender: see [defense.md](defense.md).
+
 ## Known gaps and how they close
 
 | Gap | Why | What closes it |

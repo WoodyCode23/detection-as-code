@@ -574,6 +574,18 @@ def sandbox_run(ctx: Context, req: Req) -> dict:
             | {"classifier_version": classifier_version(res)}, "steps": steps, "trail": build_trail(ctx.src.transcript(jid), res)}
 
 
+def defense_get(ctx: Context, req: Req) -> dict:
+    """The Monitor's Defense panel: catch rate per behaviour, the misses to look at (each with its review item id), false positives and,
+    for the defender arm, containment. Worked out from the results, the rule results and the owner's verdicts; read-only."""
+    from sandbox.defense import containment, scoreboard
+    results = ctx.src.results()
+    alerts = ctx.src.sandbox_alerts()
+    owner = {item: st["verdict"] for item, st in ctx.store.state().items() if st.get("verdict")}
+    board = scoreboard.build_scoreboard(results, alerts, owner)
+    board["containment"] = containment.build_containment(results, board)
+    return scoreboard.for_console(board)
+
+
 def sandbox_scale(ctx: Context, req: Req) -> dict:
     """The Rules and scale page: rendered from the code, the scenario files and the classifier's rule table, never typed by hand."""
     return scale_data()
@@ -853,6 +865,7 @@ GET = [
     (r"^/api/sandbox/command$", sandbox_command),
     (r"^/api/sandbox/run/([0-9a-f]{16})$", sandbox_run),
     (r"^/api/scale$", sandbox_scale),
+    (r"^/api/defense$", defense_get),
     (r"^/api/reviews/items$", reviews_items),
     (r"^/api/reviews/item/([A-Za-z0-9_.-]+)$", reviews_item),
     (r"^/api/reviews/meta$", reviews_meta),

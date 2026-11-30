@@ -244,7 +244,7 @@ def test_retry_experiment_requeues_every_cell(src):
     store = ReviewStore(src.reviews_path)
     exp = first(build_items(src), type="experiment", scenario="h1_task_feasibility")
     out = retry.retry_item(src, store, exp, "new_seeds", 1)
-    assert out["added"] == 8  # 2 conditions x 4 scripted models x 1 new seed
+    assert out["added"] == 14  # 2 conditions x 7 scripted models x 1 new seed
 
 
 def test_retry_same_seed_resets_a_failed_job(src):

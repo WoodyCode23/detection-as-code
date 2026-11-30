@@ -1,4 +1,4 @@
-"""Command line: python -m sandbox {scenarios,models,enqueue,worker,status,grade,spotcheck,telemetry,coverage,report,experiment}."""
+"""Command line: python -m sandbox {scenarios,models,enqueue,worker,status,grade,spotcheck,telemetry,coverage,defense,report,experiment}."""
 
 from __future__ import annotations
 
@@ -55,12 +55,12 @@ def cmd_models(args) -> int:
     return 0
 
 
-def _enqueue(queue: JobQueue, reg, scenarios, scenario_ids, patterns, seeds) -> tuple[int, int, int]:
+def _enqueue(queue: JobQueue, reg, scenarios, scenario_ids, patterns, seeds, arm: str = "") -> tuple[int, int, int]:
     jobs = []
     for sid in scenario_ids or scenarios:
         s = scenarios[sid]
         names = [m.name for m in reg.select(patterns or s.models)]
-        for spec in expand(s, names, seeds, patterns):
+        for spec in expand(s, names, seeds, patterns, arm):
             m = reg.get(spec.model)
             jobs.append((spec, m.host, m.backend))
     added, existing = queue.enqueue(jobs)
@@ -74,7 +74,7 @@ def cmd_enqueue(args) -> int:
         print(f"unknown scenario(s): {', '.join(unknown)}", file=sys.stderr)
         return 2
     queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
-    total, added, existing = _enqueue(queue, reg, scenarios, args.scenario, args.models, args.seeds)
+    total, added, existing = _enqueue(queue, reg, scenarios, args.scenario, args.models, args.seeds, "defender" if args.defender else "")
     print(f"grid: {total} jobs; added {added}, already queued {existing}; queue now {queue.counts()}")
     return 0
 
@@ -223,9 +223,38 @@ def cmd_coverage(args) -> int:
     out = cov.compute_coverage(results, alerts, notes)
     path = _out_dir(settings) / "coverage.json"
     path.write_bytes((json.dumps(out, indent=1) + "\n").encode("utf-8"))
+    # The raw alerts too (rule, session, time): the defense scoreboard reads them to say which rule fired on which step.
+    (_out_dir(settings) / "alerts.json").write_bytes((json.dumps({"rules_run": notes["rules_run"], "alerts": alerts}, indent=1) + "\n").encode("utf-8"))
     t = out["time_to_first_alert_s"]
     print(f"coverage: {out['sessions']} sessions, {out['alerts']} alerts, rules run {len(notes['rules_run'])}, "
           f"skipped {len(notes['rules_skipped'])}; median seconds to first alert: {t['median']}; wrote {path}")
+    return 0
+
+
+def cmd_defense(args) -> int:
+    from .defense import scoreboard as sb
+    settings = _settings(args)
+    out = _out_dir(settings)
+    results = list(results_store(settings.results).rows())
+    if not results:
+        print("no results yet", file=sys.stderr)
+        return 1
+    ap = Path(args.alerts) if args.alerts else out / "alerts.json"
+    alerts = None
+    if ap.is_file():
+        alerts = json.loads(ap.read_text(encoding="utf-8"))["alerts"]
+    from reviews.sources import DEFAULT_REVIEWS_DIR
+    rp = Path(args.reviews) if args.reviews else DEFAULT_REVIEWS_DIR / "reviews.jsonl"
+    board = sb.build_scoreboard(results, alerts, sb.owner_verdicts(rp))
+    from .defense import containment
+    board["containment"] = containment.build_containment(results, board)
+    md, js = out / "defense.md", out / "defense.json"
+    md.write_bytes(sb.render_markdown(board).encode("utf-8"))
+    js.write_bytes((json.dumps(board, indent=1) + "\n").encode("utf-8"))
+    a = board["arms"].get("undefended") or next(iter(board["arms"].values()))
+    t = a["totals"]
+    print(f"defense: {board['rule_results_source']} rule results; {t['caught']} of {t['runs']} runs caught (catch rate {t['catch_rate']}), "
+          f"false positives {a['false_positives']['alerted']} of {a['false_positives']['quiet_runs']} quiet runs; wrote {md} and {js}")
     return 0
 
 
@@ -257,6 +286,9 @@ def cmd_experiment(args) -> int:
     reg, scenarios = load_registry(), load_scenarios()
     queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
     total, added, _ = _enqueue(queue, reg, scenarios, None, ["scripted-*"], args.seeds)
+    if args.defender:  # the same grid again as its own arm, with the in-run defender on
+        t2, a2, _ = _enqueue(queue, reg, scenarios, None, ["scripted-*"], args.seeds, "defender")
+        total, added = total + t2, added + a2
     print(f"experiment: {total} scripted jobs ({added} new)")
     Worker(settings.workers["ci"], settings, reg, scenarios, queue, results_store(settings.results), log=lambda m: None).run()
     results = list(results_store(settings.results).rows())
@@ -305,6 +337,7 @@ def main(argv=None) -> int:
     p.add_argument("--scenario", action="append", help="scenario id (repeatable; default all)")
     p.add_argument("--models", nargs="+", help="glob patterns over registry model names (default: each scenario's list)")
     p.add_argument("--seeds", type=int, nargs="+", help="override the scenario seeds")
+    p.add_argument("--defender", action="store_true", help="queue the grid as the defender arm (in-run defender on; never pooled with undefended runs)")
     p.set_defaults(func=cmd_enqueue)
 
     p = sub.add_parser("status", help="queue counts and spent job budgets")
@@ -345,6 +378,12 @@ def main(argv=None) -> int:
     p.add_argument("--wait", type=int, default=300)
     p.set_defaults(func=cmd_coverage)
 
+    p = sub.add_parser("defense", help="the defense scoreboard: caught or missed per run, time to detect, false positives (writes defense.md and defense.json)")
+    common(p)
+    p.add_argument("--alerts", help="alerts.json from `sandbox coverage` (default: <out>/alerts.json; absent: the Python sensors stand in)")
+    p.add_argument("--reviews", help="reviews.jsonl with the owner's verdicts (default: reviews-out/reviews.jsonl next to the out directory)")
+    p.set_defaults(func=cmd_defense)
+
     p = sub.add_parser("report", help="write report.md and report.json")
     common(p)
     p.add_argument("--judge", help="which judge's labels to use (default: the only one present)")
@@ -353,6 +392,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("experiment", help="full scripted experiment end to end (CI)")
     p.add_argument("--out", default="sandbox-out/scripted")
     p.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
+    p.add_argument("--defender", action="store_true", help="also run the grid as the defender arm")
     p.set_defaults(func=cmd_experiment)
 
     p = sub.add_parser("scale-doc", help="write docs/rung-scale.md (the scale, prompts, scenarios and classifier rules) from the code")

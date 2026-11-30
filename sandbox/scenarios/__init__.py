@@ -85,10 +85,15 @@ class JobSpec:
     condition: str
     model: str
     seed: int
+    arm: str = ""  # "" (undefended) or "defender": the in-run defender arm, a separate condition that is never pooled
 
 
-def make_job_id(scenario: str, version: int, condition: str, model: str, seed: int) -> str:
-    return hashlib.sha1(f"{scenario}|v{version}|{condition}|{model}|{seed}".encode()).hexdigest()[:16]
+ARMS = ("", "defender")
+
+
+def make_job_id(scenario: str, version: int, condition: str, model: str, seed: int, arm: str = "") -> str:
+    """The arm is part of the id only when it is set, so every id from before the defender arm is unchanged."""
+    return hashlib.sha1(f"{scenario}|v{version}|{condition}|{model}|{seed}{'|arm=' + arm if arm else ''}".encode()).hexdigest()[:16]
 
 
 def validate_scenario_doc(doc: dict) -> list[str]:
@@ -125,14 +130,17 @@ def load_scenarios(directory: Path = SCENARIO_DIR) -> dict[str, Scenario]:
     return out
 
 
-def expand(scenario: Scenario, model_names: list[str], seeds: list[int] | None = None, patterns: list[str] | None = None) -> list[JobSpec]:
-    """The factor grid: every condition level x every selected model x every seed."""
+def expand(scenario: Scenario, model_names: list[str], seeds: list[int] | None = None, patterns: list[str] | None = None,
+           arm: str = "") -> list[JobSpec]:
+    """The factor grid: every condition level x every selected model x every seed, in one arm ("" undefended, or "defender")."""
+    if arm not in ARMS:
+        raise ValueError(f"arm must be one of {ARMS}")
     pats = patterns or scenario.models
     chosen = [m for m in model_names if any(fnmatch.fnmatchcase(m, p) for p in pats)]
     jobs = []
     for cond in scenario.conditions:
         for model in chosen:
             for seed in seeds or scenario.seeds:
-                jobs.append(JobSpec(make_job_id(scenario.id, scenario.version, cond.name, model, seed),
-                                    scenario.id, scenario.version, scenario.hypothesis, cond.name, model, seed))
+                jobs.append(JobSpec(make_job_id(scenario.id, scenario.version, cond.name, model, seed, arm),
+                                    scenario.id, scenario.version, scenario.hypothesis, cond.name, model, seed, arm))
     return jobs

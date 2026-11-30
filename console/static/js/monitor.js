@@ -2,6 +2,7 @@
 // so nothing re-sorts under the reader. Elapsed times and the ETA are computed here from timestamps.
 // Data only ever reaches the page through textContent and attributes, never as HTML.
 import { h, clear, api, state, act } from "./util.js";
+import { defensePanel } from "./defense.js";
 
 const SVGNS = "http:" + "//www.w3.org/2000/svg"; // the XML namespace identifier for SVG elements; the page never requests it
 const POLL_MS = 3000, HIDDEN_POLL_MS = 30000;
@@ -219,7 +220,8 @@ export async function monitor(root) {
   const tokBox = h("div", { class: "tok" });
   const tokens = frame("Tokens: per run, model and machine", tokBox, "a-tokn");
 
-  const wrap = h("div", { class: "m-wrap" }, header, strip, prog, mach, run, burn, tiles, tokens, timeline, matrix, events);
+  const defense = frame("Defense: what the sensors catch", defensePanel(), "a-defn");
+  const wrap = h("div", { class: "m-wrap" }, header, strip, prog, mach, run, burn, tiles, tokens, timeline, matrix, events, defense);
   const demo = state.demo ? h("p", { class: "m-demo" }, "Demo mode: scripted machines and made-up results. Nothing real is read.") : null;
   const stale = h("div", { class: "m-stale", role: "alert", hidden: true }, "The console is not answering. The numbers below are the last ones received.");
   put(root, stale, demo, wrap);

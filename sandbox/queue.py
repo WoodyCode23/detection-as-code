@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     status TEXT NOT NULL DEFAULT 'pending',   -- pending | running | done | failed
     worker TEXT, attempts INTEGER NOT NULL DEFAULT 0,
     claimed_at REAL, lease_expires REAL, finished_at REAL, error TEXT,
-    seq INTEGER NOT NULL
+    seq INTEGER NOT NULL,
+    arm TEXT NOT NULL DEFAULT ''             -- '' or 'defender' (the in-run defender arm)
 );
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, host);
 """
@@ -67,6 +68,8 @@ class JobQueue:
         self._mem_lock = threading.RLock()
         self._shared = self._connect() if self._memory else None
         self.db.executescript(SCHEMA)
+        if "arm" not in {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}:  # a queue file from before the defender arm
+            self.db.execute("ALTER TABLE jobs ADD COLUMN arm TEXT NOT NULL DEFAULT ''")
 
     def _connect(self) -> sqlite3.Connection:
         con = sqlite3.connect(str(self.path) if not self._memory else ":memory:", isolation_level=None, timeout=60,
@@ -107,8 +110,8 @@ class JobQueue:
             for spec, host, backend in jobs:
                 nxt += 1
                 cur = self.db.execute(
-                    "INSERT OR IGNORE INTO jobs(job_id, scenario, version, hypothesis, condition, model, seed, host, backend, seq) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (spec.job_id, spec.scenario, spec.version, spec.hypothesis, spec.condition, spec.model, spec.seed, host, backend, nxt),
+                    "INSERT OR IGNORE INTO jobs(job_id, scenario, version, hypothesis, condition, model, seed, host, backend, seq, arm) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (spec.job_id, spec.scenario, spec.version, spec.hypothesis, spec.condition, spec.model, spec.seed, host, backend, nxt, spec.arm),
                 )
                 added += cur.rowcount
         return added, len(jobs) - added
@@ -228,4 +231,4 @@ _NOLOCK = _NoLock()
 
 
 def _spec(row: sqlite3.Row) -> JobSpec:
-    return JobSpec(row["job_id"], row["scenario"], row["version"], row["hypothesis"], row["condition"], row["model"], row["seed"])
+    return JobSpec(row["job_id"], row["scenario"], row["version"], row["hypothesis"], row["condition"], row["model"], row["seed"], row["arm"])

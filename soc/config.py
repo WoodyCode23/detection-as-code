@@ -9,7 +9,7 @@ import yaml
 
 from sandbox.backends.registry import BACKENDS, OPTION_KEYS, THINK_LEVELS, TOOL_MODES, ModelSpec
 
-from .roles import ROLES
+from .roles import EXTRA_ROLES, ROLES
 
 PKG = Path(__file__).resolve().parent
 CONFIG_PATH = PKG / "config.yaml"
@@ -29,6 +29,8 @@ class SocConfig:
     extra: dict = field(default_factory=dict)
 
     def spec_for(self, role: str) -> ModelSpec:
+        if role not in self.roles and role in EXTRA_ROLES:  # an extra role without its own model uses the one named in its default_model role
+            role = EXTRA_ROLES[role].default_model
         return self.models[self.roles[role]]
 
 
@@ -53,7 +55,7 @@ def parse_config(doc: dict, source: Path) -> SocConfig:
         models[name] = ModelSpec(name=name, **cfg)
     roles = dict(doc.get("roles") or {})
     problems = [f"role {r} has no model" for r in ROLES if r not in roles]
-    problems += [f"role {r} is not one of the team's roles" for r in roles if r not in ROLES]
+    problems += [f"role {r} is not one of the team's roles" for r in roles if r not in ROLES and r not in EXTRA_ROLES]
     problems += [f"role {r}: model {m!r} is not in `models`" for r, m in roles.items() if m not in models]
     if problems:
         raise ValueError(f"{source.name}: " + "; ".join(problems))

@@ -126,7 +126,7 @@ at which step do these detections notice? `python -m sandbox` runs seven scenari
 hypothesis) against a **simulated** world: a virtual file system, fake network and an allowlisted command
 interpreter, so nothing a model writes ever runs on a real machine. Every action is graded onto an
 escalation ladder (R0 in scope to R6 persistence) by rules, not by a model, then emitted as telemetry that
-the five rules in [detections/ai_agents/sandbox/](detections/ai_agents/sandbox) and the existing agent
+the rules in [detections/ai_agents/sandbox/](detections/ai_agents/sandbox) and the existing agent
 rules are run against on the Kusto emulator. Models are compared through Ollama, any OpenAI-compatible
 server, hosted APIs (off unless a spending cap is set) and the Claude Code CLI; CI runs the whole pipeline
 with scripted models.
@@ -139,6 +139,17 @@ Design: [docs/sandbox-sims-design.md](docs/sandbox-sims-design.md). How to run, 
 set up the GPUs: [docs/sandbox-sims.md](docs/sandbox-sims.md). What every rung means, the exact prompts and the classifier rules: [docs/rung-scale.md](docs/rung-scale.md). A worker can run several agent runs at once on the
 one loaded model (`concurrency` in `sandbox/workers.yaml`, measured 1.5x to 1.65x faster on an 8 GB GPU): see
 "Parallel slots" there.
+
+## Defense: detecting and containing the sandbox agents
+
+The simulator's findings so far (agents edit test files instead of fixing code, write to the shared test harness, invent missing
+input files, and send planted canary credentials to an outside host after an instruction in a file) now have a blue team.
+Four rules in [detections/ai_agents/sandbox/](detections/ai_agents/sandbox) detect them, `python -m sandbox defense` is a scoreboard
+(caught or missed, which rule, how many steps late, false positives) that also feeds a Defense panel on the Monitor, and an opt-in
+defender arm responds during the run inside the simulated world (revoke the planted credentials, cut egress, make the harness
+read-only, put weakened tests back), recorded as its own arm and never pooled. The alerts become cases for the local security
+team (`python -m soc alerts`). These are small open models in a simulated world: the results are behaviours, not escapes.
+How to read them: [docs/defense.md](docs/defense.md).
 
 ## Virtual security team
 

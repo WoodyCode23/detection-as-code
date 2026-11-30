@@ -180,6 +180,30 @@ def cmd_export(args) -> int:
     return 0
 
 
+def cmd_alerts(args) -> int:
+    """Triage the sandbox defense alerts of a results file: one case per run and rule, defended and undefended runs alike."""
+    from reviews.sources import DEFAULT_REVIEWS_DIR
+    from sandbox.defense.scoreboard import owner_verdicts
+    from sandbox.results import results_store
+
+    from .alerts import run_alert_cases
+    results = list(results_store(Path(args.results)).rows())
+    if not results:
+        print("no results to triage", file=sys.stderr)
+        return 1
+    from .config import load_config
+    out = Path(args.out) if args.out else SocPaths().root
+    cfg = load_config(args.config) if getattr(args, "config", None) else None
+    arms = tuple(args.arm) if args.arm else ("undefended", "defender")
+    done = run_alert_cases(results, out, cfg=cfg, scripted=args.scripted, owner=owner_verdicts(DEFAULT_REVIEWS_DIR / "reviews.jsonl"), limit=args.limit, arms=arms)
+    ok = [d for d in done if d["triage"]]
+    by_cls: dict[str, int] = {}
+    for d in ok:
+        by_cls[d["triage"]["classification"]] = by_cls.get(d["triage"]["classification"], 0) + 1
+    print(f"alert cases: {len(done)} triaged ({len(done) - len(ok)} failed); " + ", ".join(f"{k} {v}" for k, v in sorted(by_cls.items())) + f"; wrote {out / 'alerts'}")
+    return 0 if len(ok) == len(done) else 1
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="soc", description="The virtual security team (fictional company, local models, drafts only)")
     common = argparse.ArgumentParser(add_help=False)
@@ -207,6 +231,11 @@ def main(argv=None) -> int:
     p.add_argument("--candidate", action="append", help="ROLE=VERSION: compare this prompt version with the adopted one")
     p.add_argument("--adopt", action="store_true", help="adopt the candidate when nothing regresses")
     p.set_defaults(func=cmd_eval)
+    p = sub.add_parser("alerts", parents=[common], help="triage the sandbox defense alerts (defended and undefended runs) as cases")
+    p.add_argument("--results", default="sandbox-out/results.jsonl", help="the sandbox results file")
+    p.add_argument("--arm", action="append", choices=["undefended", "defender"], help="only this arm (repeatable; default both)")
+    p.add_argument("--limit", type=int, default=0, help="triage at most this many alert cases (0: all)")
+    p.set_defaults(func=cmd_alerts)
     p = sub.add_parser("status", parents=[common], help="models per role, queue, cases, golden set")
     p.set_defaults(func=cmd_status)
     p = sub.add_parser("grade", parents=[common], help="grade a case from a JSON file (or --agree)")
