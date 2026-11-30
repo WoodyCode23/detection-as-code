@@ -55,3 +55,9 @@ def test_the_page_draws_the_tokens_panel_and_card_line():
 def test_the_header_shows_the_token_total():
     js = open("console/static/js/monitor.js", encoding="utf-8").read()
     assert '"Tokens, all runs"' in js and "hd.tok" in js and "tk.all.total + tk.running.total" in js
+
+
+def test_desktop_mode_buttons_live_on_its_machine_block_not_the_header():
+    js = open("console/static/js/monitor.js", encoding="utf-8").read()
+    assert "hd.modes" not in js and "function controllerModes" in js and "ctrlWorkers(d).includes(s.name) ? controllerModes(d)" in js
+    assert '"/api/overnight/mode"' in js and '"/api/workers/mode"' in js

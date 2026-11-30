@@ -153,7 +153,7 @@ export async function monitor(root) {
     batch: h("span", { class: "num" }), done: h("span", { class: "hero num" }), total: h("span", { class: "hero2 num" }), pct: h("span", { class: "num" }),
     bar: segbar("Overall progress"), eta: h("span", { class: "hero num" }), etaIn: h("span", { class: "sub num" }), failed: h("button", { class: "m-link bad", type: "button" }),
     tok: h("span", { class: "hero num" }), tokSub: h("span", { class: "sub num" }),
-    night: h("span", { class: "chip" }), modes: h("div", { class: "hd-modes", role: "group", "aria-label": "Run mode" }), live: h("span", { class: "live-word" }), age: h("span", { class: "num" }), dot: h("span", { class: "live-dot" }), tick: h("span", { class: "live-tick" }),
+    night: h("span", { class: "chip" }), live: h("span", { class: "live-word" }), age: h("span", { class: "num" }), dot: h("span", { class: "live-dot" }), tick: h("span", { class: "live-tick" }),
   };
   const header = h("section", { class: "m-frame m-head", "aria-label": "Run summary" }, h("div", { class: "m-panel" }, h("div", { class: "m-in" },
     h("div", { class: "hd-grid" },
@@ -161,15 +161,26 @@ export async function monitor(root) {
       h("div", { class: "hd-cell" }, h("div", { class: "lbl" }, "Runs finished"), h("div", { class: "hd-big" }, hd.done, h("span", { class: "slash" }, " / "), hd.total), h("div", { class: "hd-barline" }, hd.bar.el, hd.pct)),
       h("div", { class: "hd-cell" }, h("div", { class: "lbl" }, "Estimated finish"), h("div", { class: "hd-big" }, hd.eta), hd.etaIn),
       h("div", { class: "hd-cell hd-tok" }, h("div", { class: "lbl" }, "Tokens, all runs"), h("div", { class: "hd-big" }, hd.tok), hd.tokSub),
-      h("div", { class: "hd-cell hd-side" }, hd.failed, hd.night, hd.modes),
+      h("div", { class: "hd-cell hd-side" }, hd.failed, hd.night),
       h("div", { class: "hd-cell live", role: "status" }, hd.dot, hd.live, h("span", { class: "sub" }, "updated ", hd.age, " ago"), hd.tick)))));
   const MODE_WORD = { off: "Off", spare: "Spare capacity", away: "Away" };
   const MODE_ASK = { spare: "Start Spare capacity? It runs on free memory until you switch it off and closes nothing.", away: "Start Away? It closes the apps ticked on the Overview page, keeps the PC awake and brings your apps back at the end." };
-  for (const m of ["off", "spare", "away"]) {
-    hd.modes.appendChild(h("button", { class: "m-link ok", type: "button", "data-mode": m, "aria-pressed": "false", onclick: async (e) => {
-      if (m !== "off" && !window.confirm(MODE_ASK[m])) return;
-      await act(e.currentTarget, () => api("/api/overnight/mode", m === "off" ? { mode: m } : { mode: m, confirm: true }), "Requested: " + MODE_WORD[m]);
-    } }, MODE_WORD[m]));
+  // The overnight controller's run mode, shown on the card of the machine it runs (the desktop).
+  function controllerMode(d) {
+    const on = d.batch.overnight;
+    const live = on && ["preflight", "running", "wrapping_up"].includes(on.state);
+    return live ? (on.mode && on.mode !== "off" ? on.mode : "away") : "off";
+  }
+  function controllerModes(d) {
+    const cur = controllerMode(d);
+    const box = h("span", { class: "hd-modes wmodes", role: "group", "aria-label": "Run mode for this PC" });
+    for (const m of ["off", "spare", "away"]) {
+      box.appendChild(h("button", { class: "m-link " + (cur === m ? "on" : "ok"), type: "button", "data-mode": m, "aria-pressed": cur === m ? "true" : "false", onclick: async (e) => {
+        if (m !== "off" && !window.confirm(MODE_ASK[m])) return;
+        await act(e.currentTarget, () => api("/api/overnight/mode", m === "off" ? { mode: m } : { mode: m, confirm: true }), "Requested: " + MODE_WORD[m]);
+      } }, MODE_WORD[m]));
+    }
+    return box;
   }
   hd.failed.addEventListener("click", () => { const a = document.getElementById("m-attention"); if (a) { a.scrollIntoView({ block: "center" }); a.focus({ preventScroll: true }); } });
 
@@ -243,7 +254,6 @@ export async function monitor(root) {
     const mode = live ? (on.mode && on.mode !== "off" ? on.mode : "away") : "off";
     const why = live && /^yielding/.test(on.reason || "") ? " (paused: " + on.reason.replace(/^yielding:\s*/, "") + ")" : "";
     hd.night.textContent = "Run mode: " + MODE_WORD[mode] + (live ? ", " + ns : "") + why;
-    for (const b of hd.modes.children) b.setAttribute("aria-pressed", b.dataset.mode === mode ? "true" : "false");
     const ap = on && on.apps ? on.apps : {};
     if (mode === "away" && ap.still_running && ap.still_running.length) hd.night.textContent += "; could not close " + ap.still_running.map((x) => x.name).join(", ");
   }
@@ -504,7 +514,7 @@ export async function monitor(root) {
       } else side.push(h("div", { class: "sspark muted" }, s.full ? "GPU stats unavailable" : "partial: loaded models only"));
       side.push(h("div", { class: "sfit v-" + (nx ? nx.cls : "unk") }, nx ? h("span", { class: "chip v-" + nx.cls }, icon(nx.icon, { stroke: true }), h("span", {}, nx.word)) : null, h("span", { class: "sfit-t" }, nextLine(s))));
       clear(r.el);
-      put(r.el, h("div", { class: "sb-head" }, h("span", { class: "mname" }, s.name), stateChip(st), s.run_mode ? workerModes(s) : null, s.ram_low.flag ? h("span", { class: "chip lowram" }, icon(SEV.bad.icon, { stroke: true }), h("span", {}, "RAM low")) : null,
+      put(r.el, h("div", { class: "sb-head" }, h("span", { class: "mname" }, s.name), stateChip(st), s.run_mode ? workerModes(s) : (ctrlWorkers(d).includes(s.name) ? controllerModes(d) : null), s.ram_low.flag ? h("span", { class: "chip lowram" }, icon(SEV.bad.icon, { stroke: true }), h("span", {}, "RAM low")) : null,
         agentChip(s), s.full && s.cpu !== null ? h("span", { class: "sub num" }, "CPU " + s.cpu.toFixed(0) + "%") : null),
         h("div", { class: "sb-cols" }, h("div", { class: "sb-bars" }, rows), h("div", { class: "sb-side" }, side)));
     });
@@ -538,6 +548,7 @@ export async function monitor(root) {
   // Off / Spare capacity / Away for a machine the overnight controller does not run (the laptop). Off lets the running
   // job finish; Spare capacity also steps aside while the machine is being used; Away ignores keyboard and mouse.
   const WMODE_ASK = { spare: "Spare capacity on {w}? It runs when the machine is free and steps aside while it is being used.", away: "Away on {w}? It runs even while the keyboard or mouse are in use (other GPU programs still come first)." };
+  function ctrlWorkers(d) { const o = d.batch.overnight, w = o && o.workers ? Object.keys(o.workers) : []; const loc = d.stats.find((x) => x.local); return w.length ? w : loc ? [loc.name] : []; }
   function workerModes(s) {
     const box = h("span", { class: "hd-modes wmodes", role: "group", "aria-label": "Run mode for " + s.name });
     for (const m of ["off", "spare", "away"]) {
