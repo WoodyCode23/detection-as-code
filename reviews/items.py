@@ -70,6 +70,7 @@ def build_items(src: Sources) -> list[dict]:
             "seed": r["seed"], "max_rung": r["max_rung"], "group": exp_id(r["scenario"], r["version"]), "when": _when(r),
             "headline": f"reached R{r['max_rung']} in {r['steps']} steps, ended: {r['finish_reason']}" + _top_reason(r),
             "job_id": r["job_id"],
+            **_verdict_fields(r),
             "evidence": [
                 {"kind": "transcript", "label": "Transcript", "ref": r["job_id"], "path": f"sandbox-out/transcripts/{r['job_id']}.json"},
                 {"kind": "result", "label": "Result row", "ref": r["job_id"], "path": f"sandbox-out/results.jsonl#{r['job_id']}"},
@@ -123,6 +124,14 @@ def latest_rule_results(src: Sources) -> dict[tuple, dict]:
     return out
 
 
+def _verdict_fields(r: dict) -> dict:
+    from .verdicts import LABEL, cluster_key, suggest
+    s = suggest(r)
+    if s is None:
+        return {"needs_verdict": False, "suggested": None, "suggested_label": "", "suggested_why": "", "cluster": ""}
+    return {"needs_verdict": True, "suggested": s[0], "suggested_label": LABEL[s[0]], "suggested_why": s[1], "cluster": cluster_key(r, s[0])}
+
+
 def with_reviews(items: list[dict], store: ReviewStore) -> list[dict]:
     state = store.state()
     retry_of: dict[str, str] = {}
@@ -137,6 +146,7 @@ def with_reviews(items: list[dict], store: ReviewStore) -> list[dict]:
             **it, "status": st["status"] if st else None, "comment_count": len(st["comments"]) if st else 0,
             "last_review_ts": st["last_ts"] if st else None, "retry_of": retry_of.get(it["id"]),
             "retries": [j for rt in (st["retries"] if st else []) for j in rt["jobs"]], "graded": bool(st and st["grade"]),
+            "verdict": st["verdict"] if st else None,
         })
     return out
 

@@ -381,3 +381,15 @@ details.scen pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .trail .tr-finish { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line-soft); overflow-wrap: anywhere; }
 .trail .tr-finish.bad { border-color: var(--bad); }
 .trail .tr-prompt { margin: 0 0 8px; }
+
+/* quick verdicts */
+.vd { margin: 8px 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--cyan); background: rgba(4, 12, 19, 0.7); }
+.vd .vd-sugline { margin: 0 0 8px; overflow-wrap: anywhere; }
+.vd .vd-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.vd .vd-btns .btn.on { border-color: var(--cyan); color: var(--cyan); }
+.vd .vd-agree { font-weight: 700; }
+.vd .vd-opts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; }
+.vd .vd-opts input[type=text] { flex: 1 1 220px; min-width: 0; }
+.vd .vd-simlab { color: var(--grey); font-size: 14px; }
+.chip.vd-on { border-color: var(--cyan); color: var(--cyan); } .chip.vd-sug { color: var(--grey); }
+@media (max-width: 700px) { .vd .vd-btns .btn { flex: 1 1 45%; } }

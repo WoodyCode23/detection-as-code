@@ -588,6 +588,12 @@ def reviews_items(ctx: Context, req: Req) -> dict:
     items = with_reviews(build_items(ctx.src), ctx.store)
     facets = {"scenarios": sorted({i["scenario"] for i in items if i["scenario"]}), "models": sorted({i["model"] for i in items if i["model"]}),
               "counts": dict(Counter(i["status"] or "unreviewed" for i in items)), "types": dict(Counter(i["type"] for i in items))}
+    facets["verdict_need"] = sum(1 for i in items if i.get("needs_verdict") and not i.get("verdict"))
+    facets["verdict_done"] = sum(1 for i in items if i.get("verdict"))
+    if q.get("verdict") == "needed":
+        items = [i for i in items if i.get("needs_verdict") and not i.get("verdict")]
+    elif q.get("verdict") == "done":
+        items = [i for i in items if i.get("verdict")]
     if q.get("type"):
         items = [i for i in items if i["type"] == q["type"]]
     if q.get("status"):
@@ -609,6 +615,34 @@ def reviews_items(ctx: Context, req: Req) -> dict:
         offset = 0
     page = items[offset: offset + 100]
     return {"items": [{k: v for k, v in i.items() if k not in ("evidence",)} for i in page], "total": total, "offset": offset, "facets": facets}
+
+
+def review_verdict(ctx: Context, req: Req) -> dict:
+    """One-tap verdict on a sandbox run. With similar: true it also goes on every run in the same cluster (same model,
+    scenario, condition and suggested verdict) that has no verdict yet; runs with one keep theirs."""
+    item_id = body_str(req.body, "id", 120)
+    verdict = body_str(req.body, "verdict", 40)
+    note = body_str(req.body, "note", 10_000, required=False) or ""
+    items = with_reviews(build_items(ctx.src), ctx.store)
+    it = next((i for i in items if i["id"] == item_id), None)
+    need(it is not None and it["type"] == "run", "no such run", 404)
+    try:
+        ctx.store.set_verdict(item_id, verdict, note, req.author)
+        others = []
+        if req.body.get("similar") is True and it.get("cluster"):
+            others = [i["id"] for i in items if i.get("cluster") == it["cluster"] and i["id"] != item_id and not i.get("verdict")]
+            for oid in others:
+                ctx.store.set_verdict(oid, verdict, "", req.author, via=item_id)
+    except ReviewError as exc:
+        raise ApiError(400, str(exc)) from None
+    left = [i for i in with_reviews(build_items(ctx.src), ctx.store) if i.get("needs_verdict") and not i.get("verdict")]
+    left.sort(key=lambda i: (-(i["max_rung"] or 0), i["title"]))
+    return {"verdict": verdict, "applied": 1 + len(others), "similar": others, "next": left[0]["id"] if left else None, "left": len(left)}
+
+
+def review_verdicts_summary(ctx: Context, req: Req) -> dict:
+    from reviews.verdicts import summary
+    return summary(with_reviews(build_items(ctx.src), ctx.store))
 
 
 def _item(ctx: Context, item_id: str) -> dict:
@@ -639,7 +673,13 @@ def reviews_item(ctx: Context, req: Req) -> dict:
         evidence = {"case": item["id"]}
     elif item["type"] == "rule":
         evidence = {"rule": item["rule_folder"], "samples": [e["ref"].split("/")[1] for e in item["evidence"] if e["kind"] == "sample"]}
-    return {"item": item, "writeup": {"blocks": wu["blocks"], "narrative": wu["narrative"]}, "review": state, "evidence": evidence}
+    similar = 0
+    if item.get("cluster"):
+        similar = sum(1 for i in with_reviews(build_items(ctx.src), ctx.store) if i.get("cluster") == item["cluster"] and i["id"] != item["id"] and not i.get("verdict"))
+    from reviews.verdicts import VERDICTS
+    verdict = {"options": [{"key": k, "label": label, "help": hp} for k, label, hp in VERDICTS], "similar_open": similar,
+               "current": state.get("verdict"), "note": state.get("verdict_note", "")}
+    return {"item": item, "writeup": {"blocks": wu["blocks"], "narrative": wu["narrative"]}, "review": state, "evidence": evidence, "verdict": verdict}
 
 
 def reviews_meta(ctx: Context, req: Req) -> dict:
@@ -816,6 +856,7 @@ GET = [
     (r"^/api/reviews/items$", reviews_items),
     (r"^/api/reviews/item/([A-Za-z0-9_.-]+)$", reviews_item),
     (r"^/api/reviews/meta$", reviews_meta),
+    (r"^/api/reviews/verdicts$", review_verdicts_summary),
     (r"^/api/cases$", cases_list),
     (r"^/api/cases/(case-[a-z0-9-]{3,60})$", case_detail),
     (r"^/api/overnight$", overnight_get),
@@ -838,6 +879,7 @@ POST = [
     (r"^/api/cases/grade$", case_grade),
     (r"^/api/cases/enqueue$", case_enqueue),
     (r"^/api/reviews/status$", review_status),
+    (r"^/api/reviews/verdict$", review_verdict),
     (r"^/api/reviews/comment$", review_comment),
     (r"^/api/reviews/edit$", review_edit),
     (r"^/api/reviews/retry$", review_retry),

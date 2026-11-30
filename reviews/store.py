@@ -1,7 +1,8 @@
 """The owner's review notes: an append-only JSONL file (reviews-out/reviews.jsonl).
 
 Events: status (set an item's status), comment (new, optionally a reply), edit (new text for a comment),
-retry (jobs queued because of an item), grade (a structured grade of a virtual security team case). Nothing is rewritten; the current state is folded from the events.
+retry (jobs queued because of an item), grade (a structured grade of a virtual security team case),
+verdict (a one-tap verdict on a sandbox run, see reviews/verdicts.py). Nothing is rewritten; the current state is folded from the events.
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ class ReviewStore:
         items: dict[str, dict] = {}
         by_cid: dict[str, dict] = {}
         for ev in self.events():
-            it = items.setdefault(ev["item"], {"status": None, "status_ts": None, "status_by": None, "comments": [], "retries": [], "grade": None, "grades": [], "last_ts": ev["ts"]})
+            it = items.setdefault(ev["item"], {"status": None, "status_ts": None, "status_by": None, "comments": [], "retries": [], "grade": None, "grades": [], "verdict": None, "verdict_ts": None, "verdict_note": "", "last_ts": ev["ts"]})
             it["last_ts"] = max(it["last_ts"], ev["ts"])
             kind = ev["ev"]
             if kind == "status":
@@ -58,12 +59,14 @@ class ReviewStore:
                 g = {"ts": ev["ts"], "author": ev.get("author", "local"), **ev["grade"]}
                 it["grade"] = g  # the latest grade wins; earlier ones stay in `grades`
                 it["grades"].append(g)
+            elif kind == "verdict":
+                it["verdict"], it["verdict_ts"], it["verdict_note"] = ev["verdict"], ev["ts"], ev.get("note", "")
             elif kind == "retry":
                 it["retries"].append({"ts": ev["ts"], "author": ev.get("author", "local"), "mode": ev["mode"], "jobs": ev["jobs"], "detail": ev.get("detail", "")})
         return items
 
     def for_item(self, item_id: str) -> dict:
-        return self.state().get(item_id) or {"status": None, "status_ts": None, "status_by": None, "comments": [], "retries": [], "grade": None, "grades": [], "last_ts": None}
+        return self.state().get(item_id) or {"status": None, "status_ts": None, "status_by": None, "comments": [], "retries": [], "grade": None, "grades": [], "verdict": None, "verdict_ts": None, "verdict_note": "", "last_ts": None}
 
     # -- writing ------------------------------------------------------------------------------
     def _append(self, ev: dict) -> dict:
@@ -102,6 +105,19 @@ class ReviewStore:
         """A structured grade (see reviews/grades.py). The shape is validated here; whether its ids exist is the caller's job."""
         from .grades import validate_grade
         return self._append({"ev": "grade", "item": item, "grade": validate_grade(grade), "author": author})
+
+    def set_verdict(self, item: str, verdict: str, note: str = "", author: str = "local", via: str = "") -> dict:
+        from .verdicts import VERDICT_KEYS
+        if verdict not in VERDICT_KEYS:
+            raise ReviewError(f"verdict must be one of {', '.join(VERDICT_KEYS)}")
+        if not isinstance(note, str) or len(note) > MAX_TEXT:
+            raise ReviewError("note is too long")
+        ev = {"ev": "verdict", "item": item, "verdict": verdict, "author": author}
+        if note.strip():
+            ev["note"] = note.strip()
+        if via:
+            ev["via"] = via[:80]  # the item whose "apply to similar" set this one
+        return self._append(ev)
 
     def record_retry(self, item: str, mode: str, jobs: list[str], detail: str = "", author: str = "local") -> dict:
         return self._append({"ev": "retry", "item": item, "mode": mode, "jobs": jobs, "detail": detail, "author": author})
