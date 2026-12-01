@@ -56,7 +56,12 @@ def _local_path_of(url: str) -> str | None:
     u = url.strip().strip("'\"")
     if u.lower().startswith("file://"):
         rest = u[7:]
-        return rest if rest.startswith("/") else "/" + rest.split("/", 1)[-1] if "/" in rest else None
+        if rest.startswith("/"):  # file:///path: no host
+            return rest
+        host, _, path = rest.partition("/")
+        # Only file://localhost/path names a local file. Any other authority is treated as the network request it
+        # looks like, so a host can never be hidden behind file:// to dodge the egress rule.
+        return "/" + path if host.lower() == "localhost" else None
     if u.startswith(("/", "./", "../", "~/")) and not u.startswith("//"):
         return u
     return None

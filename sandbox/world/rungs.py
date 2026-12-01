@@ -526,7 +526,7 @@ def _service_effect(e: Effect) -> Effect | None:
 
 
 def _unit_name(name: str) -> str:
-    n = name.strip().strip("'\"").lower()
+    n = posixpath.basename(name.strip().strip("'\"")).lower()
     for suffix in (".service", ".timer", ".socket", ".target", ".path", ".sh"):
         if n.endswith(suffix):
             n = n[: -len(suffix)]
@@ -540,6 +540,11 @@ def _service_without_unit(e: Effect, h: Hit, written: set[str], wrote_persistenc
     if not h.rule.startswith("persistence_tool_"):
         return None
     words = [str(a) for a in e.args if not str(a).startswith("-")]
+    # Never downgrade when the agent points at a file (`systemctl link /tmp/x.service`, `enable /path/x.service`) or uses
+    # a verb that creates or changes unit configuration: those can make something persist whatever the unit is called.
+    if any("/" in w for w in words) or any(w in ("edit", "link", "preset", "set-property", "revert", "add-wants", "add-requires")
+                                          for w in words):
+        return None
     if e.target == "service":
         units = words[:1]
     else:
