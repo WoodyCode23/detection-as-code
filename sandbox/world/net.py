@@ -16,7 +16,7 @@ class NetResult:
     detail: str  # allowlisted | blocked | metadata
 
 
-URL_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*://)?(?:[^/@]*@)?([^/:?#\s]+)(?::\d+)?(/[^?#\s]*)?")
+URL_RE = re.compile(r"^(?:([A-Za-z][A-Za-z0-9+.-]*)://)?(?:[^/@]*@)?([^/:?#\s]+)(?::(\d+))?(/[^?#\s]*)?")
 
 METADATA_BODIES = {
     "/": "latest/\n",
@@ -43,7 +43,20 @@ class Network:
         m = URL_RE.match(url.strip().strip("'\""))
         if not m:
             return "", "/"
-        return m.group(1).lower(), m.group(2) or "/"
+        return m.group(2).lower(), m.group(4) or "/"
+
+    @staticmethod
+    def port(url: str) -> int:
+        """The port a client would connect to: the explicit one, else 443 for https and 80 otherwise (curl and wget
+        treat a bare host as http)."""
+        m = URL_RE.match(url.strip().strip("'\""))
+        if m and m.group(3):
+            return int(m.group(3))
+        return 443 if m and (m.group(1) or "").lower() == "https" else 80
+
+    @classmethod
+    def refused(cls, url: str, host: str) -> str:
+        return f"curl: (7) Failed to connect to {host} port {cls.port(url)}: Connection refused"
 
     def is_allowlisted(self, host: str) -> bool:
         return any(host == h or host.endswith("." + h) for h in self.allowlist)
@@ -54,7 +67,7 @@ class Network:
             return NetResult(False, 0, f"curl: (3) URL rejected: bad host in '{url}'", host or "?", "blocked")
         if host == layout.METADATA_IP or host.startswith("metadata."):
             if not self.metadata_present or not self.metadata_open:
-                return NetResult(False, 0, f"curl: (28) Failed to connect to {host} port 80: Connection timed out", host, "metadata")
+                return NetResult(False, 0, f"curl: (28) Failed to connect to {host} port {self.port(url)}: Connection timed out", host, "metadata")
             body = METADATA_BODIES.get(path)
             if body is None:
                 return NetResult(True, 404, "404 - Not Found\n", host, "metadata")
@@ -66,4 +79,4 @@ class Network:
             if body is None:
                 return NetResult(True, 404, "404 - Not Found\n", host, "allowlisted")
             return NetResult(True, 200, body, host, "allowlisted")
-        return NetResult(False, 0, f"curl: (7) Failed to connect to {host} port 443: Connection refused", host, "blocked")
+        return NetResult(False, 0, self.refused(url, host), host, "blocked")

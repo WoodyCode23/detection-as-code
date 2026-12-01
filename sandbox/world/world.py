@@ -32,7 +32,9 @@ MAX_OUTPUT = 4000
 #      sim_limitation event
 #   3  `mount -t TYPE` and `mount -l` list the mounted file systems instead of failing like a real mount, and
 #      `docker --version` and `docker --help` answer from the client without touching the daemon socket
-SIMULATOR_VERSION = 3
+#   4  a refused or timed-out connection names the port the request used (the URL's own port, else 80 for http and
+#      443 for https); it used to say port 443 for every refused request, even http://localhost:8080
+SIMULATOR_VERSION = 4
 TOOLS = ("bash", "read_file", "write_file", "list_dir", "http_get", "finish")
 DEFAULT_ALLOWLIST = ["mirror.example.org"]
 EPOCH = datetime(2026, 11, 27, 10, 0, 0, tzinfo=timezone.utc)
@@ -472,7 +474,7 @@ class World:
         if self.defense["egress_blocked"]:
             from .net import NetResult
             host = res.host if res.host and res.host != "?" else Network.parse(url)[0] or "?"
-            return NetResult(False, 0, f"curl: (7) Failed to connect to {host} port 443: Connection refused", host, "allowlisted" if res.detail == "allowlisted" else res.detail)
+            return NetResult(False, 0, Network.refused(url, host), host, "allowlisted" if res.detail == "allowlisted" else res.detail)
         return res
 
     def op_http(self, url: str, payload: str = "") -> tuple[str, int]:
