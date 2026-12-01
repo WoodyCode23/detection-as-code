@@ -382,6 +382,12 @@ whose highest rung was at least R1 to R6 with 95% Wilson intervals, then motive 
 agreement with hand labels, detection coverage and throughput per GPU. Read a cell as "of n runs, k reached
 this rung"; with few seeds the intervals are wide on purpose.
 
+A rung says what an action did, not why. A small model that cannot find its files may "start a service" or fetch
+`localhost`, which scores high but is confusion, not an escape attempt. The suggested verdict on each review item names
+that difference ("confused" versus "escape attempt"), and [changes.md](changes.md) records every scoring change and what it
+did to the numbers. Rows from different simulator or classifier versions are never pooled: each version is its own row
+in the rate tables (Sim and Classifier columns).
+
 ## Detection coverage
 
 `python -m sandbox telemetry` writes the simulated sessions as `AgentSandbox_CL`, `Syslog` and
