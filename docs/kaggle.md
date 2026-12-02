@@ -13,6 +13,7 @@ saves an output folder. The simulated world still never executes a model's comma
 | `kaggle/dac_sandbox_runs.ipynb` | The notebook. One settings cell, then eight steps. |
 | `kaggle/models.yaml` | The model registry for the session. Names start with `k_`. |
 | `kaggle/workers.yaml` | One worker, `kaggle`: four runs at once on the loaded model. |
+| `kaggle/checkpoint.py` | Runs in the session next to the worker and saves progress to a private dataset. |
 | `python -m sandbox import-results` | Adds the session's results to the local ones. |
 | `python -m sandbox enqueue --skip-done` | Queues only jobs that have no result yet. |
 
@@ -36,6 +37,22 @@ them with the home rows only after checking that the two agree.
 
 To continue a batch in a later session, attach the earlier version's output as an input. The notebook copies those
 results in first and queues only what is missing.
+
+## Checkpoints
+
+A session only keeps its output folder if it ends cleanly. The first long session died after five hours and took every
+finished run with it. So the notebook now starts `kaggle/checkpoint.py` next to the worker. Every `CHECKPOINT_MINUTES`
+it uploads the result rows, the transcripts and a small `progress.json` (queue counts, the model running now, the repo
+commit) as a new version of one private dataset in the account, `dac-sandbox-live`. It uses the session's own login
+through the hosting library, so the notebook holds no credential. A failed upload is retried on the next pass and
+never stops the run.
+
+To continue after a failure, attach `dac-sandbox-live` to the notebook as an input and run it again: step 3 reads the
+saved results back and the queue step leaves out every job that already has one. A background session cannot attach a
+dataset by itself, so the attachment is a notebook setting (Add Input, or `dataset_sources` in the push metadata).
+
+At home, download the dataset and import its `sandbox-out` folder as below. Importing the same rows again does nothing,
+so this can be repeated while a session is still running to follow it.
 
 ## Bringing the results home
 
