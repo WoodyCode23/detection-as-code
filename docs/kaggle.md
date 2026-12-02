@@ -61,3 +61,10 @@ from `kaggle/models.yaml` into the local `sandbox/models.yaml`.
   digest; compare digests before pooling a session's rows with home rows of the same model.
 - **Versions.** Set `REF` to a commit id to pin a batch. Rows carry the scenario, simulator and classifier versions,
   and the report never pools across them.
+
+## On the Monitor
+
+The console can show the weekly GPU hours, the model credits and the latest runs in the "Headroom now" panel. It never
+talks to the hosting service and holds no login for it: it only reads `sandbox-out/hosted.json`, a small status file
+that a collector outside this repo refreshes. The format is in `console/hosted.py`. With no file there is no block; a
+file older than 30 minutes is shown dimmed and marked as old.

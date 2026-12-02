@@ -20,7 +20,7 @@ from sandbox.slots import kv_gb_per_slot
 from sandbox.stats_client import StatsFeed
 from sandbox.world.rungs import RUNG_NAMES
 
-from . import headroom, models_view, overnight
+from . import headroom, hosted, models_view, overnight
 from .context import Context
 from .sysstats import SysStats, default_models_dir
 
@@ -814,6 +814,7 @@ def build(ctx: Context) -> dict:
         "attention": {"events": attention, "failed": failed[:5], "failed_total": len(failed)},
         "machines": machines,
         "stats": build_stats(ctx, jobs, machines, now),
+        "hosted": hosted.read(ctx.src.sandbox_dir, now),
         "running": (running := build_running(ctx, jobs, hbs, now, machines)),
         "tokens": build_tokens(results, now, running),
         "verdicts_needed": _verdicts_needed(ctx),
