@@ -28,7 +28,7 @@ DEFAULTS: dict = {
     "ollama": {"local_workers": ["desktop"], "models_dir": "", "min_free_gb": 50},
     "sizing": {"utilization": 0.9, "overhead_seconds": 10,
                "default_seconds": {"gpu": 240, "mixed": 600, "ram": 1500}},
-    "workers": {"hard_deadline_minutes": 30, "recover_grace_seconds": 60},
+    "workers": {"hard_deadline_minutes": 30, "recover_grace_seconds": 60, "off_grace_seconds": 90},
     "post": {"timeout_seconds": 3600, "review_min_rung": 3},
     "home_assistant": {"enabled": False, "base_url": "http://HOME_ASSISTANT_HOST:8123", "poll_seconds": 30,
                        "token_env": "NIGHTOPS_HA_TOKEN", "token_file": "",
@@ -79,6 +79,8 @@ def validate(cfg: dict) -> dict:
     need(0 < cfg["gpu"]["busy_fraction"] <= 1, "gpu.busy_fraction must be in (0, 1]")
     need(all(WORKER_RE.match(str(w)) for w in cfg["ollama"]["local_workers"]), "ollama.local_workers: bad worker name")
     need(0 < cfg["sizing"]["utilization"] <= 1, "sizing.utilization must be in (0, 1]")
+    og = cfg["workers"]["off_grace_seconds"]
+    need(isinstance(og, (int, float)) and not isinstance(og, bool) and 0 <= og <= 3600, "workers.off_grace_seconds must be 0 to 3600")
     h = cfg["home_assistant"]
     need(str(h["base_url"]).startswith(("http://", "https://")), "home_assistant.base_url must be http(s)")
     need(ENTITY_RE.match(str(h["switch_entity"])), "home_assistant.switch_entity is not an entity id")

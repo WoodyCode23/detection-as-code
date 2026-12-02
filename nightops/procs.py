@@ -54,7 +54,7 @@ TEMPLATES: tuple[tuple[str, ...], ...] = (
     (PY, "-m", "sandbox", "telemetry"),
     (PY, "-m", "sandbox", "coverage"),
     (PY, "-m", "sandbox", "report"),
-    (PY, "-m", "reviews", "writeup"),
+    (PY, "-m", "reviews", "writeup", "--new-only"),
     ("powercfg", "/getactivescheme"),
     ("powercfg", "/setactive", GUID),
     # Fixed, no slots: the event watcher's request to re-run the detection test suite. Nothing from event data is ever in it.
@@ -67,7 +67,7 @@ POST_STEPS = {
     "telemetry": [PY, "-m", "sandbox", "telemetry"],
     "coverage": [PY, "-m", "sandbox", "coverage"],
     "report": [PY, "-m", "sandbox", "report"],
-    "writeup": [PY, "-m", "reviews", "writeup"],
+    "writeup": [PY, "-m", "reviews", "writeup", "--new-only"],
 }
 
 

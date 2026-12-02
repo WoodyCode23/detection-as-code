@@ -469,7 +469,9 @@ class Controller:
         if ev.mode == "off":
             self.pending = None
             if self.mode == "running":
-                self._begin_wrap(now, f"stopped by {ev.source} ({ev.by})")
+                # Off is the owner asking for the computer back: a short grace, then the workers are stopped and their
+                # jobs go back to the queue. Only a run that ends by itself waits out the long hard deadline.
+                self._begin_wrap(now, f"stopped by {ev.source} ({ev.by})", self.cfg["workers"]["off_grace_seconds"])
             return
         if not busy:
             self._start(ev, now)
@@ -657,12 +659,12 @@ class Controller:
         if self.mode == "wrapping_up" and (all_exited or now >= self.night["deadline"]):
             self._finalize(now)
 
-    def _begin_wrap(self, now: float, why: str) -> None:
+    def _begin_wrap(self, now: float, why: str, grace_s: float | None = None) -> None:
         self.mode = "wrapping_up"
         self.reason = why
         n = self.night
         n["phase"], n["wrap_started"] = "wrapping_up", now
-        n["deadline"] = now + self.cfg["workers"]["hard_deadline_minutes"] * 60
+        n["deadline"] = now + (self.cfg["workers"]["hard_deadline_minutes"] * 60 if grace_s is None else grace_s)
         for name in self.workers:
             (self.flag_dir / f"stop-{name}.flag").write_text("stop\n", encoding="utf-8")
         self._save()
@@ -673,6 +675,23 @@ class Controller:
             if w.kill():
                 self.worker_state[name] = "killed"
                 self._requeue_running(name)
+                self._release_model(name)
+
+    def _release_model(self, worker: str) -> None:
+        """A stopped worker cannot unload its model, so it would sit in memory until its keep-alive runs out. Ask this
+        computer's own Ollama to unload exactly the model that worker's last heartbeat names. Never another machine's
+        server, and never a model the worker was not running."""
+        if worker not in self.cfg["ollama"]["local_workers"]:
+            return
+        try:
+            hb = read_json(self.flag_dir / "live" / f"{worker}.json") or {}
+            spec = self.registry.models.get(str(hb.get("model") or ""))
+            url = self.registry.hosts.get(spec.host) if spec and spec.backend == "ollama" else None
+            if url:
+                self.http("POST", url.rstrip("/") + "/api/generate", {}, {"model": spec.model, "keep_alive": 0}, 30.0)
+                self.log(f"nightops: asked Ollama to unload {spec.model} (worker {worker} was stopped)")
+        except (OSError, ValueError, AttributeError):
+            pass
 
     def _requeue_running(self, worker: str) -> None:
         if self.queue is None:
@@ -748,6 +767,11 @@ class Controller:
             self.ha.turn_off(h["switch_entity"])
             if h["mode_entity"]:
                 self.ha.set_select(h["mode_entity"], "off")
+            # Turning the helper off must not read back as a new request, so everything up to now counts as handled.
+            # A mode asked for while the morning steps were running is not a leftover, though: keep it and start it next.
+            asked = self._request_event(self.clock.time())
+            if asked and asked.mode != "off" and asked.ts > (self.last_handled or 0):
+                self.pending = asked
             self.last_handled = max(self.last_handled or 0, self.clock.time())
             self._save()
 

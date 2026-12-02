@@ -45,6 +45,8 @@ def cmd_writeup(args) -> int:
         else:
             reg = load_registry(src.registry_path)
     src.writeups_dir.mkdir(parents=True, exist_ok=True)
+    if args.new_only:           # a finished run does not change, so its draft does not need writing again
+        items = [i for i in items if not (src.writeups_dir / f"{i['id']}.md").is_file()]
     for it in items:
         narr = None
         if args.narrative and reg is not None:
@@ -101,6 +103,7 @@ def main(argv=None) -> int:
     p.add_argument("--type", choices=("run", "experiment", "rule"))
     p.add_argument("--id", help="one item id")
     p.add_argument("--narrative", action="store_true", help="add a narrative from the configured writer model (calls a model)")
+    p.add_argument("--new-only", action="store_true", help="skip items that already have a draft (what the overnight controller runs)")
     p.set_defaults(func=cmd_writeup)
     p = sub.add_parser("export", help="write reviews-out/open-items.md")
     p.set_defaults(func=cmd_export)

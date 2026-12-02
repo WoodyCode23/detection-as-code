@@ -36,6 +36,7 @@ sizing:
 
 workers:
   hard_deadline_minutes: 30  # after wrap-up starts, a worker still busy this long is stopped (its job is re-queued)
+  off_grace_seconds: 90      # when you switch Off yourself: workers get this long to finish a job, then are stopped and their jobs re-queued
   recover_grace_seconds: 60
 
 post:

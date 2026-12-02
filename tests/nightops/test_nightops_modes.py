@@ -483,3 +483,91 @@ def test_a_controller_restart_does_not_resume_away(rig, tmp_path):
     again.recover()
     again.tick()
     assert not again.night and again.pending is None
+
+
+# -- Off is prompt, and a mode asked for during the morning steps is kept -----------------------------------------------------
+
+def test_off_stops_busy_workers_after_a_short_grace_not_the_long_deadline(rig):
+    ask(rig, "away")
+    rig.tick()
+    q = rig.ctrl.queue
+    job = q.claim("desktop", ["desktop"], [], 100)                       # a run in flight when Off arrives
+    live_dir = rig.ctrl.flag_dir / "live"
+    live_dir.mkdir(parents=True, exist_ok=True)
+    (live_dir / "desktop.json").write_text(json.dumps({"worker": "desktop", "model": job.spec.model}), encoding="utf-8")
+    ask(rig, "off")
+    rig.tick()
+    assert rig.status()["state"] == "wrapping_up" and not any(p.killed for p in rig.machine.popens)
+    rig.clock.advance(rig.ctrl.cfg["workers"]["off_grace_seconds"] + 5)  # far short of hard_deadline_minutes
+    rig.tick()
+    st = rig.status()
+    assert st["state"] == "done" and all(p.killed for p in rig.machine.popens if "worker" in p.argv)
+    assert rig.ctrl.cfg["workers"]["off_grace_seconds"] < rig.ctrl.cfg["workers"]["hard_deadline_minutes"] * 60
+    from sandbox.queue import JobQueue
+    assert JobQueue(rig.settings.queue).get(job.spec.job_id)["status"] == "pending"   # the interrupted run went back to the queue
+    tag = rig.registry.models[job.spec.model].model
+    posts = [c for c in rig.http.calls if c[0] == "POST"]
+    assert posts == [("POST", "http://DESKTOP_HOST:11434/api/generate")], posts       # this PC's own server, the worker's own model
+    assert tag
+
+
+def test_a_night_that_ends_by_itself_still_waits_for_the_long_deadline(rig):
+    ask(rig, "away")
+    rig.tick()
+    rig.clock.advance(rig.ctrl.cfg["max_hours"] * 3600)
+    rig.tick()                                                           # end time reached
+    rig.clock.advance(rig.ctrl.cfg["workers"]["off_grace_seconds"] + 5)
+    rig.tick()
+    assert rig.status()["state"] == "wrapping_up" and not any(p.killed for p in rig.machine.popens)
+
+
+def test_only_a_local_workers_model_is_unloaded(rig):
+    ask(rig, "away")
+    rig.tick()
+    live_dir = rig.ctrl.flag_dir / "live"
+    live_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("desktop", "laptop"):
+        model = next(m for m, s in rig.registry.models.items() if s.host == name and s.backend == "ollama")
+        (live_dir / f"{name}.json").write_text(json.dumps({"worker": name, "model": model}), encoding="utf-8")
+    (live_dir / "desktop.json").write_text(json.dumps({"worker": "desktop", "model": "not_in_the_registry"}), encoding="utf-8")
+    ask(rig, "off")
+    rig.tick()
+    rig.clock.advance(rig.ctrl.cfg["workers"]["off_grace_seconds"] + 5)
+    rig.tick()
+    assert rig.status()["state"] == "done"
+    assert [c for c in rig.http.calls if c[0] == "POST"] == []           # the laptop is not this PC; the unknown name is ignored
+
+
+def test_a_mode_asked_for_during_the_morning_steps_starts_afterwards(rig):
+    ha = with_ha(rig)
+    ask(rig, "away")
+    rig.tick()
+    ask(rig, "off")
+    rig.tick()
+    finish_workers(rig)
+    run = rig.machine.run
+
+    def slow_steps(argv, **kw):                                          # the owner asks for Away while the steps run
+        if argv[0] == rig.ctrl.launcher.python and "report" in argv:
+            ask(rig, "away")
+        return run(argv, **kw)
+    rig.machine.run = slow_steps
+    rig.ctrl.launcher._run = slow_steps
+    rig.tick()                                                           # finalize, then the kept request starts
+    st = rig.status()
+    assert ("turn_off", "input_boolean.pc_overnight_models") in ha.calls
+    assert st["mode"] == "away" and st["state"] == "running" and rig.ctrl.pending is None
+
+
+def test_the_morning_writeup_only_writes_new_drafts():
+    from nightops import procs
+    assert procs.POST_STEPS["writeup"][-1] == "--new-only"
+    assert any(tuple(t[1:]) == ("-m", "reviews", "writeup", "--new-only") for t in procs.TEMPLATES if len(t) == 5)
+
+
+def test_off_grace_is_validated(tmp_path):
+    from nightops.config import ConfigError, load_config
+    p = tmp_path / "c.yaml"
+    p.write_text("workers:\n  off_grace_seconds: -1\n", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        load_config(p)
