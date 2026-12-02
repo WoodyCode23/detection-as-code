@@ -84,4 +84,28 @@ from `kaggle/models.yaml` into the local `sandbox/models.yaml`.
 The console can show the weekly GPU hours, the model credits and the latest runs in the "Headroom now" panel. It never
 talks to the hosting service and holds no login for it: it only reads `sandbox-out/hosted.json`, a small status file
 that a collector outside this repo refreshes. The format is in `console/hosted.py`. With no file there is no block; a
-file older than 30 minutes is shown dimmed and marked as old.
+file older than 30 minutes is shown dimmed and marked as old. The block is also at the top of the Machines tab, because
+the "Headroom now" panel is hidden on phones.
+
+### The session as a machine
+
+A session can be followed like the home machines: its jobs in "Progress by machine", its slots in "Running now", its
+events in the event list. Each checkpoint carries the session's job list, heartbeat and recent events, and
+
+```
+python -m sandbox import-results path/to/sandbox-out --sync-live
+```
+
+mirrors them after importing the result rows. Every job is checked the same way a result row is. Mirrored jobs are
+recorded under the host `kaggle`, which no home worker serves, and without a lease, so a home worker can never claim one
+or take one for a lost job. A job counts as done only once its result row has arrived. The heartbeat and events are
+stored under the worker name `kaggle`, whatever the files say.
+
+For the Monitor to list it, the local configuration needs to know the machine (both files are gitignored):
+
+- in `sandbox/workers.yaml`, a worker named `kaggle` copied from `kaggle/workers.yaml`;
+- in `sandbox/models.yaml`, the `k_` model entries from `kaggle/models.yaml`. Leave the `kaggle` line out of `hosts`:
+  there is nothing at home to probe, and without an address the machine simply has no headroom block.
+
+What is shown is as old as the last checkpoint plus the last download, a few minutes in practice. A session that has
+ended keeps its last heartbeat, so it shows as not heard from until the next session starts.

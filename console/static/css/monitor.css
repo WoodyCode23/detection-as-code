@@ -144,7 +144,8 @@ body.m-page .page-head { display: none; }
 .a-strip .m-in { padding: 10px 14px 12px; } .a-strip .m-title { margin-bottom: 8px; }
 .strip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 10px 14px; }
 .sblock { min-width: 0; padding: 8px 10px; border: 1px solid var(--m-border); background: var(--m-panel2); }
-.hosted-box { margin-top: 10px; } .hosted-box[hidden] { display: none; }
+.hosted-box { margin-top: 10px; } .hosted-box[hidden] { display: none; } .hosted-box.hosted-top { margin: 0 0 12px; }
+@media (max-width: 640px) { .hosted-box .sb-cols { grid-template-columns: minmax(0, 1fr); } .hosted-box .srow { grid-template-columns: 44px minmax(0, 1fr); } .hosted-box .srow .sval { grid-column: 2; } }
 .hosted-run { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; } .hosted-run .hr-name { font-weight: 600; }
 .hosted-note { margin-top: 6px; }
 .sb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 6px; }

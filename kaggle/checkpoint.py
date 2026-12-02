@@ -26,6 +26,30 @@ from pathlib import Path
 
 DATASET_SLUG = "dac-sandbox-live"
 STOP_NAME = "checkpoint.stop"
+EVENTS_TAIL_BYTES = 256 * 1024
+JOB_COLUMNS = ("job_id", "scenario", "version", "hypothesis", "condition", "model", "seed", "arm", "status", "worker",
+               "claimed_at", "finished_at", "error")
+
+
+def job_list(out: Path) -> list[dict]:
+    """Every job in the session's queue with its status, so the home Monitor can show what is waiting and running."""
+    db = out / "queue.db"
+    if not db.is_file():
+        return []
+    try:
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=5)
+        try:
+            rows = con.execute(f"SELECT {', '.join(JOB_COLUMNS)} FROM jobs ORDER BY seq").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+    jobs = []
+    for r in rows:
+        d = dict(zip(JOB_COLUMNS, r))
+        d["error"] = (d["error"] or "")[:160]
+        jobs.append(d)
+    return jobs
 
 
 def queue_counts(out: Path) -> dict:
@@ -78,6 +102,15 @@ def stage(out: Path, staging: Path, doc: dict) -> int:
             target = dest / "transcripts" / p.name
             if not target.exists() or target.stat().st_size != p.stat().st_size:
                 shutil.copyfile(p, target)
+    hb = out / "live" / "kaggle.json"                      # what the worker is doing right now, slot by slot
+    if hb.is_file():
+        (dest / "live").mkdir(exist_ok=True)
+        shutil.copyfile(hb, dest / "live" / "kaggle.json")
+    ev = out / "events.jsonl"
+    if ev.is_file():                                       # the recent events only: whole lines from the last part of the log
+        data = ev.read_bytes()[-EVENTS_TAIL_BYTES:]
+        (dest / "events.jsonl").write_bytes(data[data.find(b"\n") + 1:] if len(data) == EVENTS_TAIL_BYTES else data)
+    (dest / "jobs.json").write_text(json.dumps(job_list(out)), encoding="utf-8")
     doc["result_rows"] = rows
     (dest / "progress.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
     return rows
@@ -96,24 +129,21 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Save a running session's results to a private dataset every few minutes")
     ap.add_argument("--out", required=True, help="the session's sandbox output folder")
     ap.add_argument("--stage", required=True, help="a scratch folder to build each upload in")
-    ap.add_argument("--minutes", type=float, default=5.0, help="minutes between uploads (default 5)")
+    ap.add_argument("--minutes", type=float, default=3.0, help="minutes between uploads (default 3)")
     ap.add_argument("--once", action="store_true", help="one upload, then exit")
     args = ap.parse_args(argv)
     out, staging = Path(args.out), Path(args.stage)
     started = time.time()
-    last_rows = -1
     while True:
         stopping = args.once or (out / STOP_NAME).exists()
         now = time.time()
         doc = progress(out, started, now, final=stopping)
         rows = stage(out, staging, doc)
-        if rows != last_rows or stopping:                 # nothing new since the last upload: skip a pointless version
-            try:
-                handle = upload(staging, f"{rows} rows, {doc['counts']['pending']} waiting" + (" (final)" if stopping else ""))
-                print(f"checkpoint: {rows} rows saved to {handle}", flush=True)
-                last_rows = rows
-            except Exception as exc:                      # a failed upload must never stop the run; the next pass retries
-                print(f"checkpoint: upload failed, will retry: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
+        try:      # every pass: the heartbeat and the job list change even when no run has finished
+            handle = upload(staging, f"{rows} rows, {doc['counts']['pending']} waiting" + (" (final)" if stopping else ""))
+            print(f"checkpoint: {rows} rows saved to {handle}", flush=True)
+        except Exception as exc:                          # a failed upload must never stop the run; the next pass retries
+            print(f"checkpoint: upload failed, will retry: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
         if stopping:
             return 0
         deadline = time.time() + max(args.minutes, 0.5) * 60

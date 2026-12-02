@@ -61,7 +61,9 @@ def test_the_staged_folder_is_what_import_results_reads(cp, tmp_path):
     specs = _session(out, done=2, pending=1)
     rows = cp.stage(out, staging, cp.progress(out, 0.0, 1.0, False))
     assert rows == 2
-    assert sorted(p.name for p in (staging / "sandbox-out").iterdir()) == ["progress.json", "results.jsonl", "transcripts"]
+    assert sorted(p.name for p in (staging / "sandbox-out").iterdir()) == ["jobs.json", "progress.json", "results.jsonl", "transcripts"]
+    jobs = json.loads((staging / "sandbox-out" / "jobs.json").read_text())
+    assert [j["status"] for j in jobs] == ["done", "done", "pending"] and set(jobs[0]) == set(cp.JOB_COLUMNS)
     assert json.loads((staging / "sandbox-out" / "progress.json").read_text())["result_rows"] == 2
     home = tmp_path / "home"
     s = import_results(staging / "sandbox-out", results_store(home / "results.jsonl"), home / "transcripts", None, "kaggle")
@@ -79,7 +81,7 @@ def test_once_uploads_one_final_checkpoint(cp, tmp_path, monkeypatch, capsys):
     assert calls == ["1 rows, 0 waiting (final)"] and "1 rows saved" in capsys.readouterr().out
 
 
-def test_the_loop_skips_unchanged_passes_survives_a_failed_upload_and_ends_on_the_stop_file(cp, tmp_path, monkeypatch, capsys):
+def test_the_loop_uploads_every_pass_survives_a_failed_upload_and_ends_on_the_stop_file(cp, tmp_path, monkeypatch, capsys):
     out = tmp_path / "out"
     _session(out, done=1, pending=1)
     calls = []
@@ -103,8 +105,9 @@ def test_the_loop_skips_unchanged_passes_survives_a_failed_upload_and_ends_on_th
     assert cp.main(["--out", str(out), "--stage", str(tmp_path / "s"), "--minutes", "5"]) == 0
     text = capsys.readouterr().out
     assert "upload failed, will retry: RuntimeError" in text
-    # pass 1 fails, pass 2 retries (still unsaved), later passes with no new rows are skipped, the stop pass always uploads
-    assert calls[0] == calls[1] == "1 rows, 1 waiting" and calls[-1] == "1 rows, 1 waiting (final)" and len(calls) == 3
+    # pass 1 fails and the run carries on; every later pass uploads (the heartbeat changes even when no run finished)
+    assert calls[0] == calls[1] == "1 rows, 1 waiting" and calls[-1] == "1 rows, 1 waiting (final)" and len(calls) >= 3
+    assert text.count("rows saved to") == len(calls) - 1
 
 
 def test_the_script_names_no_account_and_runs_nothing(cp):
@@ -117,7 +120,7 @@ def test_the_script_names_no_account_and_runs_nothing(cp):
 def test_the_notebook_starts_the_saver_and_reads_attached_results():
     nb = json.loads((ROOT / "kaggle" / "dac_sandbox_runs.ipynb").read_text(encoding="utf-8"))
     code = "\n".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
-    assert "kaggle/checkpoint.py" in code and "checkpoint.stop" in code and "CHECKPOINT_MINUTES = 5" in code
+    assert "kaggle/checkpoint.py" in code and "checkpoint.stop" in code and "CHECKPOINT_MINUTES = 3" in code
     assert "/kaggle/input/**/sandbox-out/results.jsonl" in code and "dac-sandbox-live" in code and "--skip-done" in code
     assert "dataset_download" not in code                                # a background session cannot attach a dataset itself
     assert "zstd" in code                                                # the install fix from the first real session stays
