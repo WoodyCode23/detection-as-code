@@ -1,0 +1,21 @@
+# Worker config for a hosted notebook session (see docs/kaggle.md). The notebook passes this file with --settings and
+# an --out directory inside the session's saved output, so the paths below are only defaults.
+queue: sandbox-out/queue.db
+results: sandbox-out/results.jsonl
+transcripts: sandbox-out/transcripts
+lease_seconds: 7200
+max_attempts: 2
+backend_budgets: {}
+
+workers:
+  # One Ollama on loopback with nothing else using it, so no polite-guest checks and no window: the notebook ends the
+  # run with `worker --until`. Four runs at once on the loaded model; the notebook starts Ollama with
+  # OLLAMA_NUM_PARALLEL=4 to match, and every result row records both numbers.
+  kaggle:
+    kind: plain
+    gpu: "2x T4 16 GB"
+    vram_gb: 30
+    hosts: [kaggle]
+    cooldown_seconds: 0
+    concurrency: 4
+    ollama_num_parallel: 4
