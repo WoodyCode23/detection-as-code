@@ -47,8 +47,9 @@ commit) as a new version of one private dataset in the account, `dac-sandbox-liv
 through the hosting library, so the notebook holds no credential. A failed upload is retried on the next pass and
 never stops the run.
 
-With `RESUME = True` a new session first reads that dataset back, and the queue step leaves out every job that already
-has a result. Continuing after a failure is therefore just running the notebook again.
+To continue after a failure, attach `dac-sandbox-live` to the notebook as an input and run it again: step 3 reads the
+saved results back and the queue step leaves out every job that already has one. A background session cannot attach a
+dataset by itself, so the attachment is a notebook setting (Add Input, or `dataset_sources` in the push metadata).
 
 At home, download the dataset and import its `sandbox-out` folder as below. Importing the same rows again does nothing,
 so this can be repeated while a session is still running to follow it.

@@ -114,9 +114,10 @@ def test_the_script_names_no_account_and_runs_nothing(cp):
     assert 'kagglehub.whoami()["username"]' in src or "kagglehub.whoami()['username']" in src
 
 
-def test_the_notebook_starts_the_saver_and_resumes_from_the_dataset():
+def test_the_notebook_starts_the_saver_and_reads_attached_results():
     nb = json.loads((ROOT / "kaggle" / "dac_sandbox_runs.ipynb").read_text(encoding="utf-8"))
     code = "\n".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
     assert "kaggle/checkpoint.py" in code and "checkpoint.stop" in code and "CHECKPOINT_MINUTES = 5" in code
-    assert "RESUME = True" in code and "dac-sandbox-live" in code and "--skip-done" in code
+    assert "/kaggle/input/**/sandbox-out/results.jsonl" in code and "dac-sandbox-live" in code and "--skip-done" in code
+    assert "dataset_download" not in code                                # a background session cannot attach a dataset itself
     assert "zstd" in code                                                # the install fix from the first real session stays
