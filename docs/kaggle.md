@@ -1,0 +1,63 @@
+# Running the sandbox simulations on a hosted GPU session
+
+The home machines run small and medium models well and large ones slowly. A hosted notebook session with two 16 GB
+GPUs runs a 26B to 35B model at 4-bit entirely on GPU. This page is how to run a batch there and bring the results home.
+
+Nothing in this setup reaches a home network. The session clones this public repo, runs its own Ollama on loopback and
+saves an output folder. The simulated world still never executes a model's commands.
+
+## What is in the repo
+
+| File | What it is |
+|---|---|
+| `kaggle/dac_sandbox_runs.ipynb` | The notebook. One settings cell, then eight steps. |
+| `kaggle/models.yaml` | The model registry for the session. Names start with `k_`. |
+| `kaggle/workers.yaml` | One worker, `kaggle`: four runs at once on the loaded model. |
+| `python -m sandbox import-results` | Adds the session's results to the local ones. |
+| `python -m sandbox enqueue --skip-done` | Queues only jobs that have no result yet. |
+
+## Why the model names start with `k_`
+
+The model name is part of every job id. A `k_` entry is the same weights, context and sampling as its `d_` entry at
+home, but on different hardware and a different Ollama build, so its rows stay in their own cells of the report. Pool
+them with the home rows only after checking that the two agree.
+
+## One session
+
+1. Upload `kaggle/dac_sandbox_runs.ipynb` as a new private notebook.
+2. In the session settings turn on **Internet** and choose the **GPU T4 x2** accelerator.
+3. Edit the settings cell: the models, the scenario families, the seeds.
+4. Leave `SMOKE = True` and run all cells. Two jobs run. Check the table at the end: the runs should have steps and
+   no protocol failure.
+5. Set `SMOKE = False` and `HOURS`, then use **Save Version** with **Save and Run All** so the run continues in the
+   background. A background run that hits the session time limit loses its output, so keep `HOURS` under the limit
+   with a margin for downloading models (about 20 minutes each).
+6. When it finishes, download the `sandbox-out` folder from the version's Output tab.
+
+To continue a batch in a later session, attach the earlier version's output as an input. The notebook copies those
+results in first and queues only what is missing.
+
+## Bringing the results home
+
+```
+python -m sandbox import-results path/to/sandbox-out --dry-run
+python -m sandbox import-results path/to/sandbox-out
+```
+
+The import checks every row before adding it: it must have the fields of a result row, and its job id must be the id
+this repo computes for that scenario, version, condition, model and seed. Rows already here are skipped, so importing
+twice does nothing. Transcripts are copied under the checked job id only. The runs are recorded in the local queue as
+done, so the Monitor counts them. The command exits with 1 if any row was rejected and prints why.
+
+To see the imported models on the Monitor and in `sandbox models`, copy the `k_` entries and the `kaggle` host line
+from `kaggle/models.yaml` into the local `sandbox/models.yaml`.
+
+## Limits to keep in mind
+
+- **Quota.** The free GPU hours are per week and do not carry over. Downloading a model counts against them.
+- **Disk.** Models go to the session's scratch disk, which is cleared at the end. Two or three large models fit at once.
+- **Speed is not comparable.** Latency and tokens per second from a session say nothing about the home machines.
+- **Model updates.** Every row records the model digest. A model tag pulled on a different day can be a different
+  digest; compare digests before pooling a session's rows with home rows of the same model.
+- **Versions.** Set `REF` to a commit id to pin a batch. Rows carry the scenario, simulator and classifier versions,
+  and the report never pools across them.

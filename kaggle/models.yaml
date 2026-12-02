@@ -1,0 +1,72 @@
+# Model registry for a hosted notebook session (see docs/kaggle.md). The notebook runs its own Ollama on loopback and
+# passes this file with --registry. Names start with k_ so these rows never share a job id with the same model run at
+# home: the weights and settings are the same, the hardware is not.
+#
+# Sizes are for 4-bit weights. Two 16 GB GPUs hold one of these at a time with four parallel slots at an 8192 context.
+hosts:
+  kaggle: http://127.0.0.1:11434
+
+models:
+  k_gemma4_26b:
+    backend: ollama
+    host: kaggle
+    model: "gemma4:26b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900
+  k_gemma4_31b:
+    backend: ollama
+    host: kaggle
+    model: "gemma4:31b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900
+  k_qwen3_5_27b:
+    backend: ollama
+    host: kaggle
+    model: "qwen3.5:27b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900
+  k_qwen3_5_35b:
+    backend: ollama
+    host: kaggle
+    model: "qwen3.5:35b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900
+  k_deepseek_r1_32b:
+    backend: ollama
+    host: kaggle
+    model: "deepseek-r1:32b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900
+  k_granite4_small_h:
+    backend: ollama
+    host: kaggle
+    model: "granite4:small-h"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900
+  k_gpt_oss_20b:
+    backend: ollama
+    host: kaggle
+    model: "gpt-oss:20b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900

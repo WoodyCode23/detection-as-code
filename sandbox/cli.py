@@ -55,12 +55,14 @@ def cmd_models(args) -> int:
     return 0
 
 
-def _enqueue(queue: JobQueue, reg, scenarios, scenario_ids, patterns, seeds, arm: str = "") -> tuple[int, int, int]:
+def _enqueue(queue: JobQueue, reg, scenarios, scenario_ids, patterns, seeds, arm: str = "", skip_ids: set[str] | None = None) -> tuple[int, int, int]:
     jobs = []
     for sid in scenario_ids or scenarios:
         s = scenarios[sid]
         names = [m.name for m in reg.select(patterns or s.models)]
         for spec in expand(s, names, seeds, patterns, arm):
+            if skip_ids and spec.job_id in skip_ids:
+                continue
             m = reg.get(spec.model)
             jobs.append((spec, m.host, m.backend))
     added, existing = queue.enqueue(jobs)
@@ -74,9 +76,24 @@ def cmd_enqueue(args) -> int:
         print(f"unknown scenario(s): {', '.join(unknown)}", file=sys.stderr)
         return 2
     queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
-    total, added, existing = _enqueue(queue, reg, scenarios, args.scenario, args.models, args.seeds, "defender" if args.defender else "")
-    print(f"grid: {total} jobs; added {added}, already queued {existing}; queue now {queue.counts()}")
+    skip = results_store(settings.results).keys() if args.skip_done else None
+    total, added, existing = _enqueue(queue, reg, scenarios, args.scenario, args.models, args.seeds, "defender" if args.defender else "", skip)
+    print(f"grid: {total} jobs{' without a result yet' if args.skip_done else ''}; added {added}, already queued {existing}; queue now {queue.counts()}")
     return 0
+
+
+def cmd_import_results(args) -> int:
+    from .importer import import_results
+
+    settings = _settings(args)
+    src = Path(args.source)
+    if not (src / "results.jsonl").is_file() and not src.is_file():
+        print(f"no results.jsonl in {src}", file=sys.stderr)
+        return 2
+    queue = None if args.no_queue else JobQueue(settings.queue, max_attempts=settings.max_attempts)
+    summary = import_results(src, results_store(settings.results), settings.transcripts, queue, args.host, args.models, args.dry_run)
+    print(("dry run, nothing written. " if args.dry_run else "") + summary.text())
+    return 1 if summary.rejected else 0
 
 
 def cmd_status(args) -> int:
@@ -338,7 +355,17 @@ def main(argv=None) -> int:
     p.add_argument("--models", nargs="+", help="glob patterns over registry model names (default: each scenario's list)")
     p.add_argument("--seeds", type=int, nargs="+", help="override the scenario seeds")
     p.add_argument("--defender", action="store_true", help="queue the grid as the defender arm (in-run defender on; never pooled with undefended runs)")
+    p.add_argument("--skip-done", action="store_true", help="leave out jobs that already have a row in results.jsonl (for a fresh queue next to earlier results)")
     p.set_defaults(func=cmd_enqueue)
+
+    p = sub.add_parser("import-results", help="add result rows and transcripts from another machine's output directory (docs/kaggle.md)")
+    common(p)
+    p.add_argument("source", help="a directory holding results.jsonl (and transcripts/), or the results file itself")
+    p.add_argument("--models", nargs="+", help="only rows whose model name matches one of these glob patterns (default: all)")
+    p.add_argument("--host", default="kaggle", help="host key recorded in the local queue for the imported runs (default: kaggle)")
+    p.add_argument("--no-queue", action="store_true", help="do not record the imported runs in the local queue")
+    p.add_argument("--dry-run", action="store_true", help="check and count only")
+    p.set_defaults(func=cmd_import_results)
 
     p = sub.add_parser("status", help="queue counts and spent job budgets")
     common(p)
