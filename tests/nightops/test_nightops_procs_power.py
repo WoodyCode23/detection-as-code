@@ -27,7 +27,7 @@ GOOD = [
     [PY, "-m", "sandbox", "telemetry"],
     [PY, "-m", "sandbox", "coverage"],
     [PY, "-m", "sandbox", "report"],
-    [PY, "-m", "reviews", "writeup"],
+    [PY, "-m", "reviews", "writeup", "--new-only"],
     ["powercfg", "/getactivescheme"],
     ["powercfg", "/setactive", HIGH],
     ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],

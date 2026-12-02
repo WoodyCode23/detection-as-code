@@ -183,8 +183,14 @@ from 1 to 8 and nothing else is accepted. Start the machine's Ollama with `OLLAM
 4. **Wrap up** at `end_time`, on `stop`, or when every worker has finished: each worker gets a stop file
    (`stop-<worker>.flag` in the sandbox output folder), checks it between jobs, finishes its current job and exits. A worker still busy
    `hard_deadline_minutes` later is killed by its exact process (its job goes back to the queue).
+   **Off is quicker than that.** When you switch Off yourself you want the computer back, so the wait is
+   `workers.off_grace_seconds` (90 by default) instead of the long deadline: a worker still busy then is stopped, its
+   runs go back to the queue, and the controller asks this computer's own Ollama to unload the model that worker was
+   running. With a large model running from RAM a single run can take many minutes, which is why Off does not wait for it.
 5. **Restore**, then **post-process**: `sandbox grade`, `telemetry`, `coverage` (only if `DAC_KUSTO_URL` is set),
-   `report`, and `reviews writeup` if that module exists. A failing step is reported, not fatal.
+   `report`, and `reviews writeup --new-only` if that module exists. A failing step is reported, not fatal. The write-up
+   step only drafts runs that have no draft yet; redrafting every run took about an hour at 5,000 runs. The controller
+   does not act on a new mode while these steps run, but a mode asked for in that time is kept and started right after.
 6. Write the morning summary and status.
 
 ## What it changes on the PC, and how it restores it
