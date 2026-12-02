@@ -121,3 +121,20 @@ def test_the_notebook_starts_the_saver_and_reads_attached_results():
     assert "/kaggle/input/**/sandbox-out/results.jsonl" in code and "dac-sandbox-live" in code and "--skip-done" in code
     assert "dataset_download" not in code                                # a background session cannot attach a dataset itself
     assert "zstd" in code                                                # the install fix from the first real session stays
+
+
+def test_every_notebook_code_cell_is_valid_python():
+    """A cell with a syntax error only shows up minutes into a paid session, after the models are downloaded."""
+    import ast
+    nb = json.loads((ROOT / "kaggle" / "dac_sandbox_runs.ipynb").read_text(encoding="utf-8"))
+    cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
+    assert len(cells) >= 8
+    for n, c in enumerate(cells):
+        lines = []
+        for line in "".join(c["source"]).splitlines():
+            body = line.lstrip()
+            lines.append(line[: len(line) - len(body)] + "pass" if body.startswith("!") else line)   # shell lines are not Python
+        try:
+            ast.parse("\n".join(lines))
+        except SyntaxError as exc:
+            raise AssertionError(f"code cell {n}: {exc}") from None
