@@ -17,7 +17,7 @@ from sandbox.backends.registry import EXAMPLE_PATH, load_registry
 from sandbox.queue import JobQueue
 from sandbox.scenarios import expand, load_scenarios
 
-TOP_KEYS = {"generated", "server_time", "demo", "batch", "totals", "eta", "attention", "machines", "stats", "running", "burnup", "tiles", "timeline", "matrix", "events", "empty"}
+TOP_KEYS = {"generated", "server_time", "demo", "batch", "totals", "eta", "attention", "machines", "stats", "hosted", "running", "burnup", "tiles", "timeline", "matrix", "events", "empty"}
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 

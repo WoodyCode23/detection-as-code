@@ -207,7 +207,8 @@ export async function monitor(root, tabWanted) {
 
   // Machines strip: the headline headroom numbers, visible on the first screen (the detailed panel is lower down)
   const stripBody = h("div", { class: "strip-grid" });
-  const strip = frame("Headroom now", stripBody, "a-strip");
+  const hostedBox = h("div", { class: "hosted-box", hidden: true });
+  const strip = frame("Headroom now", h("div", {}, stripBody, hostedBox), "a-strip");
 
   // Machines (headroom)
   const machBody = h("div", { class: "mach-grid" });
@@ -531,8 +532,36 @@ export async function monitor(root, tabWanted) {
       default: return n.model_gb === null || n.model_gb === undefined ? `${m}: size not known` : `${m}: cannot tell (remote)`;
     }
   }
+  // Hosted GPU sessions (a notebook service): weekly GPU hours, model credits and the latest runs, from a status file.
+  const RUN_CHIP = { queued: ["chip st-idle", "queued"], running: ["chip st-running", "running"], complete: ["chip st-stopped", "finished"], error: ["sev sev-bad", "failed"], cancelled: ["sev sev-warn", "cancelled"], unknown: ["sev sev-info", "unknown"] };
+  function quotaRow(label, q, unit, lowLeft) {
+    const lvl = q.left <= lowLeft * 0.5 ? "bad" : q.left <= lowLeft ? "warn" : "ok";
+    const txt = unit === "h" ? `${q.left.toFixed(1)} h` : `$${q.left.toFixed(2)}`;
+    const tot = unit === "h" ? `${q.total.toFixed(0)} h` : `$${q.total.toFixed(0)}`;
+    return srow(label, bar(q.percent, lvl, 20, `${label}: ${txt} left of ${tot}`), h("span", { class: "sval num lv-" + lvl }, h("b", {}, txt), h("span", { class: "of" }, ` left of ${tot}`)));
+  }
+  function renderHosted(d) {
+    const x = d.hosted;
+    hostedBox.hidden = !x;
+    clear(hostedBox);
+    if (!x) return;
+    const rows = [];
+    if (x.gpu) rows.push(quotaRow("GPU", x.gpu, "h", 4));
+    if (x.credits && x.credits.day) rows.push(quotaRow("Day", x.credits.day, "$", 2));
+    if (x.credits && x.credits.month) rows.push(quotaRow("Month", x.credits.month, "$", 15));
+    const mins = Math.round(x.age_s / 60);
+    const notes = [];
+    if (x.gpu && x.gpu.refresh) { const t = new Date(x.gpu.refresh); if (!isNaN(t)) notes.push("GPU hours reset " + t.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })); }
+    notes.push(mins < 1 ? "updated just now" : `updated ${mins} min ago`);
+    const runs = x.runs.length ? x.runs.map((r) => { const c = RUN_CHIP[r.status] || RUN_CHIP.unknown; return h("div", { class: "hosted-run" }, h("span", { class: c[0] }, c[1]), h("span", { class: "hr-name" }, r.name), r.detail ? h("span", { class: "sub" }, r.detail) : null); })
+      : [h("div", { class: "sub" }, "No run yet.")];
+    put(hostedBox, h("div", { class: "sblock" + (x.stale ? " agent-stale" : "") },
+      h("div", { class: "sb-head" }, h("span", { class: "mname" }, x.provider), h("span", { class: "sub" }, "hosted GPU sessions"), x.stale ? h("span", { class: "chip agent-stale", title: "The status file has not been refreshed for over 30 minutes." }, "status is old") : null),
+      h("div", { class: "sb-cols" }, h("div", { class: "sb-bars" }, rows.length ? rows : h("div", { class: "sub" }, "No quota reported.")), h("div", { class: "sb-side" }, runs, h("div", { class: "sub hosted-note" }, notes.join(". ") + ".")))));
+  }
   function renderStrip(d) {
-    strip.hidden = !d.stats.length;
+    strip.hidden = !d.stats.length && !d.hosted;
+    renderHosted(d);
     reconcile(stripBody, d.stats, (s) => s.key, () => ({ el: h("div", { class: "sblock" }), sp: { util: sparkline("var(--m-cyan)", 90, 22), temp: sparkline("var(--m-amber)", 90, 22) } }), (r, s) => {
       const st = (d.machines.find((m) => m.key === s.key) || {}).state || "idle";
       const nx = s.next ? VERDICT[s.next.verdict] || VERDICT.unknown : null;
