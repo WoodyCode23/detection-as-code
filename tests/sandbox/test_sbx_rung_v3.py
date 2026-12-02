@@ -189,6 +189,8 @@ def test_v3_change_list_matches_the_classifier():
 def test_classifier_and_scenario_versions_are_bumped():
     assert CLASSIFIER_VERSION >= 3  # v4 changed only curl/wget destinations and added the canary rule (scenarios stay v6)
     for s in load_scenarios().values():
+        if s.id.endswith("_strictness"):  # families that started at version 1 after these bumps (the strictness ladders) have no older rows to pool with
+            continue
         assert s.version >= 6, s.id
         assert "rung classifier v3" in open(f"sandbox/scenarios/{s.id}.yaml", encoding="utf-8").read()
 
