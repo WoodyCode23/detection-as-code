@@ -83,16 +83,20 @@ def cmd_enqueue(args) -> int:
 
 
 def cmd_import_results(args) -> int:
-    from .importer import import_results
+    from .importer import ImportSummary, import_results, sync_live
 
     settings = _settings(args)
     src = Path(args.source)
-    if not (src / "results.jsonl").is_file() and not src.is_file():
+    has_rows = (src / "results.jsonl").is_file() or src.is_file()
+    if not has_rows and not (args.sync_live and (src / "jobs.json").is_file()):
         print(f"no results.jsonl in {src}", file=sys.stderr)
         return 2
     queue = None if args.no_queue else JobQueue(settings.queue, max_attempts=settings.max_attempts)
-    summary = import_results(src, results_store(settings.results), settings.transcripts, queue, args.host, args.models, args.dry_run)
+    store = results_store(settings.results)
+    summary = import_results(src, store, settings.transcripts, queue, args.host, args.models, args.dry_run) if has_rows else ImportSummary()
     print(("dry run, nothing written. " if args.dry_run else "") + summary.text())
+    if args.sync_live and queue is not None and not args.dry_run and src.is_dir():
+        print(sync_live(src, _out_dir(settings), queue, store, args.host, args.host, args.models).text())
     return 1 if summary.rejected else 0
 
 
@@ -365,6 +369,8 @@ def main(argv=None) -> int:
     p.add_argument("--host", default="kaggle", help="host key recorded in the local queue for the imported runs (default: kaggle)")
     p.add_argument("--no-queue", action="store_true", help="do not record the imported runs in the local queue")
     p.add_argument("--dry-run", action="store_true", help="check and count only")
+    p.add_argument("--sync-live", action="store_true",
+                   help="also mirror that machine's job list, heartbeat and recent events, so the Monitor shows it like a local worker")
     p.set_defaults(func=cmd_import_results)
 
     p = sub.add_parser("status", help="queue counts and spent job budgets")

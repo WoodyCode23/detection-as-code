@@ -185,6 +185,16 @@ class JobQueue:
         self.db.execute("UPDATE jobs SET status='pending', worker=NULL, claimed_at=NULL, attempts=MAX(attempts-1, 0) WHERE job_id=? AND status='running'", (job_id,))
 
     @_locked
+    def mirror(self, job_id: str, status: str, worker: str, claimed_at: float | None, finished_at: float | None, error: str = "") -> None:
+        """Record what another machine's queue says about a job that runs there (a hosted session). The job gets no
+        lease, so requeue_stale never hands it to a local worker, and a job already done here is never set back."""
+        if status not in ("pending", "running", "done", "failed"):
+            return
+        self.db.execute(
+            "UPDATE jobs SET status=?, worker=?, claimed_at=?, finished_at=?, error=?, lease_expires=NULL WHERE job_id=? AND status != 'done'",
+            (status, worker if status != "pending" else None, claimed_at, finished_at, (error or "")[:500] or None, job_id))
+
+    @_locked
     def complete(self, job_id: str) -> None:
         self.db.execute("UPDATE jobs SET status='done', finished_at=?, error=NULL WHERE job_id=?", (self.clock(), job_id))
 

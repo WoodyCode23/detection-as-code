@@ -57,4 +57,5 @@ def test_the_module_only_reads_a_file():
 def test_the_page_renders_the_block_from_the_snapshot_field():
     js = (ROOT / "console" / "static" / "js" / "monitor.js").read_text(encoding="utf-8")
     assert "function renderHosted(d)" in js and "d.hosted" in js and "strip.hidden = !d.stats.length && !d.hosted" in js
+    assert "hostedBoxM" in js and 'frame("Machines and headroom", h("div", {}, hostedBoxM, machBody), "a-mach")' in js   # phones hide the strip
     assert '"hosted": hosted.read(ctx.src.sandbox_dir, now)' in (ROOT / "console" / "monitor.py").read_text(encoding="utf-8")

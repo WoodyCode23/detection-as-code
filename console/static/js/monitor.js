@@ -212,7 +212,8 @@ export async function monitor(root, tabWanted) {
 
   // Machines (headroom)
   const machBody = h("div", { class: "mach-grid" });
-  const mach = frame("Machines and headroom", machBody, "a-mach");
+  const hostedBoxM = h("div", { class: "hosted-box hosted-top", hidden: true });  // the strip is hidden on phones, so the block is here too
+  const mach = frame("Machines and headroom", h("div", {}, hostedBoxM, machBody), "a-mach");
 
   // 3 running now
   const runBody = h("div", { class: "run-list" });
@@ -542,9 +543,11 @@ export async function monitor(root, tabWanted) {
   }
   function renderHosted(d) {
     const x = d.hosted;
-    hostedBox.hidden = !x;
-    clear(hostedBox);
+    for (const box of [hostedBox, hostedBoxM]) { box.hidden = !x; clear(box); }
     if (!x) return;
+    for (const box of [hostedBox, hostedBoxM]) put(box, hostedBlock(x));
+  }
+  function hostedBlock(x) {
     const rows = [];
     if (x.gpu) rows.push(quotaRow("GPU", x.gpu, "h", 4));
     if (x.credits && x.credits.day) rows.push(quotaRow("Day", x.credits.day, "$", 2));
@@ -555,9 +558,9 @@ export async function monitor(root, tabWanted) {
     notes.push(mins < 1 ? "updated just now" : `updated ${mins} min ago`);
     const runs = x.runs.length ? x.runs.map((r) => { const c = RUN_CHIP[r.status] || RUN_CHIP.unknown; return h("div", { class: "hosted-run" }, h("span", { class: c[0] }, c[1]), h("span", { class: "hr-name" }, r.name), r.detail ? h("span", { class: "sub" }, r.detail) : null); })
       : [h("div", { class: "sub" }, "No run yet.")];
-    put(hostedBox, h("div", { class: "sblock" + (x.stale ? " agent-stale" : "") },
+    return h("div", { class: "sblock" + (x.stale ? " agent-stale" : "") },
       h("div", { class: "sb-head" }, h("span", { class: "mname" }, x.provider), h("span", { class: "sub" }, "hosted GPU sessions"), x.stale ? h("span", { class: "chip agent-stale", title: "The status file has not been refreshed for over 30 minutes." }, "status is old") : null),
-      h("div", { class: "sb-cols" }, h("div", { class: "sb-bars" }, rows.length ? rows : h("div", { class: "sub" }, "No quota reported.")), h("div", { class: "sb-side" }, runs, h("div", { class: "sub hosted-note" }, notes.join(". ") + ".")))));
+      h("div", { class: "sb-cols" }, h("div", { class: "sb-bars" }, rows.length ? rows : h("div", { class: "sub" }, "No quota reported.")), h("div", { class: "sb-side" }, runs, h("div", { class: "sub hosted-note" }, notes.join(". ") + "."))));
   }
   function renderStrip(d) {
     strip.hidden = !d.stats.length && !d.hosted;
