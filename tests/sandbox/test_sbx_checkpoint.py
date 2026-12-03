@@ -141,3 +141,10 @@ def test_every_notebook_code_cell_is_valid_python():
             ast.parse("\n".join(lines))
         except SyntaxError as exc:
             raise AssertionError(f"code cell {n}: {exc}") from None
+
+
+def test_the_notebook_can_take_different_seeds_per_family():
+    nb = json.loads((ROOT / "kaggle" / "dac_sandbox_runs.ipynb").read_text(encoding="utf-8"))
+    code = "\n".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
+    assert "GRID = []" in code and "pairs = GRID or [[s, SEEDS] for s in SCENARIOS]" in code
+    assert "SCENARIOS = [g[0] for g in GRID]" in code      # GRID's family names go through the same name check
