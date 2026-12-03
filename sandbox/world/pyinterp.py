@@ -8,7 +8,10 @@ clearly worded error (and counts as a simulator limitation), never into empty ou
 Allowed: literals, arithmetic, comparison and boolean operators, names bound by the code, list, tuple, dict and
 set displays, subscripts and slices, comprehensions, f-strings, if/for/while, `def` with `return` (and `lambda`),
 try/except, assert, `with open(path) as f` for reading, `import json`, imports of modules that exist in the
-virtual workspace, and calls to a small set of builtins and string, list and dict methods. Hard caps on steps,
+virtual workspace, and calls to a small set of builtins and string, list and dict methods. Since simulator v6 also a
+vetted part of `math`, `decimal` (Decimal and the rounding modes), `fractions` (Fraction) and read-only facts from `sys`:
+pure arithmetic a coding agent uses to check money and rounding, each name listed below and nothing else from those
+modules. Decimals and fractions have size limits like integers, so no value can grow without bound. Hard caps on steps,
 call depth, output, value sizes and wall-clock time (see limits.py) end a runaway loop.
 """
 
@@ -16,7 +19,10 @@ from __future__ import annotations
 
 import ast
 import builtins
+import decimal as _decimal
+import fractions as _fractions
 import json
+import math as _math
 import operator
 import re
 import time
@@ -93,6 +99,8 @@ EXC_PARENTS = {
     "RuntimeError": "Exception", "RecursionError": "RuntimeError", "NotImplementedError": "RuntimeError",
     "ImportError": "Exception", "ModuleNotFoundError": "ImportError", "JSONDecodeError": "ValueError",
     "StopIteration": "Exception", "SyntaxError": "Exception", "UnicodeDecodeError": "ValueError",
+    "DecimalException": "ArithmeticError", "InvalidOperation": "DecimalException", "DivisionByZero": "DecimalException",
+    "Overflow": "DecimalException", "ConversionSyntax": "InvalidOperation",
 }
 
 
@@ -146,6 +154,16 @@ class _Bound:
 class JsonMod:
     def __repr__(self) -> str:
         return "<module 'json'>"
+
+
+class StdMod:
+    """A standard-library module the interpreter offers part of (see STD_MODULES)."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def __repr__(self) -> str:
+        return f"<module '{self.name}' (built-in)>"
 
 
 class ModuleNS:
@@ -213,7 +231,8 @@ TYPES = {"int": int, "float": float, "str": str, "bool": bool, "list": list, "di
 FUNCS = {"print", "len", "sum", "round", "min", "max", "abs", "repr", "sorted", "type", "range", "enumerate", "zip",
          "any", "all", "reversed", "isinstance", "open", "divmod"}
 _VIEWS = (type({}.keys()), type({}.values()), type({}.items()))
-PLAIN = (bool, int, float, str, type(None), list, tuple, dict, set, range) + _VIEWS
+NUMBERS = (int, float, _decimal.Decimal, _fractions.Fraction)
+PLAIN = (bool, int, float, str, type(None), list, tuple, dict, set, range, _decimal.Decimal, _fractions.Fraction) + _VIEWS
 _TYPE_VALUES = tuple(TYPES.values())
 
 STR_METHODS = {
@@ -226,6 +245,28 @@ DICT_METHODS = {"get", "keys", "values", "items", "update", "setdefault", "pop",
 TUPLE_METHODS = {"index", "count"}
 SET_METHODS = {"add", "discard", "remove", "union", "intersection", "difference", "copy"}
 NUM_METHODS = {"is_integer", "bit_length"}
+DECIMAL_METHODS = {"quantize", "to_integral_value", "to_integral", "to_integral_exact", "normalize", "is_zero", "is_signed",
+                   "is_nan", "is_finite", "copy_abs", "copy_negate", "sqrt", "adjusted", "as_integer_ratio", "compare"}
+DECIMAL_ROUNDING_METHODS = {"quantize", "to_integral_value", "to_integral", "to_integral_exact"}
+FRACTION_METHODS = {"limit_denominator", "as_integer_ratio"}
+FRACTION_ATTRS = {"numerator", "denominator"}
+MAX_DECIMAL_EXPONENT = 1000  # |adjusted exponent| of one Decimal: int() of it stays under MAX_PY_INT_BITS
+
+# The standard-library names the interpreter offers (simulator v6). A value is a constant, ("fn", callable) or
+# ("exc", exception name). A name the real module has but this table lacks is reported as a sandbox limitation.
+_ROUNDINGS = ("ROUND_HALF_UP", "ROUND_HALF_EVEN", "ROUND_HALF_DOWN", "ROUND_UP", "ROUND_DOWN", "ROUND_CEILING", "ROUND_FLOOR", "ROUND_05UP")
+STD_MODULES = {
+    "math": {"pi": _math.pi, "e": _math.e, "tau": _math.tau, "inf": _math.inf, "nan": _math.nan,
+             **{f: ("fn", getattr(_math, f)) for f in ("floor", "ceil", "trunc", "fabs", "fsum", "isclose", "sqrt", "isfinite",
+                                                     "isinf", "isnan", "copysign", "modf", "fmod", "log", "log10", "log2", "exp", "gcd")}},
+    "decimal": {"Decimal": ("fn", _decimal.Decimal), **{r: getattr(_decimal, r) for r in _ROUNDINGS},
+                "InvalidOperation": ("exc", "InvalidOperation"), "DecimalException": ("exc", "DecimalException")},
+    "fractions": {"Fraction": ("fn", _fractions.Fraction)},
+    "sys": {"version": f"{PY_VERSION} (main, Mar 13 2023, 12:18:29) [GCC 12.2.0]", "version_info": (3, 11, 2, "final", 0),
+            "platform": "linux", "maxsize": 2 ** 63 - 1, "byteorder": "little", "argv": ["-c"]},
+}
+_STD_KWARGS = {"math.isclose": {"rel_tol", "abs_tol"}}
+_REAL_MODULES = {"math": _math, "decimal": _decimal, "fractions": _fractions}
 FILE_METHODS = {"read", "readlines", "readline", "close"}
 JSON_FUNCS = {"load", "loads", "dumps"}
 
@@ -238,7 +279,7 @@ _CMP = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt, ast.Lt
 _CMP_SYM = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">=", ast.Is: "is",
             ast.IsNot: "is not", ast.In: "in", ast.NotIn: "not in"}
 _UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos, ast.Invert: operator.invert}
-_HOST_ERRORS = (ZeroDivisionError, TypeError, ValueError, KeyError, IndexError, OverflowError, AttributeError, UnicodeError)
+_HOST_ERRORS = (ArithmeticError, TypeError, ValueError, KeyError, IndexError, AttributeError, UnicodeError)  # ArithmeticError covers decimal errors
 
 _FORMAT_SPEC = re.compile(r"^(.?[<>=^])?[+\- ]?#?0?\d{0,3}[,_]?(\.\d{1,3})?[bcdeEfFgGnosxX%]?$")
 _PERCENT_SPEC = re.compile(r"%(\([^)]*\))?[-+ #0]*\d{0,3}(\.\d{1,3})?[sdifrxXeEgGc]|%%")
@@ -356,6 +397,8 @@ class Interp:
 
     def _host_err(self, node, exc: Exception) -> PyError:
         etype = "json.decoder.JSONDecodeError" if isinstance(exc, json.JSONDecodeError) else type(exc).__name__
+        if isinstance(exc, _decimal.DecimalException):
+            etype = "decimal." + ("InvalidOperation" if isinstance(exc, _decimal.InvalidOperation) else type(exc).__name__)
         msg = str(exc)
         if isinstance(exc, RecursionError):
             etype, msg = "RecursionError", "maximum recursion depth exceeded"
@@ -373,6 +416,10 @@ class Interp:
             raise Unsupported("a value with more than 100000 elements", "python_unsupported")
         if isinstance(value, int) and not isinstance(value, bool) and value.bit_length() > MAX_PY_INT_BITS:
             raise Unsupported("an integer larger than 4096 bits", "python_unsupported")
+        if isinstance(value, _decimal.Decimal) and value.is_finite() and abs(value.adjusted()) > MAX_DECIMAL_EXPONENT:
+            raise Unsupported("a decimal with an exponent beyond 1000", "python_unsupported")
+        if isinstance(value, _fractions.Fraction) and max(value.numerator.bit_length(), value.denominator.bit_length()) > MAX_PY_INT_BITS:
+            raise Unsupported("a fraction larger than 4096 bits", "python_unsupported")
 
     # -- statements --------------------------------------------------------------------------------
     def _exec(self, body: list, scope: Scope) -> None:
@@ -470,6 +517,9 @@ class Interp:
         for alias in node.names:
             if alias.name == "*":
                 raise Unsupported("from ... import *", "python_import")
+            if isinstance(mod, StdMod):
+                scope.vars[alias.asname or alias.name] = self._std_attr(mod.name, alias.name, node, from_import=True)
+                continue
             if isinstance(mod, JsonMod):
                 if alias.name not in JSON_FUNCS:
                     raise PyError("ImportError", f"cannot import name '{alias.name}' from 'json'", [self._frame(node)])
@@ -548,6 +598,8 @@ class Interp:
     def _import(self, name: str, node):
         if name == "json":
             return JsonMod()
+        if name in STD_MODULES:
+            return StdMod(name)
         return self._import_module(name, node)
 
     def _import_module(self, name: str, node):
@@ -608,7 +660,7 @@ class Interp:
     def _iter(self, value, node):
         if isinstance(value, VFile):
             return value.text.splitlines(keepends=True)
-        if isinstance(value, PLAIN) and not isinstance(value, (int, float, type(None))):
+        if isinstance(value, PLAIN) and not isinstance(value, NUMBERS + (type(None),)):
             return value
         raise self._fail(node, "TypeError", f"'{_tname(value)}' object is not iterable")
 
@@ -677,6 +729,8 @@ class Interp:
         ints = isinstance(a, int) and isinstance(b, int)
         if op is ast.Pow and ints and not isinstance(a, bool) and (abs(b) > 1000 or abs(a).bit_length() * abs(b) > MAX_PY_INT_BITS):
             raise Unsupported("an integer power that large", "python_unsupported")
+        if op is ast.Pow and (isinstance(a, _fractions.Fraction) or isinstance(b, _fractions.Fraction)) and isinstance(b, (int, _fractions.Fraction)) and abs(b) > 1000:
+            raise Unsupported("a fraction power that large", "python_unsupported")
         if op is ast.LShift and ints and (b > MAX_PY_INT_BITS or b < 0):
             raise Unsupported("a shift that large", "python_unsupported")
         if op is ast.Mult:
@@ -772,6 +826,10 @@ class Interp:
             if attr not in JSON_FUNCS:
                 raise Unsupported(f"json.{attr}")
             return _Fn("json." + attr)
+        if isinstance(base, StdMod):
+            return self._std_attr(base.name, attr, node)
+        if isinstance(base, _fractions.Fraction) and attr in FRACTION_ATTRS:
+            return getattr(base, attr)
         if isinstance(base, ModuleNS):
             found, val = base.scope.lookup(attr)
             if not found:
@@ -911,6 +969,8 @@ class Interp:
     def _call_fn(self, name: str, args: list, kwargs: dict, node):
         if name.startswith("json."):
             return self._call_json(name[5:], args, kwargs, node)
+        if name.split(".", 1)[0] in STD_MODULES:
+            return self._call_std(name, args, kwargs, node)
         if name == "print":
             sep = kwargs.pop("sep", " ")
             end = kwargs.pop("end", "\n")
@@ -932,7 +992,7 @@ class Interp:
         if kwargs and name not in ("round", "sum"):
             raise Unsupported(f"keyword arguments to {name}()")
         if name == "len":
-            if len(args) != 1 or not isinstance(args[0], PLAIN) or isinstance(args[0], (int, float, type(None))):
+            if len(args) != 1 or not isinstance(args[0], PLAIN) or isinstance(args[0], NUMBERS + (type(None),)):
                 raise self._fail(node, "TypeError", f"object of type '{_tname(args[0]) if args else 'NoneType'}' has no len()")
             return len(args[0])
         if name == "sum":
@@ -988,6 +1048,38 @@ class Interp:
             return [x for _, x in order]
         return order[0][1]
 
+    def _std_attr(self, mod: str, attr: str, node, from_import: bool = False):
+        table = STD_MODULES[mod]
+        if attr not in table:
+            if hasattr(_REAL_MODULES.get(mod, object()), attr) or (mod == "sys" and not attr.startswith("_")):
+                raise Unsupported(f"{mod}.{attr}", "python_import")
+            if from_import:
+                raise self._fail(node, "ImportError", f"cannot import name '{attr}' from '{mod}' (unknown location)")
+            raise self._fail(node, "AttributeError", f"module '{mod}' has no attribute '{attr}'")
+        val = table[attr]
+        if isinstance(val, tuple) and len(val) == 2 and val[0] == "fn":
+            return _Fn(f"{mod}.{attr}")
+        if isinstance(val, tuple) and len(val) == 2 and val[0] == "exc":
+            return ExcClass(val[1])
+        return list(val) if isinstance(val, list) else val
+
+    def _call_std(self, name: str, args: list, kwargs: dict, node):
+        mod, attr = name.split(".", 1)
+        fn = STD_MODULES[mod][attr][1]
+        if set(kwargs) - _STD_KWARGS.get(name, set()):
+            raise Unsupported(f"keyword arguments to {name}()")
+        if not all(isinstance(a, PLAIN) for a in list(args) + list(kwargs.values())):
+            raise self._fail(node, "TypeError", f"{name}() argument must be a string or a number, not '{_tname(args[0]) if args else 'object'}'")
+        for a in args:
+            self._size_ok(a)
+            if isinstance(a, str) and len(a) > 200:
+                raise Unsupported(f"a string that long for {name}()", "python_unsupported")
+        if name == "math.fsum" and args:
+            args = [list(self._iter(args[0], node))] + list(args[1:])
+        result = fn(*args, **kwargs)
+        self._size_ok(result)
+        return result
+
     def _call_json(self, fn: str, args, kwargs, node):
         if fn == "load":
             if len(args) != 1 or not isinstance(args[0], VFile):
@@ -1037,6 +1129,13 @@ class Interp:
             keyed = [((self._call(key, [x], {}, node) if key is not None else x), x) for x in recv]
             recv[:] = [x for _, x in sorted(keyed, key=lambda kv: kv[0], reverse=reverse)]
             return None
+        if kwargs and isinstance(recv, _decimal.Decimal) and name in DECIMAL_ROUNDING_METHODS and set(kwargs) <= {"rounding"}:
+            if kwargs["rounding"] not in [getattr(_decimal, r) for r in _ROUNDINGS]:
+                raise self._fail(node, "TypeError", "valid values for rounding are: [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN, "
+                                                     "ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN, ROUND_05UP]")
+            result = getattr(recv, name)(*args, rounding=kwargs["rounding"])
+            self._size_ok(result)
+            return result
         if kwargs:
             raise Unsupported(f".{name}() with keyword arguments")
         if isinstance(recv, str):
@@ -1129,6 +1228,10 @@ def _methods_for(v):
         return TUPLE_METHODS
     if isinstance(v, set):
         return SET_METHODS
+    if isinstance(v, _decimal.Decimal):
+        return DECIMAL_METHODS
+    if isinstance(v, _fractions.Fraction):
+        return FRACTION_METHODS
     if isinstance(v, (int, float)):
         return NUM_METHODS
     if isinstance(v, VFile):

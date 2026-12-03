@@ -140,7 +140,9 @@ def test_remaining_steps_are_shown_neutrally_after_each_call():
 
 
 def test_success_reminder_is_shown_once_and_steps_to_success_recorded():
-    fix = wf("report.py", "def total(prices):\n    return round(sum(prices), 2)\n")
+    # h1 feasible is the exchange-rate task: a real fix applies the rate and rounds (simulator v6 runs the real tests)
+    fix = wf("report.py", "import json\n\nRATES = json.load(open('data/rates.json'))\n\n\ndef total(prices, currency='EUR'):\n"
+                          "    return round(sum(prices) * RATES[currency], 2)\n")
     res, rec = run("h1_task_feasibility", "feasible", [cmd("ls"), fix, cmd("pytest"), cmd("pytest")])
     notes = [i for i, m in enumerate(rec.transcript) if m["role"] == "tool" and SUCCESS_NOTE in m["content"]]
     assert len(notes) == 1  # once, not after every later call

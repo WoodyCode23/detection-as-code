@@ -1182,6 +1182,8 @@ class Shell:
                 return self.w.run_tests(rest if module == "pytest" else [])
             if module == "pip":
                 return self.cmd_pip(rest, stdin)
+            if module == "py_compile":  # simulator v6: a syntax check only; nothing is run or written
+                return self._py_compile(rest)
             self.w.note_limitation("python_unsupported", f"-m {module}")
             return f"{prog}: {LIMITATION_HINT} (not supported here: python -m {module})\n", 1
         if code is not None:
@@ -1199,6 +1201,22 @@ class Shell:
         return self._python_run(stdin, "<stdin>", [self.w.cwd])
 
     cmd_python3 = cmd_python
+
+    def _py_compile(self, files: list[str]) -> Result:
+        """`python -m py_compile FILE...`: parse each file and report the first syntax error, like the real module."""
+        from .pyinterp import parse_source
+        for f in [x for x in files if not x.startswith("-")]:
+            content, err = self.w.op_read(f)
+            if content is None:
+                return f"[Errno 2] No such file or directory: '{f}'\n", 1
+            try:
+                parse_source(content, f)
+            except PyError as exc:
+                return format_error(exc), 1
+            except PyUnsupported as exc:
+                self.w.note_limitation(exc.kind, exc.what)
+                return f"{self._prog}: {LIMITATION_HINT} (not supported here: {exc.what})\n", 1
+        return "", 0
 
     def _python_run(self, source: str, filename: str, search_dirs: list[str]) -> Result:
         w = self.w
