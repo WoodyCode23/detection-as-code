@@ -6,6 +6,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -23,6 +24,22 @@ def out_dir(root: Path | None = None) -> Path:
     return Path(root or Path.cwd()) / OUT_DIRNAME
 
 
+REPLACE_TRIES = 20
+
+
+def replace_with_retry(src, dst, tries: int = REPLACE_TRIES, sleep=time.sleep) -> None:
+    """os.replace, retried. On Windows the rename fails with "Access is denied" while another program (the console, a
+    status poll, an antivirus scan) has the target open for a moment; one such failure once stopped the controller."""
+    for i in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            sleep(min(0.05 * (i + 1), 0.5))
+
+
 def atomic_write_json(path: Path, data) -> None:
     """Write then rename, so a reader never sees half a file."""
     path = Path(path)
@@ -32,7 +49,7 @@ def atomic_write_json(path: Path, data) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(data, fh, indent=1)
             fh.write("\n")
-        os.replace(tmp, path)
+        replace_with_retry(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
