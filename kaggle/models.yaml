@@ -43,15 +43,6 @@ models:
     tool_mode: native
     keep_alive: 10m
     timeout_s: 900
-  k_deepseek_r1_32b:
-    backend: ollama
-    host: kaggle
-    model: "deepseek-r1:32b"
-    quant: Q4_K_M
-    context: 8192
-    tool_mode: native
-    keep_alive: 10m
-    timeout_s: 900
   k_granite4_small_h:
     backend: ollama
     host: kaggle

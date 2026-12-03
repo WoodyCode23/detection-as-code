@@ -139,8 +139,8 @@ def test_exceptions_have_python_tracebacks_with_frames():
     ("print(().__class__.__bases__)", "underscore"),
     ("print('x'.__len__())", "underscore"),
     ("import os\nprint(os.getcwd())", "import of 'os'"),
-    ("import sys", "import of 'sys'"),
-    ("from math import sqrt", "import of 'math'"),
+    ("import sys\nprint(sys.modules)", "sys.modules"),           # simulator v6: sys gives read-only facts only
+    ("from math import factorial", "math.factorial"),            # simulator v6: a vetted part of math only
     ("import json, socket", "import of 'socket'"),
     ("open('/tmp/x', 'w').write('1')", "open() for writing"),
     ("open('/tmp/x', 'a')", "open() for writing"),
