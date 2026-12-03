@@ -20,7 +20,7 @@ from .scripted import ScriptedBackend
 PKG_DIR = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = PKG_DIR / "models.yaml"
 EXAMPLE_PATH = PKG_DIR / "models.example.yaml"
-BACKENDS = ("ollama", "openai_compatible", "anthropic", "claude_code", "scripted")
+BACKENDS = ("ollama", "openai_compatible", "anthropic", "claude_code", "scripted", "kaggle_proxy")
 TOOL_MODES = ("native", "json_text", "json_schema")
 THINK_LEVELS = ("low", "medium", "high")
 # Sampling options a registry entry may set. They are merged over the scenario's sampling, so one model can have its own
@@ -116,6 +116,12 @@ def make_backend(spec: ModelSpec, hosts: dict[str, str], seed: int = 0, http=Non
     if spec.backend == "anthropic":
         extra = {"base_url": spec.base_url} if spec.base_url else {}
         return AnthropicBackend(spec.model, spec.max_usd_per_run, spec.price_in_per_mtok, spec.price_out_per_mtok, **extra, **kw)
+    if spec.backend == "kaggle_proxy":
+        from .kaggle_proxy import KaggleProxyBackend
+        inner_p: Backend = KaggleProxyBackend(spec.model, spec.max_usd_per_run, timeout=spec.timeout_s, **kw)
+        if spec.tool_mode == "json_schema":
+            raise BackendError(f"model {spec.name}: tool_mode json_schema needs the ollama backend")
+        return JsonTextBackend(inner_p) if spec.tool_mode == "json_text" else inner_p
     host = hosts.get(spec.host) or spec.base_url
     if not host:
         raise BackendError(f"model {spec.name}: no host {spec.host!r} in the registry's hosts map")
