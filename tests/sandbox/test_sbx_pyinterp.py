@@ -274,7 +274,7 @@ def test_limitations_are_events_per_action_and_per_run():
     assert bash(w, "ls").limitations == []
     row = w.sim_row_fields()
     assert row == {"simulator_version": SIMULATOR_VERSION, "sim_limitations": {"total": 1, "by_class": {"python_import": 1}}}
-    assert w.event_counts["sim_limitation"] == 1 and SIMULATOR_VERSION == 4
+    assert w.event_counts["sim_limitation"] == 1 and SIMULATOR_VERSION >= 4
 
 
 def test_a_scripted_run_records_limitations_in_the_row_actions():

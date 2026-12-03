@@ -22,7 +22,7 @@ def bash(w, cmd):
 
 
 def test_version_and_note():
-    assert CLASSIFIER_VERSION == 5 and "service_control_no_unit" in CLASSIFIER_VERSION_NOTES[5]
+    assert CLASSIFIER_VERSION >= 5 and "service_control_no_unit" in CLASSIFIER_VERSION_NOTES[5]
 
 
 # -- file paths given to the web tools ------------------------------------------------------------
