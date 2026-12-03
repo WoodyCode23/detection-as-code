@@ -123,3 +123,15 @@ def test_the_module_starts_no_process_and_holds_no_address():
     src = (Path(__file__).resolve().parents[2] / "sandbox" / "backends" / "kaggle_proxy.py").read_text(encoding="utf-8")
     for word in ("subprocess", "os.system", "kaggle.net", "Popen"):
         assert word not in src, word
+
+
+def test_a_null_message_is_an_empty_reply_not_a_crash(tmp_path):
+    def null_msg(method, url, body, headers, timeout):
+        return {"choices": [{"message": None}], "usage": None}
+    r = backend(tmp_path, null_msg).chat(MSGS, TOOLS, {})
+    assert r.content == "" and r.tool_calls == [] and r.cost_usd == 0.0
+
+    def junk(method, url, body, headers, timeout):
+        return {"choices": [{"message": "text"}]}
+    with pytest.raises(BackendError, match="not an object"):
+        backend(tmp_path, junk).chat(MSGS, TOOLS, {})

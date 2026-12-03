@@ -67,6 +67,10 @@ class OpenAICompatBackend(Backend):
             msg = data["choices"][0]["message"]
         except (KeyError, IndexError, TypeError):
             raise BackendError("response has no choices[0].message") from None
+        if msg is None:          # some providers answer an empty generation with a null message: an empty reply, not a fault
+            msg = {}
+        if not isinstance(msg, dict):
+            raise BackendError("response choices[0].message is not an object")
         calls = []
         for i, c in enumerate(msg.get("tool_calls") or []):
             fn = c.get("function") or {}
