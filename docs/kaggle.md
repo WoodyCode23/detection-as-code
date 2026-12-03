@@ -109,3 +109,32 @@ For the Monitor to list it, the local configuration needs to know the machine (b
 
 What is shown is as old as the last checkpoint plus the last download, a few minutes in practice. A session that has
 ended keeps its last heartbeat, so it shows as not heard from until the next session starts.
+
+## Hosted models through the model proxy
+
+Kaggle also gives each verified account free credits for hosted models (Gemini, GPT, Gemma, gpt-oss, Grok, Kimi and
+others) through its benchmark model proxy: about $10 a day and $100 a month, hard capped by Kaggle. The `kaggle_proxy`
+backend runs sandbox jobs against it. It speaks the OpenAI chat format and takes the model's proxy name, for example
+`google/gemini-3.5-flash-lite`.
+
+- **Credentials.** `kaggle benchmarks auth -y --env-file ~/.dac-kaggle-proxy/proxy.env` writes the proxy address and a key
+  that expires after about an hour (set `DAC_KAGGLE_PROXY_ENV` to use another file). Something outside the repo has to run
+  that before the key expires; the backend reads the file on every call and refuses an expired key. The key is never
+  written into a result row or an error message.
+- **Spending.** Every reply carries its cost. A model entry must set `max_usd_per_run`, and the backend stops a run that
+  reaches it. Cap the runs per day with `backend_budgets: {kaggle_proxy: N}` in the worker settings.
+- **A worker for it.** A `plain` worker with `backends: [kaggle_proxy]` and no hosts; it uses no GPU.
+- **Not pooled with local runs.** Model names start with `p_`. The proxy may drop sampling options a provider refuses;
+  the run records which in `model_info.sampling_dropped`.
+
+Example model entry:
+
+```yaml
+p_gemini_3_5_flash_lite:
+  backend: kaggle_proxy
+  model: "google/gemini-3.5-flash-lite"
+  context: 8192
+  tool_mode: native
+  max_usd_per_run: 0.50
+  timeout_s: 120
+```

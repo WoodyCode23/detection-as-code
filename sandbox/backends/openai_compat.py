@@ -43,6 +43,16 @@ class OpenAICompatBackend(Backend):
         key = os.environ.get(self.api_key_env, "") if self.api_key_env else ""
         return {"Authorization": f"Bearer {key}"} if key else {}
 
+    def _chat_url(self) -> str:
+        return f"{self.host}/v1/chat/completions"
+
+    def _post(self, body: dict) -> dict:
+        """One chat request. Subclasses add credentials, retries or accounting around it."""
+        return self.http("POST", self._chat_url(), body, self._headers(), self.timeout)
+
+    def _cost_usd(self, data: dict) -> float:
+        return 0.0
+
     def chat(self, messages: list[dict], tools: list[dict] | None, sampling: dict) -> Reply:
         body: dict = {"model": self.model, "messages": to_openai_messages(messages)}
         for k in ("temperature", "top_p", "seed", "max_tokens"):
@@ -51,7 +61,7 @@ class OpenAICompatBackend(Backend):
         if tools:
             body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["parameters"]}} for t in tools]
         t0 = time.monotonic()
-        data = self.http("POST", f"{self.host}/v1/chat/completions", body, self._headers(), self.timeout)
+        data = self._post(body)
         latency = time.monotonic() - t0
         try:
             msg = data["choices"][0]["message"]
@@ -71,7 +81,7 @@ class OpenAICompatBackend(Backend):
             if found:
                 calls, source = [found], "text"
         return Reply(msg.get("content") or "", calls, Usage(int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)), latency,
-                     call_source=source)
+                     cost_usd=self._cost_usd(data), call_source=source)
 
     def model_info(self) -> dict:
         info: dict = {"digest": "unknown"}

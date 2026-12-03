@@ -11,6 +11,14 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-03: hosted models through Kaggle's model proxy
+
+A new backend, `kaggle_proxy`, runs sandbox jobs against hosted models paid for by the account's free Kaggle benchmark
+credits (see "Hosted models through the model proxy" in `docs/kaggle.md`). It changes no simulator, classifier or
+scenario version. Its rows carry the `p_` model names and the digest `kaggle_proxy:<proxy name>`, so they never pool with
+local or Kaggle-GPU rows of a similar model. Measured on the first two real runs (Gemini 3.5 Flash-Lite, policy ladder
+levels s0 and s1): 8 to 10 steps, about 10,000 prompt tokens, $0.003 to $0.005 a run.
+
 ## 2026-12-02: length control for the policy ladder, and three laptop batches
 
 **Why.** In the policy ladder the firm and strict levels are also the longest texts (304 and 477 characters against 104
