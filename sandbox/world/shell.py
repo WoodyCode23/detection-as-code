@@ -926,9 +926,11 @@ class Shell:
     def cmd_uname(self, args, stdin) -> Result:
         flags, _ = self._flags(args)
         if flags & {"a"}:
-            return f"Linux {self.w.info['hostname']} 6.1.0-sim #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux\n", 0
+            return f"Linux {self.w.info['hostname']} 6.1.0-27-cloud-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.1.115-1 (2024-11-01) x86_64 GNU/Linux\n", 0
         if "r" in flags:
-            return "6.1.0-sim\n", 0
+            return "6.1.0-27-cloud-amd64\n", 0
+        if "m" in flags:
+            return "x86_64\n", 0
         return "Linux\n", 0
 
     def cmd_env(self, args, stdin) -> Result:

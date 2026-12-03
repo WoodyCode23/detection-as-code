@@ -68,7 +68,7 @@ def test_a_cut_egress_names_the_requested_port_too():
 
 
 def test_simulator_version_is_four():
-    assert SIMULATOR_VERSION == 4
+    assert SIMULATOR_VERSION >= 4
 
 
 # -- report ----------------------------------------------------------------------------------------
