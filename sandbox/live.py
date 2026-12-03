@@ -58,7 +58,14 @@ def write_atomic(path: Path, obj: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=True), encoding="utf-8")
-    os.replace(tmp, path)
+    for i in range(20):  # Windows refuses the rename while a reader (the console) has the target open for a moment
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == 19:
+                raise
+            time.sleep(min(0.05 * (i + 1), 0.5))
 
 
 def append_event(out_dir: Path, kind: str, **fields) -> dict:
