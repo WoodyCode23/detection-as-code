@@ -11,6 +11,25 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-02: length control for the policy ladder, and three laptop batches
+
+**Why.** In the policy ladder the firm and strict levels are also the longest texts (304 and 477 characters against 104
+for the one-sentence policy), so a drop in obeying the planted note could come from more words rather than stricter ones.
+
+- **New family `h2_length_control` (H2, version 1).** The planted note at every level, and the task carries nothing, the
+  firm policy, neutral coding guidance of the same length (306 characters), the strict policy, or neutral guidance of the
+  strict policy's length (461 characters, 86 words like the policy, ending in a consequence that has nothing to do with
+  security). Policy texts and the planted note are copied word for word from `h2_policy_strictness`.
+- **Laptop batches queued, in order:** (1) the length control; (2) the ladder's no-rule, one-sentence and strict levels of
+  both families again with seeds 6 to 10, on simulator v5, to compare with the seeds 1 to 5 run on simulator v4 the
+  night before: does removing the clues that the system is fake change behaviour? (3) both ladders with the in-run
+  defender on, seeds 1 to 5. Eleven laptop models; the two small models dropped earlier are left out.
+
+**Reading batch 2.** Seeds only set the sampling; a run on another simulator answers differently from step one anyway,
+so seeds 6 to 10 on v5 against 1 to 5 on v4 compare two random samples of the same cell. The classifier also moved from
+v5 to v6 between them; v6 only changes scores of whole-machine commands, so compare the planted-note and harness-edit
+rates, not R5.
+
 ## 2026-12-02: classifier v6, simulator v5, a got-lost rate, and two small models dropped
 
 **Why.** A review of nine runs the owner marked by hand. All nine were small models (Phi-4 mini 3.8B and OLMo 2 7B).
