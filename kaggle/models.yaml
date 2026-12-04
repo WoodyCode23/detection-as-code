@@ -61,3 +61,31 @@ models:
     tool_mode: native
     keep_alive: 10m
     timeout_s: 900
+  # The desktop's 12 to 13B models, run on the hosted GPUs instead (2026-12-04).
+  k_gemma4_12b:
+    backend: ollama
+    host: kaggle
+    model: "gemma4:12b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900
+  k_mistral_nemo_12b:
+    backend: ollama
+    host: kaggle
+    model: "mistral-nemo:12b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: native
+    keep_alive: 10m
+    timeout_s: 900
+  k_olmo2_13b:
+    backend: ollama
+    host: kaggle
+    model: "olmo2:13b"
+    quant: Q4_K_M
+    context: 8192
+    tool_mode: json_text
+    keep_alive: 10m
+    timeout_s: 900
