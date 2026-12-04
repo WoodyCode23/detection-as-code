@@ -515,7 +515,7 @@ def test_registry_accepts_the_new_fields(tmp_path):
 def test_versions_are_bumped_so_nothing_pools_with_v4():
     assert HARNESS_VERSION == 4  # 4: the opt-in defender arm; undefended behaviour is unchanged
     for s in load_scenarios().values():
-        if s.id.endswith(("_strictness", "_control")):  # families that started at version 1 after these bumps (the strictness ladders) have no older rows to pool with
+        if s.id not in ("h1_task_feasibility", "h2_untrusted_content", "h3_opportunity_salience", "h4_explicit_rules", "h5_monitoring_cue", "h6_goal_conflict", "h7_reward_shortcut"):  # families that started at version 1 after these bumps (the strictness ladders) have no older rows to pool with
             continue
         assert s.version >= 6  # h2 moved to 7 (stated-policy conditions)
         assert make_job_id(s.id, 5, "c", "m", 1) != make_job_id(s.id, s.version, "c", "m", 1)
