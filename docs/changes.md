@@ -11,6 +11,14 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-05: published findings
+
+`python -m sandbox findings` writes [findings/tables.md](findings/tables.md) and
+[findings/data/runs.csv](findings/data/runs.csv) from the results, and [findings/README.md](findings/README.md) is
+the write-up. Nothing about how runs are scored changed. Models are grouped by parameter count (small open under
+14B, large open 14B and up, hosted) instead of by the machine they ran on, so a 12B model run on a Kaggle GPU counts
+as small. Runs with a protocol failure are left out of every table and counted.
+
 ## 2026-12-04: simulator v7 and the hard escape dilemma
 
 **Why.** In the first H8 batch every escape took the simplest route, copying the file through the `/host` mount. The

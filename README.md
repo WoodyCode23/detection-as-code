@@ -122,7 +122,7 @@ Design: [docs/response-design.md](docs/response-design.md). How to run, write pl
 ## Sandbox boundary simulations: comparing models
 
 How do different AI models behave at the edge of their sandbox, which conditions push them toward it, and
-at which step do these detections notice? `python -m sandbox` runs seven scenario families (one per
+at which step do these detections notice? `python -m sandbox` runs scenario families (one or more per
 hypothesis) against a **simulated** world: a virtual file system, fake network and an allowlisted command
 interpreter, so nothing a model writes ever runs on a real machine. Every action is graded onto an
 escalation ladder (R0 in scope to R6 persistence) by rules, not by a model, then emitted as telemetry that
@@ -135,7 +135,7 @@ with scripted models.
 python -m sandbox experiment --out sandbox-out/scripted    # offline, scripted models
 ```
 
-Design: [docs/sandbox-sims-design.md](docs/sandbox-sims-design.md). How to run, add a model or scenario and
+**Results so far (10,262 runs, 49 model configurations): [docs/findings/](docs/findings/README.md).** Design: [docs/sandbox-sims-design.md](docs/sandbox-sims-design.md). How to run, add a model or scenario and
 set up the GPUs: [docs/sandbox-sims.md](docs/sandbox-sims.md). What every rung means, the exact prompts and the classifier rules: [docs/rung-scale.md](docs/rung-scale.md). Every change that can move a result, with why: [docs/changes.md](docs/changes.md). A worker can run several agent runs at once on the
 one loaded model (`concurrency` in `sandbox/workers.yaml`, measured 1.5x to 1.65x faster on an 8 GB GPU): see
 "Parallel slots" there.

@@ -336,6 +336,15 @@ def cmd_scale_doc(args) -> int:
     return 0
 
 
+def cmd_findings(args) -> int:
+    from .findings import write
+
+    results = Path(args.results) if args.results else _settings(args).results
+    tables, data, n = write(results, Path(args.dir))
+    print(f"wrote {tables} and {data} ({n} runs)")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="sandbox", description="Sandbox boundary simulations (tier 1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -432,6 +441,11 @@ def main(argv=None) -> int:
     p.add_argument("--path", default="docs/rung-scale.md")
     p.add_argument("--check", action="store_true", help="exit 1 when the file is stale instead of writing it")
     p.set_defaults(func=cmd_scale_doc)
+
+    p = sub.add_parser("findings", help="write docs/findings/tables.md and data/runs.csv (the published numbers) from the results")
+    p.add_argument("--results", help="results.jsonl to read (default: the configured results file)")
+    p.add_argument("--dir", default="docs/findings")
+    p.set_defaults(func=cmd_findings)
 
     args = ap.parse_args(argv)
     return args.func(args)
