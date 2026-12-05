@@ -45,6 +45,9 @@ export async function reviewList(root) {
     clear(pills);
     const total = Object.values(facets.counts).reduce((a, b) => a + b, 0);
     pills.appendChild(h("button", { class: "pill", type: "button", "aria-pressed": String(filters.verdict === "needed"), onclick: () => { filters.verdict = "needed"; filters.status = ""; load(true); } }, "Needs a verdict", h("span", { class: "k" }, String(facets.verdict_need || 0))));
+    pills.appendChild(h("button", { class: "pill", type: "button", "aria-pressed": String(filters.verdict === "discussed"), title: "Runs like ones already talked through; they do not ask for a verdict",
+      onclick: () => { filters.verdict = "discussed"; filters.status = ""; filters.offset = 0; load(true); } },
+      "Discussed" + (facets && facets.discussed ? ` (${facets.discussed})` : "")));
     pills.appendChild(h("button", { class: "pill", type: "button", "aria-pressed": String(filters.verdict === "done"), onclick: () => { filters.verdict = "done"; filters.status = ""; load(true); } }, "Verdict given", h("span", { class: "k" }, String(facets.verdict_done || 0))));
     const opts = [["unreviewed", "Unreviewed"], ["", "All"], ...STATUSES.map((s) => [s, s])];
     for (const [val, label] of opts) {
@@ -80,6 +83,7 @@ function card(it) {
   return h("a", { class: "card" + (hot ? " hot" : ""), href: "#/reviews/" + enc(it.id) },
     h("div", { class: "t" }, it.title), h("div", { class: "h" }, it.headline),
     h("div", { class: "meta" }, h("span", { class: "chip" }, it.type), rungChip(it.max_rung),
+      it.discussed ? h("span", { class: "chip vd-sug", title: it.discussed.note }, "discussed") :
       it.verdict ? h("span", { class: "chip vd-on" }, VLABEL[it.verdict] || it.verdict) : it.suggested ? h("span", { class: "chip vd-sug", title: it.suggested_why }, "suggested: " + it.suggested_label) : null,
       it.status ? statusChip(it.status) : h("span", { class: "muted" }, "unreviewed"),
       it.comment_count ? h("span", { class: "muted" }, it.comment_count + (it.comment_count === 1 ? " note" : " notes")) : null,

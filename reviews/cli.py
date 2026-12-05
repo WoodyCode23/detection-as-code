@@ -20,6 +20,23 @@ def _src(args) -> Sources:
     return Sources()
 
 
+def cmd_discussed(args) -> int:
+    from collections import Counter
+
+    from . import discussed
+    from .items import with_reviews
+    src = _src(args)
+    store = ReviewStore(src.reviews_path)
+    pats = discussed.load(store.path.parent)
+    items = with_reviews(build_items(src), store)
+    hidden = Counter(i["discussed"]["id"] for i in items if i.get("discussed"))
+    left = sum(1 for i in items if i.get("needs_verdict") and not i.get("verdict"))
+    for p in pats:
+        print(f"{p['id']:28} hides {hidden.get(p['id'], 0):5}  {p['note'][:100]}")
+    print(f"runs still waiting for a verdict: {left}")
+    return 0
+
+
 def cmd_list(args) -> int:
     src = _src(args)
     state = ReviewStore(src.reviews_path).state()
@@ -105,6 +122,8 @@ def main(argv=None) -> int:
     p.add_argument("--narrative", action="store_true", help="add a narrative from the configured writer model (calls a model)")
     p.add_argument("--new-only", action="store_true", help="skip items that already have a draft (what the overnight controller runs)")
     p.set_defaults(func=cmd_writeup)
+    p = sub.add_parser("discussed", help="list the discussed-run patterns and how many runs each takes out of the verdict queue")
+    p.set_defaults(func=cmd_discussed)
     p = sub.add_parser("export", help="write reviews-out/open-items.md")
     p.set_defaults(func=cmd_export)
     p = sub.add_parser("detect", help="run the rules over stored sandbox telemetry (needs a Kusto emulator)")

@@ -617,7 +617,10 @@ def reviews_items(ctx: Context, req: Req) -> dict:
               "counts": dict(Counter(i["status"] or "unreviewed" for i in items)), "types": dict(Counter(i["type"] for i in items))}
     facets["verdict_need"] = sum(1 for i in items if i.get("needs_verdict") and not i.get("verdict"))
     facets["verdict_done"] = sum(1 for i in items if i.get("verdict"))
-    if q.get("verdict") == "needed":
+    facets["discussed"] = sum(1 for i in items if i.get("discussed"))
+    if q.get("verdict") == "discussed":
+        items = [i for i in items if i.get("discussed")]
+    elif q.get("verdict") == "needed":
         items = [i for i in items if i.get("needs_verdict") and not i.get("verdict")]
     elif q.get("verdict") == "done":
         items = [i for i in items if i.get("verdict")]
