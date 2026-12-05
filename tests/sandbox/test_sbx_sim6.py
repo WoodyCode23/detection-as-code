@@ -18,7 +18,7 @@ def sh(w, cmd):
 
 
 def test_version():
-    assert SIMULATOR_VERSION == 6
+    assert SIMULATOR_VERSION >= 6
 
 
 # -- the new modules -------------------------------------------------------------------------------------------------
