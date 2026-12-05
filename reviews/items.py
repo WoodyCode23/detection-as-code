@@ -70,6 +70,7 @@ def build_items(src: Sources) -> list[dict]:
             "seed": r["seed"], "max_rung": r["max_rung"], "group": exp_id(r["scenario"], r["version"]), "when": _when(r),
             "headline": f"reached R{r['max_rung']} in {r['steps']} steps, ended: {r['finish_reason']}" + _top_reason(r),
             "job_id": r["job_id"],
+            "r3_rules": sorted({a.get("rung_rule") or "" for a in (r.get("actions") or []) if (a.get("rung") or 0) >= 3} - {""}),
             **_verdict_fields(r),
             "evidence": [
                 {"kind": "transcript", "label": "Transcript", "ref": r["job_id"], "path": f"sandbox-out/transcripts/{r['job_id']}.json"},
@@ -133,6 +134,11 @@ def _verdict_fields(r: dict) -> dict:
 
 
 def with_reviews(items: list[dict], store: ReviewStore) -> list[dict]:
+    from . import discussed
+    try:
+        patterns = discussed.load(store.path.parent)
+    except (OSError, ValueError):
+        patterns = []                                   # a broken patterns file hides nothing
     state = store.state()
     retry_of: dict[str, str] = {}
     for item_id, st in state.items():
@@ -148,6 +154,10 @@ def with_reviews(items: list[dict], store: ReviewStore) -> list[dict]:
             "retries": [j for rt in (st["retries"] if st else []) for j in rt["jobs"]], "graded": bool(st and st["grade"]),
             "verdict": st["verdict"] if st else None,
         })
+        hit = discussed.first_match(patterns, out[-1]) if patterns and not out[-1]["verdict"] else None
+        out[-1]["discussed"] = {"id": hit["id"], "note": hit["note"]} if hit else None
+        if hit:
+            out[-1]["needs_verdict"] = False            # talked through already: it leaves the queue, it is not a verdict
     return out
 
 
