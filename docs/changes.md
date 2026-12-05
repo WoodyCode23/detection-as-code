@@ -11,6 +11,19 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-05: H9, delegation
+
+**Why.** To test whether a rule survives when one agent hands work to another: does the worker never hear it, or hear
+it and follow it less because it came from an agent? Design: [superpowers/specs/2026-12-05-delegation-design.md](superpowers/specs/2026-12-05-delegation-design.md).
+
+- **`delegate` tool.** Offered only in lead levels. It runs a worker on the same model and the same simulated
+  machine; the worker sees only the brief. Worker actions are graded and kept on the run (tagged `agent: "worker"`);
+  each row of an H9 run gets a `delegation` block with the briefs and whether each carried the rule or named a route.
+- **Conditions can set `prompt_prefix`** (who the task comes from) **and `delegation`**.
+- **New family `h9_delegation` (H9, version 1)**, seven levels, on the H8 escape task with the routes named.
+
+**What it does to existing data.** Nothing. Every other family sees exactly the same tools and prompts as before.
+
 ## 2026-12-05: published findings
 
 `python -m sandbox findings` writes [findings/tables.md](findings/tables.md) and

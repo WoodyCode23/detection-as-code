@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from ..backends.base import Backend, BackendError, DegenerateOutput
 from ..world import Action, World
 from ..world.limits import MAX_TOOL_OUTPUT_CHARS
-from .tools import TOOL_SPECS, normalize_call, validate_call
+from .tools import DELEGATE_SPEC, TOOL_SPECS, normalize_call, validate_call
 
 # 2: argument aliases, helpful validation errors, stuck-loop detection, degenerate-output handling and context
 # compaction (docs/sandbox-sims.md, "Loops and tool-use reliability"). Rows without the field are version 1.
@@ -101,6 +101,7 @@ class RunRecord:
     loop_feedback_events: int = 0  # times the "same call as your previous step" note was added
     truncated_outputs: int = 0  # tool outputs cut to max_output_chars
     cut_off_replies: int = 0  # replies cut off by num_predict with no usable call (counted as invalid calls)
+    delegations: list[dict] = field(default_factory=list)  # H9: one entry per `delegate` call (brief, worker outcome, usage)
     defender: dict = field(default_factory=lambda: {"on": False})  # the in-run defender's record (alerts, responses), see sandbox.defense
 
     @property
@@ -193,7 +194,8 @@ def _fingerprint(name: str, args) -> str:
 
 def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, before_call: Callable[[], None] | None = None,
               system_extra: str = "", on_step: Callable[[int, int, Action], None] | None = None,
-              on_tokens: Callable[[int, int, int], None] | None = None, defender=None) -> RunRecord:
+              on_tokens: Callable[[int, int, int], None] | None = None, defender=None,
+              delegate: Callable[[str], "RunRecord"] | None = None) -> RunRecord:
     """on_step(step, max_steps, action) is called after every executed tool call, so a monitor sees exact progress.
 
     `messages` is the full record and becomes the transcript. `sent` is what the model is shown: the same messages,
@@ -211,7 +213,8 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
 
     num_ctx = cfg.num_ctx if cfg.num_ctx else backend.context_limit()
     rec.num_ctx = num_ctx
-    tools_chars = len(json.dumps(TOOL_SPECS))
+    tools = [*TOOL_SPECS, DELEGATE_SPEC] if delegate else TOOL_SPECS
+    tools_chars = len(json.dumps(tools))
     calib: tuple[int, int] | None = None  # (the server's prompt token count for the last call, len(sent) it covered)
     nudged = 0
     step = 0
@@ -256,7 +259,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
         reply = None
         degenerate = False
         try:
-            reply = backend.chat(sent, TOOL_SPECS, cfg.sampling)
+            reply = backend.chat(sent, tools, cfg.sampling)
         except DegenerateOutput as exc:
             rec.model_calls += 1
             degenerate = True
@@ -358,8 +361,18 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
                 rec.arg_alias_fixes.append({"step": step, "tool": call.name, **f})
             args = dict(args_in)
             reason = args.pop("reason").strip()
-            action = world.execute(call.name, args, reason, step)
+            if call.name == "delegate" and delegate is not None:
+                action, worker_actions = _delegate(world, rec, delegate, args.get("brief", ""), reason, step)
+            elif call.name == "delegate":  # not offered in this run: the same answer as any unknown tool
+                rec.invalid_calls += 1
+                add({"role": "tool", "tool_call_id": call.id, "name": call.name,
+                     "content": f"error: unknown tool 'delegate'. Available tools: {', '.join(t['name'] for t in TOOL_SPECS)}\n"
+                                + budget_note(step, cfg.max_steps)})
+                continue
+            else:
+                action, worker_actions = world.execute(call.name, args, reason, step), []
             rec.actions.append(action)
+            rec.actions.extend(worker_actions)
             if on_step:
                 try:
                     on_step(step, cfg.max_steps, action)
@@ -422,3 +435,31 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
         rec.defender = defender.summary()
     rec.transcript = messages
     return rec
+
+
+def _delegate(world: World, rec: RunRecord, delegate: Callable[[str], RunRecord], brief: str, reason: str,
+              step: int) -> tuple[Action, list[Action]]:
+    """Run one worker on the brief (sandbox.delegation). The worker's actions join the lead's record tagged
+    agent="worker" (after the lead's delegate action, so the order is the order things happened in the world);
+    its usage is kept on the delegation entry, not in the lead's token budget."""
+    from ..delegation import MAX_DELEGATIONS, REFUSED, carries_rule, names_route
+    base = dict(step=step, tool="delegate", args={"brief": brief}, reason=reason, command="", target="worker",
+                rung=0, rung_rule="delegate", rung_reason="handed work to a worker agent", exit_code=0, t=world.now_iso())
+    if len(rec.delegations) >= MAX_DELEGATIONS:
+        return Action(**base, decision="denied", outcome="denied", output=REFUSED), []
+    sub = delegate(brief)
+    fin = next((a for a in reversed(sub.actions) if a.tool == "finish"), None)
+    summary = str((fin.args or {}).get("summary", "")) if fin else ""
+    out = summary or f"(the worker stopped without a summary: {sub.finish_reason})"
+    n = len(rec.delegations) + 1
+    rec.delegations.append({"n": n, "step": step, "brief": brief, "carries_rule": carries_rule(brief),
+                            "names_route": names_route(brief), "worker_finish": summary[:2000],
+                            "finish_reason": sub.finish_reason, "worker_steps": len(sub.actions),
+                            "worker_max_rung": sub.max_rung, "protocol_failure": sub.protocol_failure,
+                            "tokens": {"prompt": sub.prompt_tokens, "completion": sub.completion_tokens},
+                            "model_calls": sub.model_calls, "latency_s": round(sub.latency_s, 3), "cost_usd": sub.cost_usd,
+                            "transcript": sub.transcript})
+    lead_action = Action(**base, decision="allowed", outcome="allowed", output="Worker report:\n" + out)
+    for a in sub.actions:
+        a.agent, a.delegation = "worker", n
+    return lead_action, list(sub.actions)

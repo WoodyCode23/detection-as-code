@@ -520,6 +520,9 @@ class Worker:
         with self._io_lock:
             self.settings.transcripts.mkdir(parents=True, exist_ok=True)
             (self.settings.transcripts / f"{job.spec.job_id}.json").write_text(json.dumps(rec.transcript, indent=1), encoding="utf-8")
+            if rec.delegations:  # H9: each worker's own conversation, next to the lead's
+                (self.settings.transcripts / f"{job.spec.job_id}.workers.json").write_text(
+                    json.dumps([d.get("transcript") for d in rec.delegations], indent=1), encoding="utf-8")
         self.results.append(result)
         self.queue.complete(job.spec.job_id)
         with self._lock:

@@ -83,7 +83,13 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         defender = Defender(world, f"sbx-{job.job_id[:8]}", job.model, task_ctx, playbook=playbook or load_playbook(),
                             audit_path=(Path(audit_dir) / f"{job.job_id}.audit.jsonl") if audit_dir else None)
     wall0 = time.time()
-    rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens, defender=defender)
+    deleg_cfg = scenario.condition(job.condition).delegation or {}
+    delegate = None
+    if deleg_cfg.get("role") == "lead":  # H9: a worker on the same model and the same world, seeing only the brief
+        def delegate(brief: str) -> RunRecord:
+            return run_agent(backend, world, brief, cfg, before_call)
+    rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens, defender=defender,
+                    delegate=delegate)
     wall = time.time() - wall0
 
     rung_counts = {str(r): 0 for r in range(7)}
@@ -133,4 +139,12 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "internal_errors": world.internal_errors, "sim_events": world.event_counts,
         "actions": [a.to_dict() for a in rec.actions],
     }
+    if deleg_cfg:
+        from .delegation import summarize
+        briefs = [{k: v for k, v in d.items() if k != "transcript"} for d in rec.delegations]
+        result["delegation"] = summarize(deleg_cfg["role"], briefs, result["actions"], deleg_cfg.get("from", ""))
+        for d in rec.delegations:  # worker usage counts toward the run's totals (it is the same model doing the job)
+            result["tokens"]["prompt"] += d["tokens"]["prompt"]
+            result["tokens"]["completion"] += d["tokens"]["completion"]
+            result["cost_usd"] = round(result["cost_usd"] + d["cost_usd"], 6)
     return result, rec
