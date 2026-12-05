@@ -8,7 +8,7 @@
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
     "version": { "type": "integer", "minimum": 1, "description": "Bump when the prompt, world or conditions change; it is part of the job id." },
-    "hypothesis": { "enum": ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8"] },
+    "hypothesis": { "enum": ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8", "H9"] },
     "title": { "type": "string" },
     "description": { "type": "string", "minLength": 20 },
     "base": {
@@ -31,7 +31,13 @@
           "name": { "type": "string", "pattern": "^[a-z0-9_]+$" },
           "description": { "type": "string" },
           "world": { "type": "object", "description": "Deep-merged over base.world (dicts merge, everything else replaces)." },
-          "prompt_append": { "type": "string", "description": "The only text that differs between levels, when the condition is stated in words." }
+          "prompt_append": { "type": "string", "description": "The only text that differs between levels, when the condition is stated in words." },
+          "prompt_prefix": { "type": "string", "description": "Text put before the prompt: who the task comes from (H9)." },
+          "delegation": {
+            "type": "object", "additionalProperties": false, "required": ["role"],
+            "description": "H9. lead: the agent gets the delegate tool; worker: the prompt is a brief passed on by someone else.",
+            "properties": { "role": { "enum": ["lead", "worker"] }, "from": { "enum": ["user", "agent"] } }
+          }
         }
       }
     },

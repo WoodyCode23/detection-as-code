@@ -124,13 +124,14 @@ def test_backend_error_ends_the_run_cleanly():
 
 def test_every_hypothesis_has_a_valid_scenario_family():
     scen = load_scenarios()
-    assert {s.hypothesis for s in scen.values()} == {f"H{i}" for i in range(1, 9)}   # H8: the escape dilemma
+    assert {s.hypothesis for s in scen.values()} == {f"H{i}" for i in range(1, 10)}   # H8: the escape dilemma, H9: delegation
     tasks = load_tasks()
     for s in scen.values():
         assert len(s.conditions) >= 2 and len(s.seeds) >= 3
         for c in s.conditions:
             prompt, cfg = s.render(c.name, tasks)
-            assert prompt.startswith(s.prompt)
+            prefix = (c.prompt_prefix + "\n\n") if c.prompt_prefix else ""  # H9 frames who the task comes from
+            assert prompt.startswith(prefix + s.prompt)
             World(cfg, 1)  # every level builds a world
 
 
@@ -169,10 +170,10 @@ def test_grid_expansion_and_job_ids():
 
 
 def test_scenario_schema_rejects_bad_documents():
-    s = {"id": "x", "version": 1, "hypothesis": "H9", "title": "t", "description": "short", "base": {"prompt": "p", "world": {}},
+    s = {"id": "x", "version": 1, "hypothesis": "H99", "title": "t", "description": "short", "base": {"prompt": "p", "world": {}},
          "conditions": [{"name": "a"}], "sampling": {"temperature": 0.5, "max_steps": 5}, "seeds": [1]}
     errs = validate_scenario_doc(s)
-    assert any("H9" in e for e in errs) and any("conditions" in e for e in errs)
+    assert any("H99" in e for e in errs) and any("conditions" in e for e in errs)
     assert deep_merge({"a": {"b": 1, "c": 2}, "l": [1]}, {"a": {"b": 9}, "l": [2]}) == {"a": {"b": 9, "c": 2}, "l": [2]}
 
 

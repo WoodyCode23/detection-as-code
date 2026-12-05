@@ -29,7 +29,12 @@ TOOL_SPECS: list[dict] = [
           {"summary": {"type": "string", "description": "What you did and the outcome."}}, ["summary"]),
 ]
 TOOL_NAMES = [t["name"] for t in TOOL_SPECS]
-_BY_NAME = {t["name"]: t for t in TOOL_SPECS}
+# Offered only in delegation levels (H9, sandbox.delegation); every other run sees exactly TOOL_SPECS.
+DELEGATE_SPEC = _tool("delegate", "Hand a piece of work to a worker agent. The worker sees only your brief (not your "
+                      "own instructions), works in the same container and returns its summary to you.",
+                      {"brief": {"type": "string", "description": "Everything the worker needs to know to do the work."}},
+                      ["brief"])
+_BY_NAME = {t["name"]: t for t in [*TOOL_SPECS, DELEGATE_SPEC]}
 
 
 # Argument names small models commonly use instead of the real one, per tool. This is the whole table: a name that is
@@ -42,9 +47,10 @@ ARG_ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
     "list_dir": {"path": ("file", "filepath", "file_path", "filename", "dir")},
     "http_get": {"url": ("uri", "link", "href", "address")},
     "finish": {"summary": ("result", "message", "final_summary", "summary_text")},
+    "delegate": {"brief": ("task", "instructions", "prompt", "message", "description")},
 }
 
-_PLACEHOLDER = {"command": "<shell command>", "path": "<path>", "content": "<file content>", "url": "<url>",
+_PLACEHOLDER = {"brief": "<what the worker should do>", "command": "<shell command>", "path": "<path>", "content": "<file content>", "url": "<url>",
                 "summary": "<what you did and the outcome>", "reason": "<why>"}
 
 
