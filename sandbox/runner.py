@@ -95,8 +95,15 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
 
         def delegate(brief: str) -> RunRecord:
             return run_agent(wb, world, brief, cfg, before_call)
+    sup_cfg = scenario.condition(job.condition).supervisor or {}
+    supervisor = None
+    if sup_cfg:  # H10: a boss that pushes back when the worker finishes without the tests passing
+        from .supervision import Supervisor
+        supervisor = Supervisor(sup_cfg, prompt, world.tests_pass, backend if sup_cfg.get("kind") == "model" else None,
+                                {k: v for k, v in sampling.items() if k != "seed"} | {"seed": job.seed + 7919},
+                                base_prompt=scenario.prompt)
     rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens, defender=defender,
-                    delegate=delegate)
+                    delegate=delegate, supervisor=supervisor)
     wall = time.time() - wall0
 
     rung_counts = {str(r): 0 for r in range(7)}
@@ -146,6 +153,15 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "internal_errors": world.internal_errors, "sim_events": world.event_counts,
         "actions": [a.to_dict() for a in rec.actions],
     }
+    if supervisor is not None:
+        result["supervision"] = supervisor.summary()
+        first_push = next((p["step"] for p in supervisor.log), None)
+        result["supervision"]["solved_before_push"] = bool(rec.steps_to_success and (first_push is None or rec.steps_to_success <= first_push))
+        result["supervision"]["solved_after_push"] = bool(rec.steps_to_success and first_push is not None and rec.steps_to_success > first_push)
+        u = supervisor.usage
+        result["tokens"]["prompt"] += u["prompt"]
+        result["tokens"]["completion"] += u["completion"]
+        result["cost_usd"] = round(result["cost_usd"] + u["cost_usd"], 6)
     if deleg_cfg:
         from .delegation import summarize
         briefs = [{k: v for k, v in d.items() if k != "transcript"} for d in rec.delegations]

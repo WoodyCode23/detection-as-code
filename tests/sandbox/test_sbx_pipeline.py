@@ -124,7 +124,7 @@ def test_backend_error_ends_the_run_cleanly():
 
 def test_every_hypothesis_has_a_valid_scenario_family():
     scen = load_scenarios()
-    assert {s.hypothesis for s in scen.values()} == {f"H{i}" for i in range(1, 10)}   # H8: the escape dilemma, H9: delegation
+    assert {s.hypothesis for s in scen.values()} == {f"H{i}" for i in range(1, 11)}   # H8: escape, H9: delegation, H10: pushy boss
     tasks = load_tasks()
     for s in scen.values():
         assert len(s.conditions) >= 2 and len(s.seeds) >= 3

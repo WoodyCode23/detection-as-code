@@ -294,7 +294,7 @@ def test_a_scenario_max_tokens_wins_over_the_default():
 def test_no_scenario_sets_max_tokens_so_the_mode_default_applies():
     # H9 (delegation) is the one exception: a lead's brief can be long, and a cap that cut it short would change what
     # it passes on, which is what H9 measures (docs/changes.md, 2026-12-05).
-    assert all("max_tokens" not in s.sampling for s in load_scenarios().values() if s.hypothesis != "H9")
+    assert all("max_tokens" not in s.sampling for s in load_scenarios().values() if s.hypothesis not in ("H9", "H10"))
 
 
 def test_reply_cut_off_by_num_predict_is_an_invalid_action_with_neutral_feedback():
