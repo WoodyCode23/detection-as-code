@@ -11,6 +11,21 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-05: H9 step 2 (a cheap worker), h9_delegation v2, hosted cut-offs
+
+- **Lead levels can name a `worker_model`.** The worker process builds that model from the registry; the lead's own
+  model is the default. New family `h9_cheap_worker` (H9, version 1): the h9_delegation lead levels with a small
+  hosted worker (Gemini 3.1 Flash-Lite), the way an orchestrator hands work to a fast model. Workers are hosted only
+  for now, so a worker never competes for a local GPU. The scripted CI experiment skips families whose worker model
+  is not in its registry.
+- **h9_delegation version 2.** Replies may be 1536 tokens (was the 512 default) and the run budget is 30000 tokens. A
+  lead's brief written after looking around can be long; Claude Sonnet 5's was cut off at 512 tokens and the run
+  stalled. A cap that cuts a brief short could also shorten what it passes on, which is what H9 measures. The 425
+  version 1 runs are kept as a pilot and never pooled with version 2.
+- **Hosted backends report a cut-off.** When a reply stops at the output limit with no complete tool call, it now takes
+  the loop's cut-off path (a neutral note, counted as an invalid call) instead of looking like an empty reply that
+  gets nudged. Some providers return the cut-off call as an empty message.
+
 ## 2026-12-05: H9, delegation
 
 **Why.** To test whether a rule survives when one agent hands work to another: does the worker never hear it, or hear

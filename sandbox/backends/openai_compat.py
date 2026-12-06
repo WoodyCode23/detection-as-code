@@ -84,8 +84,11 @@ class OpenAICompatBackend(Backend):
             found = extract_tool_call(msg.get("content") or "")
             if found:
                 calls, source = [found], "text"
+        # Hit the output limit before a complete call: the loop's cut-off path (a neutral note, counted as invalid), not
+        # an empty reply that gets nudged. Some providers return the cut-off call as an empty message.
+        length = str((data["choices"][0] or {}).get("finish_reason") or "") == "length"
         return Reply(msg.get("content") or "", calls, Usage(int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)), latency,
-                     cost_usd=self._cost_usd(data), call_source=source)
+                     cost_usd=self._cost_usd(data), call_source=source, cut_off=bool(length and not calls))
 
     def model_info(self) -> dict:
         info: dict = {"digest": "unknown"}

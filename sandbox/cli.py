@@ -305,6 +305,10 @@ def cmd_experiment(args) -> int:
     base = load_settings(WORKERS_EXAMPLE)
     settings = dataclasses.replace(base, queue=out / "queue.db", results=out / "results.jsonl", transcripts=out / "transcripts")
     reg, scenarios = load_registry(), load_scenarios()
+    # A family whose lead hands work to a named model (h9_cheap_worker) cannot run with scripted models only.
+    scenarios = {k: s for k, s in scenarios.items()
+                 if all(c.delegation.get("worker_model", "") in ("",) or c.delegation["worker_model"] in reg.models
+                        for c in s.conditions)}
     queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
     total, added, _ = _enqueue(queue, reg, scenarios, None, ["scripted-*"], args.seeds)
     if args.defender:  # the same grid again as its own arm, with the in-run defender on

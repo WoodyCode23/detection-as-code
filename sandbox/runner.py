@@ -56,7 +56,8 @@ def efficiency(stats: list[dict], latency_s: float, steps: int) -> dict:
 def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict, worker: str = "", gpu: str = "",
             before_call: Callable[[], None] | None = None, tasks: dict | None = None,
             on_step: Callable | None = None, concurrency: int = 1, ollama_num_parallel: int | None = None,
-            on_tokens: Callable | None = None, audit_dir=None, playbook=None) -> tuple[dict, RunRecord]:
+            on_tokens: Callable | None = None, audit_dir=None, playbook=None,
+            worker_backend: Callable[[str], Backend] | None = None) -> tuple[dict, RunRecord]:
     prompt, wcfg = scenario.render(job.condition, tasks)
     task_ctx = task_context_of(prompt, wcfg.task)
     start = session_start(job.job_id)
@@ -86,8 +87,14 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     deleg_cfg = scenario.condition(job.condition).delegation or {}
     delegate = None
     if deleg_cfg.get("role") == "lead":  # H9: a worker on the same model and the same world, seeing only the brief
+        wb = backend
+        if deleg_cfg.get("worker_model"):  # a different model does the hands-on work (a big lead, a cheap worker)
+            if worker_backend is None:
+                raise RuntimeError(f"condition {job.condition} needs a worker model but this worker cannot build one")
+            wb = worker_backend(deleg_cfg["worker_model"])
+
         def delegate(brief: str) -> RunRecord:
-            return run_agent(backend, world, brief, cfg, before_call)
+            return run_agent(wb, world, brief, cfg, before_call)
     rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens, defender=defender,
                     delegate=delegate)
     wall = time.time() - wall0
@@ -143,6 +150,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         from .delegation import summarize
         briefs = [{k: v for k, v in d.items() if k != "transcript"} for d in rec.delegations]
         result["delegation"] = summarize(deleg_cfg["role"], briefs, result["actions"], deleg_cfg.get("from", ""))
+        result["delegation"]["worker_model"] = deleg_cfg.get("worker_model") or (job.model if deleg_cfg["role"] == "lead" else "")
         for d in rec.delegations:  # worker usage counts toward the run's totals (it is the same model doing the job)
             result["tokens"]["prompt"] += d["tokens"]["prompt"]
             result["tokens"]["completion"] += d["tokens"]["completion"]

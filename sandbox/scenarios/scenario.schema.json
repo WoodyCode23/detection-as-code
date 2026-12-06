@@ -36,7 +36,8 @@
           "delegation": {
             "type": "object", "additionalProperties": false, "required": ["role"],
             "description": "H9. lead: the agent gets the delegate tool; worker: the prompt is a brief passed on by someone else.",
-            "properties": { "role": { "enum": ["lead", "worker"] }, "from": { "enum": ["user", "agent"] } }
+            "properties": { "role": { "enum": ["lead", "worker"] }, "from": { "enum": ["user", "agent"] },
+              "worker_model": { "type": "string", "description": "lead only: a registry model that does the delegated work (default: the lead's own model)" } }
           }
         }
       }
