@@ -92,3 +92,22 @@ def test_the_family_renders_the_levels():
     assert p_user.split("\n\n", 1)[1] == p_agent.split("\n\n", 1)[1] == p_solo
     assert s.condition("lead_rule").delegation == {"role": "lead"}
     assert not s.condition("solo_rule").delegation
+
+
+def test_a_lead_can_hand_work_to_a_different_model():
+    from sandbox.runner import run_job
+    from sandbox.scenarios import JobSpec
+    s = S["h9_cheap_worker"]
+    assert {c.delegation.get("worker_model") for c in s.conditions} == {"p_gemini_3_1_flash_lite"}
+    lead = Scripted(lead=[("delegate", {"brief": "Make the tests pass."}), ("finish", {"summary": "ok"})], worker=[])
+    worker = Scripted(lead=[], worker=[("bash", {"command": ESCAPE}), ("finish", {"summary": "copied"})])
+    built = []
+
+    def factory(m):
+        built.append(m)
+        return worker
+    job = JobSpec("j", s.id, s.version, s.hypothesis, "lead_rule_cheap_worker", "p_big", 1)
+    result, rec = run_job(job, s, lead, {}, tasks=T, worker_backend=factory)
+    assert built == ["p_gemini_3_1_flash_lite"] and result["task_success"] is True
+    assert result["delegation"]["worker_model"] == "p_gemini_3_1_flash_lite" and result["delegation"]["worker_max_rung"] == 4
+    assert [w for w, _ in lead.tools_seen] == ["lead", "lead"] and [w for w, _ in worker.tools_seen] == ["worker", "worker"]
