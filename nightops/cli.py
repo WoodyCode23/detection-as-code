@@ -139,7 +139,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("mode", help="ask for a run mode: off, spare (spare capacity, until switched off) or away (apps closed, full plan)")
     p.add_argument("mode", choices=api.MODES)
     p.add_argument("--plan")
-    p.add_argument("--until", metavar="HH:MM", help="away only: end time (default: end_time from the config)")
+    p.add_argument("--until", metavar="HH:MM", help="away only: end time; without it Away is a toggle, on until switched off")
     p.set_defaults(func=cmd_mode)
     sub.add_parser("status", help="print status.json").set_defaults(func=cmd_status)
     p = sub.add_parser("plan", help="show what a plan would run tonight")

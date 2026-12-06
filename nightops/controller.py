@@ -48,7 +48,7 @@ class Event:
     plan: str
     source: str
     by: str
-    until: str = ""    # HH:MM end time for away, empty: the configured end_time
+    until: str = ""    # HH:MM end time for away; empty: no end time (a toggle, on until switched off)
 
     @property
     def action(self) -> str:
@@ -324,12 +324,16 @@ class Controller:
             # Spare capacity is "on until I switch it off": a controller restart (an update, a crash) must not silently
             # turn it off. Resume it with a fresh start once the cleanup above is done (Away is not resumed: it closed
             # apps and changed power settings, and those were just undone on purpose).
-            if night.get("mode") == "spare":
+            if night.get("mode") == "spare" or (night.get("mode") == "away" and night.get("open_ended")):
+                # A toggle (Spare capacity, or Away with no end time) is on until switched off, so it resumes; an Away
+                # night with an end time does not (its apps and power settings were just undone on purpose).
                 now = self.clock.time()
-                self.pending = Event(ts=now, mode="spare", plan=night.get("plan", ""), source=night.get("source", "") or "console",
+                mode = night.get("mode")
+                self.pending = Event(ts=now, mode=mode, plan=night.get("plan", ""), source=night.get("source", "") or "console",
                                      by=night.get("by", "") or "local")
-                self.mode, self.reason = "idle", "controller restarted; resuming spare capacity"
-                notes.append("spare capacity will resume")
+                what = "spare capacity" if mode == "spare" else "away mode"
+                self.mode, self.reason = "idle", f"controller restarted; resuming {what}"
+                notes.append(f"{what} will resume")
         self._save()                                  # the night is cleared and the apps are pending BEFORE any attempt
         self._service_pending_relaunch()
         self._write_status()
@@ -402,7 +406,7 @@ class Controller:
         occ = today if today <= now else today - 86400
         if now >= next_occurrence(occ, self.cfg["end_time"]):
             return None                      # the night that started at `occ` is already over
-        return Event(occ, "away", a["plan"], "schedule", "schedule")
+        return Event(occ, "away", a["plan"], "schedule", "schedule", self.cfg["end_time"])
 
     def _latest_event(self, now: float) -> Event | None:
         evs = [e for e in (self._request_event(now), self._ha_event(now), self._schedule_event(now)) if e]
@@ -497,10 +501,13 @@ class Controller:
         self._last_mode = ev.mode
         self.mode, self.reason, self.morning_report = "preflight", "", ""
         name = ev.plan or (self.cfg["spare"]["plan"] if spare else "") or self.cfg["default_plan"]
-        hhmm = ev.until or self.cfg["end_time"]
-        until_ts = (now + self.cfg["max_hours"] * 3600) if spare else next_occurrence(now, hhmm)
+        # Away without an end time is a toggle, like Spare capacity: on until switched off. max_hours is then only the
+        # horizon the plan is sized for; the workers keep following the queue after it.
+        open_ended = spare or not ev.until
+        hhmm = ev.until or ""
+        until_ts = (now + self.cfg["max_hours"] * 3600) if open_ended else next_occurrence(now, hhmm)
         self.since, self.source, self.plan_name = iso(now), ev.source, name
-        self.until_iso = "" if spare else iso(until_ts)
+        self.until_iso = "" if open_ended else iso(until_ts)
         self._counts = {"planned": 0, "done": 0, "failed": 0}
         self.worker_state = {}
         self.apps_status = default_apps()
@@ -527,7 +534,8 @@ class Controller:
             return self._fail(f"nothing to run ({why})")
 
         night = {"id": f"{int(now)}", "mode": ev.mode, "plan": plan.name, "source": ev.source, "by": ev.by, "started": iso(now),
-                 "until_ts": None if spare else until_ts, "until_iso": self.until_iso, "until_hhmm": None if spare else hhmm,
+                 "until_ts": None if open_ended else until_ts, "until_iso": self.until_iso,
+                 "until_hhmm": None if open_ended else hhmm, "open_ended": open_ended,
                  "job_ids": [j.spec.job_id for j in jobs], "workers": {}, "prev_guid": None, "plan_switched": False,
                  "keep_awake": False, "displays_off": False, "phase": "running", "wrap_started": None, "deadline": None,
                  "apps": {"remembered": []},
@@ -543,7 +551,7 @@ class Controller:
             else:
                 self._prepare_pc()
             self._enqueue(jobs)
-            self._start_workers(sizing, spare, hhmm)
+            self._start_workers(sizing, spare, hhmm or None)
         except Exception as exc:                        # roll back the PC and any worker already started
             self.log(f"nightops: start failed: {type(exc).__name__}: {exc}")
             self._stop_workers_now()
@@ -588,7 +596,6 @@ class Controller:
 
     def _start_workers(self, sizing, spare: bool = False, until: str | None = None) -> None:
         self.flag_dir.mkdir(parents=True, exist_ok=True)
-        until = until or self.cfg["end_time"]
         for name, mp in sizing.machines.items():
             if not mp.jobs:
                 continue

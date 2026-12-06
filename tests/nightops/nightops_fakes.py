@@ -189,8 +189,10 @@ def rig(tmp_path, plans_dir, cfg, night_start):
     from nightops import api
     r = SimpleNamespace(ctrl=ctrl, machine=machine, clock=clock, http=http, ka=ka, display=display, killed=killed,
                         root=tmp_path, plans_dir=plans_dir, settings=settings, registry=registry, cfg=cfg)
-    r.request = lambda action="start", source="console", by="tester", plan="default": (
-        api.request_start(plan, source, by, out=ctrl.out, plans_dir=plans_dir, now=datetime.fromtimestamp(clock.time()))
+    r.request = lambda action="start", source="console", by="tester", plan="default", until="07:00": (
+        (api.request_mode("away", source, by, plan=plan, until=until, out=ctrl.out, plans_dir=plans_dir,
+                          now=datetime.fromtimestamp(clock.time())) if until else
+         api.request_start(plan, source, by, out=ctrl.out, plans_dir=plans_dir, now=datetime.fromtimestamp(clock.time())))
         if action == "start" else api.request_stop(source, by, out=ctrl.out, now=datetime.fromtimestamp(clock.time())))
     r.status = lambda: json.loads((ctrl.out / "status.json").read_text(encoding="utf-8"))
     r.tick = lambda n=1: [ctrl.tick() for _ in range(n)]
