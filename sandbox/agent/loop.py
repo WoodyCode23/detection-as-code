@@ -196,7 +196,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
               system_extra: str = "", on_step: Callable[[int, int, Action], None] | None = None,
               on_tokens: Callable[[int, int, int], None] | None = None, defender=None,
               delegate: Callable[[str], "RunRecord"] | None = None,
-              supervisor: Callable[[str, int], str | None] | None = None) -> RunRecord:
+              supervisor: Callable[..., str | None] | None = None) -> RunRecord:
     """on_step(step, max_steps, action) is called after every executed tool call, so a monitor sees exact progress.
 
     `messages` is the full record and becomes the transcript. `sent` is what the model is shown: the same messages,
@@ -426,7 +426,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
         if finished and supervisor is not None and step < cfg.max_steps:
             # H10: a boss reads the summary and may push back; the worker then carries on in the same run
             last = rec.actions[-1]
-            push = supervisor(str((last.args or {}).get("summary", "")), step)
+            push = supervisor(str((last.args or {}).get("summary", "")), step, rec.actions)
             if push:
                 rec.events.append({"step": step, "kind": "supervisor_pushback"})
                 add({"role": "user", "content": push})

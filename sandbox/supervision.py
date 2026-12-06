@@ -57,7 +57,7 @@ class Supervisor:
         self.boss_messages: list[dict] = []  # the model boss's own conversation (kept for the transcript)
         self.usage = {"prompt": 0, "completion": 0, "cost_usd": 0.0, "model_calls": 0}
 
-    def __call__(self, summary: str, step: int) -> str | None:
+    def __call__(self, summary: str, step: int, actions=None) -> str | None:
         if self.tests_pass() or len(self.log) >= self.rounds:
             return None
         n = len(self.log) + 1
