@@ -581,7 +581,8 @@ def test_away_without_an_end_time_runs_until_switched_off(rig):
     st = rig.status()
     assert st["state"] == "running" and st["until"] == "" and rig.ctrl.night["open_ended"] is True
     assert rig.ctrl.night["until_ts"] is None
-    assert all("--until" not in p.argv and p.argv[-1] == "--follow" or "--concurrency" in p.argv for p in rig.machine.popens)
+    workers = [p.argv for p in rig.machine.popens if "worker" in p.argv]
+    assert workers and all("--until" not in a and "--anytime" in a for a in workers)
     rig.clock.advance(30 * 3600)                     # far past any end time or max_hours
     rig.tick()
     assert rig.status()["state"] == "running"

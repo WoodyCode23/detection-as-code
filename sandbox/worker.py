@@ -56,7 +56,8 @@ class Worker:
     def __init__(self, cfg: WorkerConfig, settings: Settings, registry: Registry, scenarios: dict[str, Scenario],
                  queue: JobQueue, results: JsonlStore, clock=None, http: Callable | None = None,
                  backend_factory: Callable | None = None, log: Callable[[str], None] = print,
-                 until: datetime | None = None, stop_file: Path | None = None, spare: SpareGate | None = None):
+                 until: datetime | None = None, stop_file: Path | None = None, spare: SpareGate | None = None,
+                 anytime: bool = False):
         self.cfg = cfg
         self.settings = settings
         self.registry = registry
@@ -71,6 +72,8 @@ class Worker:
         # Overnight override: with `until` set the worker's window is ignored; it claims jobs until that moment,
         # then finishes the job it is on and exits. A stop file does the same, at any time.
         self.until = until
+        # Away as a toggle (nightops): no end time, and the window is ignored too; it runs until a stop file or Off.
+        self.anytime = anytime
         # Spare capacity mode (see spare.py): no window and no end, only claims jobs that fit the headroom now, and
         # yields whenever the owner needs the machine. The desktop is then a polite guest like the shared laptop.
         self.spare = spare
@@ -187,7 +190,7 @@ class Worker:
         return vram, ram
 
     def inside_window(self) -> bool:
-        if self.spare is not None:
+        if self.spare is not None or self.anytime:
             return True
         if self.until is not None:
             return self.clock.now() < self.until

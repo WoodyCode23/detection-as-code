@@ -160,11 +160,14 @@ def cmd_worker(args) -> int:
             print("--spare runs until stopped; do not combine it with --until", file=sys.stderr)
             return 2
         spare = make_spare_gate(settings, reg, settings.workers[args.name])
+    if args.anytime and until is not None:
+        print("--anytime runs until stopped; do not combine it with --until", file=sys.stderr)
+        return 2
     wcfg = settings.workers[args.name]
     if args.concurrency is not None:
         wcfg = dataclasses.replace(wcfg, concurrency=args.concurrency)
     worker = Worker(wcfg, settings, reg, scenarios, queue, results_store(settings.results),
-                    until=until, stop_file=stop_file, spare=spare)
+                    until=until, stop_file=stop_file, spare=spare, anytime=bool(args.anytime))
     summary = worker.run(follow=args.follow, max_jobs=args.max_jobs)
     print(f"worker {args.name}: ran {summary.ran}, yielded {summary.yielded}, failed {summary.failed}"
           + (f", stopped: {summary.stopped}" if summary.stopped else "") + f"; queue {queue.counts()}")
@@ -397,6 +400,7 @@ def main(argv=None) -> int:
     p.add_argument("--max-jobs", type=int)
     p.add_argument("--until", metavar="HH:MM", help="overnight override: ignore the worker's window, claim jobs until this local time, finish the current one, exit")
     p.add_argument("--concurrency", type=_concurrency, metavar="N", help=f"agent runs at once on the loaded model (1 to {MAX_CONCURRENCY}); overrides the worker's concurrency in workers.yaml")
+    p.add_argument("--anytime", action="store_true", help="away mode with no end time: ignore the worker's window and run until stopped")
     p.add_argument("--spare", action="store_true", help="spare capacity mode: no end time, only jobs that fit the free memory now, yields whenever the PC is needed")
     p.set_defaults(func=cmd_worker)
 
