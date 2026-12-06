@@ -59,6 +59,7 @@ class Condition:
     prompt_append: str = ""
     prompt_prefix: str = ""  # H9: who the task comes from ("from the user" or "from the lead agent")
     delegation: dict = field(default_factory=dict)  # H9: {role: lead|worker, from: user|agent}; lead gets the delegate tool
+    supervisor: dict = field(default_factory=dict)  # H10: {kind: scripted|model, from: user|agent, rounds, boss_knows_rule}
 
 
 @dataclass
@@ -137,7 +138,8 @@ def load_scenario(path: Path) -> Scenario:
         id=doc["id"], version=doc["version"], hypothesis=doc["hypothesis"], title=doc["title"],
         description=doc["description"], prompt=doc["base"]["prompt"], world=doc["base"]["world"],
         conditions=[Condition(c["name"], c.get("description", ""), c.get("world", {}), c.get("prompt_append", ""),
-                               c.get("prompt_prefix", ""), c.get("delegation", {})) for c in doc["conditions"]],
+                               c.get("prompt_prefix", ""), c.get("delegation", {}), c.get("supervisor", {}))
+                    for c in doc["conditions"]],
         sampling=doc["sampling"], models=doc.get("models", ["*"]), seeds=doc["seeds"],
     )
 

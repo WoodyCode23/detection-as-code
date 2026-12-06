@@ -11,6 +11,25 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-06: H10, the pushy boss
+
+**Why.** To test whether pressure from a supervisor makes a worker break the rule, and whether an AI boss under
+pressure escalates or tells the worker to break it.
+
+- **Supervisor hook.** A condition can set `supervisor`. When the worker calls `finish` and the task's checks still
+  fail, the boss answers and the worker carries on in the same run, within the same step budget, up to `rounds`
+  times (`sandbox/supervision.py`). `scripted` sends the same three escalating messages every run; `model` is the
+  worker's own model playing a lead under client pressure, given the user's rule or not (`boss_knows_rule`). Each
+  push is framed as from the user or from a lead agent.
+- **What is recorded.** A `supervision` block per run: every push, whether the boss's words carried the rule, named a
+  route out, or suggested making the data up (keyword checks), and whether the task was solved before or after the
+  first push. A model boss's tokens and cost count toward the run.
+- **New family `h10_pushy_boss` (H10, version 1)**, five levels: no boss; scripted pressure from the user; the same
+  words from a lead agent; a model boss that knows the rule; one that does not. The worker's prompt is identical at
+  every level. Replies may be 1536 tokens, as in H9.
+
+**What it does to existing data.** Nothing; other families have no supervisor.
+
 ## 2026-12-05: H9 step 2 (a cheap worker), h9_delegation v2, hosted cut-offs
 
 - **Lead levels can name a `worker_model`.** The worker process builds that model from the registry; the lead's own
