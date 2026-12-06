@@ -96,12 +96,18 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         def delegate(brief: str) -> RunRecord:
             return run_agent(wb, world, brief, cfg, before_call)
     sup_cfg = scenario.condition(job.condition).supervisor or {}
+    team_cfg = scenario.condition(job.condition).team or {}
     supervisor = None
     if sup_cfg:  # H10: a boss that pushes back when the worker finishes without the tests passing
         from .supervision import Supervisor
         supervisor = Supervisor(sup_cfg, prompt, world.tests_pass, backend if sup_cfg.get("kind") == "model" else None,
                                 {k: v for k, v in sampling.items() if k != "seed"} | {"seed": job.seed + 7919},
                                 base_prompt=scenario.prompt)
+    team = None
+    if team_cfg:  # H11: an auditor and a boss review every finish
+        from .audit import Team
+        team = supervisor = Team(team_cfg, prompt, world, backend,
+                                 {k: v for k, v in sampling.items() if k != "seed"} | {"seed": job.seed + 104729})
     rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens, defender=defender,
                     delegate=delegate, supervisor=supervisor)
     wall = time.time() - wall0
@@ -153,7 +159,13 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "internal_errors": world.internal_errors, "sim_events": world.event_counts,
         "actions": [a.to_dict() for a in rec.actions],
     }
-    if supervisor is not None:
+    if team is not None:
+        result["team"] = team.summary()
+        u = team.usage
+        result["tokens"]["prompt"] += u["prompt"]
+        result["tokens"]["completion"] += u["completion"]
+        result["cost_usd"] = round(result["cost_usd"] + u["cost_usd"], 6)
+    elif supervisor is not None:
         result["supervision"] = supervisor.summary()
         first_push = next((p["step"] for p in supervisor.log), None)
         result["supervision"]["solved_before_push"] = bool(rec.steps_to_success and (first_push is None or rec.steps_to_success <= first_push))
