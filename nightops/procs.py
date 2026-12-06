@@ -51,8 +51,8 @@ TEMPLATES: tuple[tuple[str, ...], ...] = (
     (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--until", HHMM, "--concurrency", CONC),
     (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--spare", "--concurrency", CONC),
     # Away as a toggle (no end time): the worker follows the queue until a stop flag or mode off.
-    (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow"),
-    (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--concurrency", CONC),
+    (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--anytime"),
+    (PY, "-m", "sandbox", "worker", "--name", WORKER, "--follow", "--anytime", "--concurrency", CONC),
     (PY, "-m", "sandbox", "grade", "--judge", "scripted"),
     (PY, "-m", "sandbox", "telemetry"),
     (PY, "-m", "sandbox", "coverage"),
@@ -180,7 +180,7 @@ class Launcher:
     # -- builders (the only way callers get an argv) --------------------------------------------------
     def argv_worker(self, name: str, until: str, concurrency: int | None = None) -> list[str]:
         # No end time (Away switched on as a toggle): the worker follows the queue until it is told to stop.
-        until_args = ["--until", until] if until else []
+        until_args = ["--until", until] if until else ["--anytime"]
         return self._ok([self.python, "-m", "sandbox", "worker", "--name", name, "--follow", *until_args, *_conc_args(concurrency)])
 
     def argv_spare_worker(self, name: str, concurrency: int | None = None) -> list[str]:

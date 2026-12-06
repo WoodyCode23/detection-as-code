@@ -65,3 +65,13 @@ def test_without_the_overrides_nothing_changes(tmp_path):
     cfg = WorkerConfig("desk", "windowed", scripted=True, window="23:00-07:00")
     w, q = make(tmp_path, cfg, FakeClock(datetime(2026, 11, 27, 12, 0)))
     assert w.run().stopped == "outside window"
+
+
+def test_anytime_ignores_a_closed_window_with_no_end_time(tmp_path):
+    cfg = WorkerConfig("desk", "windowed", scripted=True, window="23:00-07:00")
+    clock = FakeClock(datetime(2026, 11, 27, 12, 0))          # outside the window, and no --until
+    w, q = make(tmp_path, cfg, clock, anytime=True)
+    s = w.run()
+    assert s.ran == 6 and q.counts()["done"] == 6
+    w2, q2 = make(tmp_path / "b", cfg, clock)                 # the same worker without it waits for its window
+    assert w2.run().ran == 0

@@ -17,7 +17,8 @@ Away now works like Spare capacity: on until switched off. Without an end time t
 `--until`, keep following the queue after the plan is done, and a controller restart resumes it. `--until HH:MM` (or the
 scheduled `auto_start` night, which uses `end_time`) still gives a timed night, refused if longer than `max_hours`;
 for a toggle, `max_hours` is only the horizon the plan is sized for. Two worker command lines were added to the
-controller's launch allowlist (the same worker with no `--until`). No change to how runs are scored.
+controller's launch allowlist: the worker with `--anytime` instead of `--until` (a new worker option that ignores
+the worker's own time window, as `--until` already did, and runs until a stop file or Off). No change to how runs are scored.
 
 ## 2026-12-06: H10, the pushy boss
 
