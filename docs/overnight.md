@@ -24,9 +24,9 @@ with Home Assistant, or with `python -m nightops mode off|spare|away`.
 |---|---|---|
 | **Off** | Nothing runs. | |
 | **Spare capacity** (`spare`) | Starts now and runs until you switch it off (no end time). Runs this PC's worker (`ollama.local_workers`) on models that fit the memory that is free right now. It is a guest: it pauses itself when you need the PC and carries on when it is clear. | Close an app, change the power plan, hold keep-awake, turn the screen off. |
-| **Away** (`away`) | The night routine: closes the apps you ticked (and remembers them), keeps the PC awake, switches to the High performance plan (if `power.switch_plan` is on), runs the full plan including RAM-tier models until the end time. When it ends or you switch it off: workers stop after their current job, the power plan is restored, keep-awake is released, the morning post-processing runs, and your apps are relaunched. | Touch anything you did not tick, or anything on the never-close list. |
+| **Away** (`away`) | The night routine: closes the apps you ticked (and remembers them), keeps the PC awake, switches to the High performance plan (if `power.switch_plan` is on), runs the full plan including RAM-tier models. Like Spare capacity it is a toggle: it stays on until you switch it off, the workers keep following the queue after the plan is done, and a controller restart resumes it. With `--until HH:MM` (or an end time from the console) it is a timed night instead, refused if longer than `max_hours`. When it ends or you switch it off: workers stop after their current job, the power plan is restored, keep-awake is released, the morning post-processing runs, and your apps are relaunched. | Touch anything you did not tick, or anything on the never-close list. |
 
-The older `start` request and the Home Assistant boolean mean Away with the configured end time; `stop` means Off.
+The older `start` request and the Home Assistant boolean mean Away; the scheduled `auto_start` night uses the configured end time. `stop` means Off.
 Asking for the other mode while one runs winds the current one down first (power restored, apps brought back), then
 starts the new one. The newest request wins; Off wins a tie.
 

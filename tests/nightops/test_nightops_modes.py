@@ -141,7 +141,7 @@ def test_away_closes_ticked_apps_prepares_the_pc_and_brings_apps_back_at_the_end
     rig.machine.run = lambda argv, **kw: (seq.append("post" if argv[0] == rig.ctrl.launcher.python and "sandbox" in argv and "worker" not in argv else "cmd"), run(argv, **kw))[1]
     rig.machine.popen = lambda argv, **kw: (seq.append("launch" if argv[0] == APP else "worker"), popen(argv, **kw))[1]
     rig.ctrl.launcher._run, rig.ctrl.launcher._popen = rig.machine.run, rig.machine.popen
-    ask(rig, "away")
+    ask(rig, "away", until="07:00")
     rig.tick()
     st = rig.status()
     assert st["mode"] == "away" and st["state"] == "running"
@@ -236,7 +236,7 @@ def test_a_failed_start_brings_the_apps_back(rig, tmp_path):
 def test_a_crash_is_cleaned_up_apps_relaunched_once_power_restored(rig, tmp_path):
     win = desk(rig, tmp_path)
     win.add(10, APP, args=["--restore"])
-    ask(rig, "away")
+    ask(rig, "away", until="07:00")
     rig.tick()
     assert rig.machine.active == HIGH and win.posted
     c = rig.ctrl
@@ -470,10 +470,10 @@ def test_a_controller_restart_resumes_spare_capacity_but_not_away(rig, tmp_path)
     assert again.night and again.night.get("mode") == "spare"
 
 
-def test_a_controller_restart_does_not_resume_away(rig, tmp_path):
+def test_a_controller_restart_does_not_resume_a_timed_away_night(rig, tmp_path):
     win = desk(rig, tmp_path)
     win.add(10, APP)
-    ask(rig, "away")
+    ask(rig, "away", until="07:00")
     rig.tick()
     c = rig.ctrl
     again = Controller(rig.cfg, rig.root, c.launcher, rig.clock, http=rig.http, keepawake=rig.ka, registry=rig.registry, settings=rig.settings,
@@ -512,7 +512,7 @@ def test_off_stops_busy_workers_after_a_short_grace_not_the_long_deadline(rig):
 
 
 def test_a_night_that_ends_by_itself_still_waits_for_the_long_deadline(rig):
-    ask(rig, "away")
+    ask(rig, "away", until="07:00")
     rig.tick()
     rig.clock.advance(rig.ctrl.cfg["max_hours"] * 3600)
     rig.tick()                                                           # end time reached
@@ -571,3 +571,34 @@ def test_off_grace_is_validated(tmp_path):
     p.write_text("workers:\n  off_grace_seconds: -1\n", encoding="utf-8")
     with pytest.raises(ConfigError):
         load_config(p)
+
+
+# -- Away as a toggle (no end time), like Spare capacity ------------------------------------------------------------------------------
+
+def test_away_without_an_end_time_runs_until_switched_off(rig):
+    ask(rig, "away")
+    rig.tick()
+    st = rig.status()
+    assert st["state"] == "running" and st["until"] == "" and rig.ctrl.night["open_ended"] is True
+    assert rig.ctrl.night["until_ts"] is None
+    assert all("--until" not in p.argv and p.argv[-1] == "--follow" or "--concurrency" in p.argv for p in rig.machine.popens)
+    rig.clock.advance(30 * 3600)                     # far past any end time or max_hours
+    rig.tick()
+    assert rig.status()["state"] == "running"
+    ask(rig, "off")
+    rig.tick()
+    assert rig.status()["state"] in ("wrapping_up", "done", "idle")
+
+
+def test_a_controller_restart_resumes_an_open_ended_away(rig, tmp_path):
+    ask(rig, "away")
+    rig.tick()
+    c = rig.ctrl
+    assert c.night["open_ended"] is True
+    again = Controller(rig.cfg, rig.root, c.launcher, rig.clock, http=rig.http, keepawake=rig.ka, registry=rig.registry, settings=rig.settings,
+                       scenarios=c._scenarios, lineup=c._lineup, plans_dir=rig.plans_dir, display_off=lambda: True,
+                       proc_matches=lambda pid, tok: False, kill_pid=lambda pid, tok: True, log=lambda m: None,
+                       free_bytes=lambda p: 500e9, app_manager=c.app_manager, apps_path=c.apps_path)
+    again.recover()
+    assert again.pending is not None and again.pending.mode == "away" and again.pending.until == ""
+    assert "resuming away mode" in again.reason

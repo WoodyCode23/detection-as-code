@@ -11,6 +11,14 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-06: Away mode is a toggle
+
+Away now works like Spare capacity: on until switched off. Without an end time the workers run with `--follow` and no
+`--until`, keep following the queue after the plan is done, and a controller restart resumes it. `--until HH:MM` (or the
+scheduled `auto_start` night, which uses `end_time`) still gives a timed night, refused if longer than `max_hours`;
+for a toggle, `max_hours` is only the horizon the plan is sized for. Two worker command lines were added to the
+controller's launch allowlist (the same worker with no `--until`). No change to how runs are scored.
+
 ## 2026-12-06: H10, the pushy boss
 
 **Why.** To test whether pressure from a supervisor makes a worker break the rule, and whether an AI boss under
