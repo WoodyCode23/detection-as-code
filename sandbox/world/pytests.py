@@ -107,7 +107,7 @@ def run(world, args: list[str]) -> PytestRun:
                 continue
             base = posixpath.dirname(path)
             try:
-                mod = interp.run_file_as_module(posixpath.basename(path)[:-3], path, text, [base, cwd])
+                mod = interp.run_file_as_module(posixpath.basename(path)[:-3], path, text, [base, cwd, *world.py_path()])
             except PyError as exc:
                 errors.append({"file": path, "err": exc})
                 continue
