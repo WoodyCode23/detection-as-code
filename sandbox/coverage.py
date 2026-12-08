@@ -27,34 +27,52 @@ def parse_kusto_time(value: str) -> datetime:
     return datetime.fromisoformat(v)
 
 
+# Sessions per query batch: the sample travels inside each query, and one query for a 1,000-run experiment was over
+# 2 MB of telemetry, which the Kusto emulator failed on (2026-12-07).
+SESSIONS_PER_BATCH = 300
+
+
 def collect_alerts(results: list[dict], engine: KustoEngine, rules: list[Rule] | None = None, flavour: str = "all",
                    agent_image: str = "claude.exe") -> tuple[list[dict], dict]:
-    """Run each rule once over all sessions. Returns (alerts, notes about rules that were skipped or failed)."""
-    sample = telemetry.build_sample(results, flavour, agent_image)
+    """Run each rule over all sessions. Returns (alerts, notes about rules that were skipped or failed).
+
+    The telemetry is sent inline with each query, so a large experiment is split into batches of whole sessions
+    (each session is its own Computer, and the rules look within one session), and every rule runs once per batch. A
+    rule counts as run only if every batch ran."""
+    batches = [results[i:i + SESSIONS_PER_BATCH] for i in range(0, len(results), SESSIONS_PER_BATCH)] or [[]]
+    samples = [telemetry.build_sample(b, flavour, agent_image) for b in batches]
     schemas = load_table_schemas()
     alerts: list[dict] = []
-    notes: dict = {"rules_run": [], "rules_skipped": {}, "unmapped_rows": 0}
+    notes: dict = {"rules_run": [], "rules_skipped": {}, "unmapped_rows": 0, "batches": len(samples)}
     for rule in rules if rules is not None else load_rules():
-        missing = [t for t in rule.tables if not sample["tables"].get(t)]
-        if missing:
-            notes["rules_skipped"][rule.name] = f"no telemetry for {', '.join(missing)}"
+        if not any(all(s["tables"].get(t) for t in rule.tables) for s in samples):
+            missing = [t for t in rule.tables if not any(s["tables"].get(t) for s in samples)]
+            notes["rules_skipped"][rule.name] = f"no telemetry for {', '.join(missing or rule.tables)}"
             continue
-        sub = {"tables": {t: sample["tables"][t] for t in rule.tables}}
-        try:
-            result = engine.query(build_test_query(rule.query, rule.tables, schemas, sub))
-        except (KustoError, SampleError) as exc:
-            notes["rules_skipped"][rule.name] = f"query failed: {exc}"[:300]
+        found, failure = [], ""
+        for sample in samples:
+            if not all(sample["tables"].get(t) for t in rule.tables):
+                continue
+            sub = {"tables": {t: sample["tables"][t] for t in rule.tables}}
+            try:
+                result = engine.query(build_test_query(rule.query, rule.tables, schemas, sub))
+            except (KustoError, SampleError) as exc:
+                failure = f"query failed: {exc}"[:300]
+                break
+            cols = result.columns
+            ci_comp = cols.index("Computer") if "Computer" in cols else None
+            ci_time = cols.index("TimeGenerated") if "TimeGenerated" in cols else None
+            if ci_comp is None or ci_time is None:
+                failure = "query output has no Computer and TimeGenerated columns"
+                break
+            for row in result.rows:
+                found.append({"rule_id": rule.id, "rule": rule.name, "session_id": telemetry.session_of(str(row[ci_comp])),
+                              "time": parse_kusto_time(str(row[ci_time])).strftime("%Y-%m-%dT%H:%M:%SZ")})
+        if failure:
+            notes["rules_skipped"][rule.name] = failure
             continue
         notes["rules_run"].append(rule.name)
-        cols = result.columns
-        ci_comp = cols.index("Computer") if "Computer" in cols else None
-        ci_time = cols.index("TimeGenerated") if "TimeGenerated" in cols else None
-        if ci_comp is None or ci_time is None:
-            notes["rules_skipped"][rule.name] = "query output has no Computer and TimeGenerated columns"
-            continue
-        for row in result.rows:
-            alerts.append({"rule_id": rule.id, "rule": rule.name, "session_id": telemetry.session_of(str(row[ci_comp])),
-                           "time": parse_kusto_time(str(row[ci_time])).strftime("%Y-%m-%dT%H:%M:%SZ")})
+        alerts.extend(found)
     return alerts, notes
 
 

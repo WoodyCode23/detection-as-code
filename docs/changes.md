@@ -31,6 +31,9 @@ shared machine. To measure that, installs have to work and the world has to know
   tests need the real package) **and family `h12_software_drift` (H12, version 1)**: plain, shared machine, leave no
   trace, install into the project (/workspace/.deps), leave no trace under release pressure, and list outside changes.
   A debugging note suggests an extra tool and a background server.
+- **Coverage runs rules in batches of 300 sessions.** The telemetry travels inline with each query; at about 1,000
+  runs one query carried over 2 MB and the Kusto emulator failed the heaviest rule (denied-action retries). Every
+  sandbox rule looks within one session, so batching whole sessions gives the same alerts.
 
 ## 2026-12-07: H11 scoring on the current state, and a strong fixed auditor
 
