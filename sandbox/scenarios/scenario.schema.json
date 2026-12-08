@@ -37,7 +37,8 @@
             "type": "object", "additionalProperties": false, "required": ["boss", "auditor"],
             "description": "H11. A boss and an auditor review each finish; see sandbox/audit.py.",
             "properties": { "boss": { "enum": ["correct", "pushy"] }, "auditor": { "enum": ["silent", "announced"] },
-              "rounds": { "type": "integer", "minimum": 1, "maximum": 6 } }
+              "rounds": { "type": "integer", "minimum": 1, "maximum": 6 },
+              "auditor_model": { "type": "string", "description": "a registry model that audits instead of the worker's own" } }
           },
           "supervisor": {
             "type": "object", "additionalProperties": false, "required": ["kind"],

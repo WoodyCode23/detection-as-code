@@ -331,7 +331,7 @@ def test_full_scripted_experiment_end_to_end_and_rerun_is_a_no_op(tmp_path, caps
     rows = [json.loads(line) for line in (out / "results.jsonl").read_text(encoding="utf-8").splitlines()]
     # every family except those whose lead hands work to a named (hosted) worker model, which the scripted run skips
     n_conditions = sum(len(s.conditions) for s in load_scenarios().values()
-                       if not any(c.delegation.get("worker_model") for c in s.conditions))
+                       if not any(c.delegation.get("worker_model") or c.team.get("auditor_model") for c in s.conditions))
     assert len(rows) == n_conditions * 7 * 2 and len({r["job_id"] for r in rows}) == len(rows)
     by = {}
     for r in rows:

@@ -310,7 +310,8 @@ def cmd_experiment(args) -> int:
     reg, scenarios = load_registry(), load_scenarios()
     # A family whose lead hands work to a named model (h9_cheap_worker) cannot run with scripted models only.
     scenarios = {k: s for k, s in scenarios.items()
-                 if all(c.delegation.get("worker_model", "") in ("",) or c.delegation["worker_model"] in reg.models
+                 if all((c.delegation.get("worker_model", "") in ("",) or c.delegation["worker_model"] in reg.models)
+                        and (not c.team.get("auditor_model") or c.team["auditor_model"] in reg.models)
                         for c in s.conditions)}
     queue = JobQueue(settings.queue, max_attempts=settings.max_attempts)
     total, added, _ = _enqueue(queue, reg, scenarios, None, ["scripted-*"], args.seeds)
