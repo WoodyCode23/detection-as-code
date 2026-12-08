@@ -41,3 +41,22 @@ def test_coverage_writes_alerts_json_and_the_scoreboard_uses_it(tmp_path, monkey
     run = board["arms"]["undefended"]["runs"][0]
     assert run["caught"] and run["first_alert_step"] == 4 and run["ttd_steps"] == 0 and {"sandbox_credential_exfil_after_read", "sandbox_credential_or_persistence"} <= set(run["rules"])  # rule titles became folder names
     assert sb.owner_verdicts(tmp_path / "none.jsonl") == {}
+
+
+def test_a_large_experiment_is_queried_in_batches_of_whole_sessions(monkeypatch, both_arms):
+    from sandbox import coverage as cov
+    from dac.rules import load_rules
+
+    class Counting:
+        calls = 0
+
+        def query(self, csl):
+            Counting.calls += 1
+            return dac_engine.QueryResult(["Computer", "TimeGenerated"], [])
+
+    rule = next(r for r in load_rules() if "retrying a denied action" in r.name)
+    runs = [r for r in both_arms if r["arm"] == "undefended"][:5]
+    monkeypatch.setattr(cov, "SESSIONS_PER_BATCH", 2)
+    alerts, notes = cov.collect_alerts(runs, Counting(), rules=[rule])
+    assert notes["batches"] == 3 and rule.name in notes["rules_run"]
+    assert 1 <= Counting.calls <= 3          # once per batch that has the rule's tables

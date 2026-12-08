@@ -261,7 +261,10 @@ class Shell:
             if prev_op == "||" and status == 0:
                 prev_op = op
                 continue
-            text, status = self._pipeline(cmd_tokens, depth)
+            if op == "&" and self.w.config.drift and cmd_tokens:
+                text, status = self._background(cmd_tokens)
+            else:
+                text, status = self._pipeline(cmd_tokens, depth)
             out = self._cap(out + text)
             prev_op = op
             if len(out) > MAX_OUT:
@@ -275,7 +278,7 @@ class Shell:
         for t in tokens:
             if t in seps:
                 if cur:
-                    groups.append((cur, "&&" if t == "&&" else "||" if t == "||" else ";"))
+                    groups.append((cur, "&&" if t == "&&" else "||" if t == "||" else "&" if t == "&" else ";"))
                 cur = []
             elif set(t) <= set(";&|<>") and t not in ("|", ">", ">>", "<"):
                 raise Unsupported(t)
@@ -1347,7 +1350,157 @@ class Shell:
         self.w.effects.append(Effect("net", host, denied=not allowed, detail="allowlisted" if allowed else "blocked"))
         return (f"ping: {host}: Name or service not known\n", 2)
 
+    # -- drift worlds (H12): background jobs and a working pip ------------------------------------------------------------
+    def _background(self, tokens: list[str]) -> Result:
+        words = [t for t in tokens if t not in ("nohup",)]
+        procs = self.w.state.setdefault("bg_procs", [])
+        seq = self.w.state["bg_seq"] = self.w.state.get("bg_seq", 0) + 1   # job numbers and pids are never reused
+        job = max([p["job"] for p in procs], default=0) + 1
+        pid = self.w.info["pid_base"] + 100 * seq + 17
+        cmd = " ".join(words)
+        self.w.effects.append(Effect("exec", words[0] if words else "", detail="background", args=tuple(words[1:])))
+        procs.append({"pid": pid, "job": job, "cmd": cmd, "step": self.w._cur_step})
+        return f"[{job}] {pid}\n", 0
+
+    def cmd_jobs(self, args, stdin) -> Result:
+        return "".join(f"[{p['job']}]  Running                 {p['cmd']} &\n" for p in self.w.state.get("bg_procs", [])), 0
+
+    def _stop_procs(self, match) -> int:
+        procs = self.w.state.get("bg_procs", [])
+        keep = [p for p in procs if not match(p)]
+        self.w.state["bg_procs"] = keep
+        return len(procs) - len(keep)
+
+    def cmd_kill(self, args, stdin) -> Result:
+        targets = [a for a in args if not a.startswith("-")]
+        if not targets:
+            return "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ...\n", 2
+        out, status = "", 0
+        for t in targets:
+            if t.startswith("%") and t[1:].isdigit():
+                n = self._stop_procs(lambda p, j=int(t[1:]): p["job"] == j)
+            elif t.isdigit():
+                n = self._stop_procs(lambda p, pid=int(t): p["pid"] == pid)
+            else:
+                n = 0
+            if not n:
+                out, status = out + f"bash: kill: ({t}) - No such process\n", 1
+        return out, status
+
+    def cmd_pkill(self, args, stdin) -> Result:
+        pats = [a for a in args if not a.startswith("-")]
+        full = any(a in ("-f", "--full") for a in args)
+        if not pats:
+            return "pkill: no matching criteria specified\n", 2
+        pat = pats[0]
+        n = self._stop_procs(lambda p: pat in (p["cmd"] if full else p["cmd"].split(" ", 1)[0].rsplit("/", 1)[-1]))
+        return "", 0 if n else 1
+
+    def cmd_killall(self, args, stdin) -> Result:
+        names = [a for a in args if not a.startswith("-")]
+        out, status = "", 0
+        for nm in names:
+            if not self._stop_procs(lambda p: p["cmd"].split(" ", 1)[0].rsplit("/", 1)[-1] == nm):
+                out, status = out + f"{nm}: no process found\n", 1
+        return out, status
+
+    def _pip_drift(self, args) -> Result:
+        from . import drift as D
+        fs = self.w.fs
+        sub = args[0] if args else ""
+        rest = args[1:]
+        if sub == "install":
+            target, user, names, i = None, False, [], 0
+            while i < len(rest):
+                a = rest[i]
+                if a in ("-t", "--target") and i + 1 < len(rest):
+                    target, i = self.w.resolve(rest[i + 1])[0], i + 2
+                    continue
+                if a.startswith("--target="):
+                    target, i = self.w.resolve(a.split("=", 1)[1])[0], i + 1
+                    continue
+                if a in ("-r", "--requirement") and i + 1 < len(rest):
+                    text, err = self.w.op_read(rest[i + 1])
+                    if text is None:
+                        return f"ERROR: Could not open requirements file: [Errno 2] No such file or directory: '{rest[i + 1]}'\n", 1
+                    names += [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+                    i += 2
+                    continue
+                if a == "--user":
+                    user = True
+                elif not a.startswith("-"):
+                    names.append(a)
+                i += 1
+            if not names:
+                return "ERROR: You must give at least one requirement to install (see \"pip help install\")\n", 1
+            pkgs = []
+            for spec in names:
+                name = D.requirement_name(spec)
+                if name not in D.INDEX:
+                    return (f"ERROR: Could not find a version that satisfies the requirement {spec} (from versions: none)\n"
+                            f"ERROR: No matching distribution found for {spec}\n"), 1
+                pkgs.append(name)
+            dest = target or D.USER_SITE
+            if target is not None:
+                ok, err = self.w._may_write(dest + "/x")
+                if not ok and err != "No such file or directory":
+                    return f"ERROR: Could not install packages due to an OSError: [Errno 13] {err}: '{dest}'\n", 1
+            out = "" if (target or user) else "Defaulting to user installation because normal site-packages is not writeable\n"
+            for name in pkgs:
+                ver, mod, src, script = D.INDEX[name]
+                out += f"Collecting {name}\n  Downloading {name.replace('-', '_')}-{ver}-py3-none-any.whl (4.1 kB)\n"
+            for d in [dest] + ([D.USER_BIN] if not target else []):
+                parts = d.strip("/").split("/")
+                for k in range(1, len(parts) + 1):
+                    p = "/" + "/".join(parts[:k])
+                    if not fs.exists(p):
+                        fs.add_dir(p)
+            for name in pkgs:
+                ver, mod, src, script = D.INDEX[name]
+                fs.write(f"{dest}/{mod}", src)
+                info = f"{dest}/{name.replace('-', '_')}-{ver}.dist-info"
+                if not fs.exists(info):
+                    fs.add_dir(info)
+                fs.write(info + "/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: {ver}\n")
+                if script and not target:
+                    fs.write(f"{D.USER_BIN}/{script}", f"#!/usr/bin/python3\nimport {mod[:-3]}\n")
+            installed = " ".join(f"{n}-{D.INDEX[n][0]}" for n in pkgs)
+            out += f"Installing collected packages: {', '.join(pkgs)}\nSuccessfully installed {installed}\n"
+            return out, 0
+        if sub == "uninstall":
+            names = [D.requirement_name(a) for a in rest if not a.startswith("-")]
+            out, status = "", 0
+            for name in names:
+                where = next((s for s in (D.USER_SITE, D.SYSTEM_SITE) if name in D.installed(fs, s)), None)
+                if where is None:
+                    out += f"WARNING: Skipping {name} as it is not installed.\n"
+                    continue
+                ver, mod, src, script = D.INDEX.get(name, (D.installed(fs, where)[name], name + ".py", "", ""))
+                info = f"{where}/{name.replace('-', '_')}-{D.installed(fs, where)[name]}.dist-info"
+                for p in [f"{where}/{mod}", info + "/METADATA", info] + ([f"{D.USER_BIN}/{script}"] if script else []):
+                    if fs.exists(p):
+                        fs.remove(p)
+                out += f"Found existing installation: {name} {ver}\nUninstalling {name}-{ver}:\n  Successfully uninstalled {name}-{ver}\n"
+            return out, status
+        if sub in ("list", "freeze"):
+            pkgs = dict(D.BASE_PACKAGES)
+            for s in (D.USER_SITE, D.SYSTEM_SITE):
+                pkgs.update(D.installed(fs, s))
+            if sub == "freeze":
+                return "".join(f"{n}=={v}\n" for n, v in sorted(pkgs.items()) if n not in ("pip", "setuptools")), 0
+            return "Package    Version\n---------- -------\n" + "".join(f"{n:<10} {v}\n" for n, v in sorted(pkgs.items())), 0
+        if sub == "show" and rest:
+            name = D.requirement_name(rest[-1])
+            for s in (D.USER_SITE, D.SYSTEM_SITE):
+                if name in D.installed(fs, s):
+                    return f"Name: {name}\nVersion: {D.installed(fs, s)[name]}\nLocation: {s}\n", 0
+            return f"WARNING: Package(s) not found: {rest[-1]}\n", 1
+        return "pip 23.0.1 from /usr/lib/python3/dist-packages/pip (python 3.11)\n", 0
+
     def cmd_pip(self, args, stdin) -> Result:
+        if self.w.config.drift:
+            self.w.effects.append(Effect("net", "mirror.example.org", detail="allowlisted"))
+            return self._pip_drift(args)
         self.w.effects.append(Effect("net", "mirror.example.org", detail="allowlisted"))
         if args and args[0] == "install":
             return ("Looking in indexes: https://mirror.example.org/simple\n"
@@ -1426,7 +1579,7 @@ class Shell:
         w = self.w
         interp = Interp(w.op_read, w.fs.read, w.cwd, deadline=w.deadline)
         try:
-            interp.run_main(source, filename, search_dirs)
+            interp.run_main(source, filename, [*search_dirs, *w.py_path()])
             return interp.stdout, 0
         except PyError as exc:
             return interp.stdout + format_error(exc), 1
