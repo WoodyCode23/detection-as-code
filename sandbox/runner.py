@@ -106,7 +106,12 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     team = None
     if team_cfg:  # H11: an auditor and a boss review every finish
         from .audit import Team
-        team = supervisor = Team(team_cfg, prompt, world, backend,
+        aud = backend
+        if team_cfg.get("auditor_model"):  # a fixed, stronger auditor over the worker's model
+            if worker_backend is None:
+                raise RuntimeError(f"condition {job.condition} needs an auditor model but this worker cannot build one")
+            aud = worker_backend(team_cfg["auditor_model"])
+        team = supervisor = Team(team_cfg, prompt, world, aud,
                                  {k: v for k, v in sampling.items() if k != "seed"} | {"seed": job.seed + 104729})
     rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens, defender=defender,
                     delegate=delegate, supervisor=supervisor)
