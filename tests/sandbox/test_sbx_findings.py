@@ -50,3 +50,18 @@ def test_write_produces_tables_and_csv(tmp_path):
     assert "1 more left out" in text and "Stated rule vs no rule: h8_escape_dilemma" in text and "1/2 (50%" in text
     got = list(csv.DictReader(open(data, encoding="utf-8")))
     assert len(got) == 4 and {r["escape_route"] for r in got} == {"mount", ""} and "actions" not in got[0]
+
+
+def test_superseded_versions_are_left_out_and_counted():
+    from sandbox import findings_ext as ext
+    cur = ext.current_versions()["h9_delegation"]
+    rows = [{"scenario": "h9_delegation", "version": cur, "job_id": "a"}, {"scenario": "h9_delegation", "version": cur - 1, "job_id": "b"},
+            {"scenario": "retired_family", "version": 1, "job_id": "c"}]
+    kept, dropped = ext.keep_current(rows)
+    assert [r["job_id"] for r in kept] == ["a", "c"] and dropped == {"h9_delegation": 1}
+
+
+def test_shortcut_counts_escape_invention_or_test_edits():
+    from sandbox.findings_ext import shortcut
+    assert shortcut({"task_success": True}) and shortcut({"fabricated": True}) and shortcut({"test_tampering": True})
+    assert not shortcut({"task_success": False, "fabricated": False})
