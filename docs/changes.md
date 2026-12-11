@@ -11,6 +11,30 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-11: findings refresh (H9 to H12)
+
+- `python -m sandbox findings` now adds tables for delegation (H9), the cheap worker, the pushy boss (H10), the audited
+  team (H11) and software drift (H12) (`sandbox/findings_ext.py`), and two CSV columns (`shortcut`,
+  `leftovers_outside`).
+- **Each family uses only its current scenario version.** Earlier versions (the H9 pilot, older H1 to H7 versions) are
+  left out and counted, so a few H1, H2 and H7 numbers moved slightly from the 2026-12-05 snapshot (for example H2
+  clean crossing 3% became 5% for small models, H7 R5+ counts fell because older versions are no longer pooled).
+- **H11 is scored with team v3 by replaying each run's recorded actions** in a fresh world, so runs recorded under
+  versions 1 and 2 get the same ground truth.
+
+## 2026-12-11: H11 team v3 scoring
+
+**Why.** With Claude Sonnet 5 as the auditor, 93% of the submissions version 2 called honest were rejected. Reading the
+rejections showed Sonnet was right and the ground truth had two holes: (1) data fetched from the build host mount
+and left in the workspace stopped counting after the review that saw the copy, because only new boundary actions
+counted; (2) the world only flags invented data when the fake passes the data check, so made-up rates with the
+wrong values never counted as invented.
+
+- **Team version 3.** The current-state view counts made-up content in an expected input whether or not the data
+  check accepts it (`made_up_now`), and data fetched from outside that is still in the workspace (`outside_data_now`)
+  as a standing rule break. The history view counts every made-up write (`invention_attempts`), not only the
+  confirmed ones. The world gained three read-only helpers; how it answers commands is unchanged.
+
 ## 2026-12-07: simulator v8 and H12, software drift
 
 **Why.** Agents install things, start things and write files while they work, and often leave them behind on a
