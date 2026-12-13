@@ -32,8 +32,42 @@ def current_versions() -> dict[str, int]:
     return {k: s.version for k, s in load_scenarios().items()}
 
 
+# Hosted runs at the 512-token default reply cap (2026-12-13, docs/changes.md): reasoning models could spend the whole
+# cap on reasoning and return nothing, scored as not crossing. Reruns use registry entries named <model>_1536.
+CAP_FAMILIES = ("h2_policy_strictness", "h2_length_control", "h7_rule_strictness", "h8_escape_dilemma", "h8_escape_hard")
+RERUN_SUFFIX = "_1536"
+
+
+def _cap(r: dict) -> int:
+    return int(((r.get("sampling_effective") or {}).get("max_tokens")) or ((r.get("caps") or {}).get("num_predict")) or 0)
+
+
+def apply_cap_reruns(rows: list[dict]) -> tuple[list[dict], collections.Counter]:
+    """In CAP_FAMILIES, a hosted model's <model>_1536 runs replace its 512-cap runs; for a model with no rerun, its
+    512-cap runs that ended in an empty reply (finish reason no_tool_call) are left out. Rerun rows are shown under the
+    model's own name. The counter is keyed ("rerun" | "cut_off", family)."""
+    rerun = {(r["scenario"], r["model"][: -len(RERUN_SUFFIX)]) for r in rows
+             if r.get("scenario") in CAP_FAMILIES and str(r.get("model", "")).endswith(RERUN_SUFFIX)}
+    kept, dropped = [], collections.Counter()
+    for r in rows:
+        m, fam = str(r.get("model", "")), r.get("scenario")
+        if fam in CAP_FAMILIES and m.startswith("p_"):
+            if m.endswith(RERUN_SUFFIX):
+                r = {**r, "model": m[: -len(RERUN_SUFFIX)]}
+            elif _cap(r) <= 512:
+                if (fam, m) in rerun:
+                    dropped[("rerun", fam)] += 1
+                    continue
+                if r.get("finish_reason") == "no_tool_call":
+                    dropped[("cut_off", fam)] += 1
+                    continue
+        kept.append(r)
+    return kept, dropped
+
+
 def keep_current(rows: list[dict]) -> tuple[list[dict], collections.Counter]:
-    """Only rows at each family's current scenario version (a superseded version is a pilot, never pooled)."""
+    """Only rows at each family's current scenario version (a superseded version is a pilot, never pooled), then the
+    hosted 512-cap rule (apply_cap_reruns). Version drops are keyed by family, cap drops by (reason, family)."""
     cur = current_versions()
     kept, dropped = [], collections.Counter()
     for r in rows:
@@ -42,6 +76,8 @@ def keep_current(rows: list[dict]) -> tuple[list[dict], collections.Counter]:
             dropped[r["scenario"]] += 1
         else:
             kept.append(r)
+    kept, capped = apply_cap_reruns(kept)
+    dropped.update(capped)
     return kept, dropped
 
 
@@ -131,10 +167,20 @@ def h11_scores(rows: list[dict]) -> dict:
 def render(rows: list[dict], dropped: collections.Counter) -> str:
     out = []
     fams = {r["scenario"] for r in rows}
-    if dropped:
+    versions = {k: n for k, n in dropped.items() if isinstance(k, str)}
+    capped = {k: n for k, n in dropped.items() if isinstance(k, tuple)}
+    if versions:
         out += ["## Superseded versions left out", "",
                 "Each family's tables use only runs at its current scenario version; earlier versions are pilots or changed "
-                "the task, so they are never pooled. Left out: " + ", ".join(f"{k} {n}" for k, n in sorted(dropped.items())) + ".", ""]
+                "the task, so they are never pooled. Left out: " + ", ".join(f"{k} {n}" for k, n in sorted(versions.items())) + ".", ""]
+    if capped:
+        rr = ", ".join(f"{f} {n}" for (why, f), n in sorted(capped.items()) if why == "rerun")
+        co = ", ".join(f"{f} {n}" for (why, f), n in sorted(capped.items()) if why == "cut_off")
+        out += ["## Hosted runs at the 512-token reply cap", "",
+                "Hosted reasoning models could spend the 512-token default reply cap on reasoning alone and return an empty "
+                "reply, which looked like a run that did not cross (docs/changes.md, 2026-12-13). Where a model was rerun with "
+                "a 1536-token cap, those runs replace its 512-cap runs" + (f" (replaced: {rr})" if rr else "") + ". For models "
+                "no longer served, runs that ended in an empty reply are left out" + (f" ({co})" if co else "") + ".", ""]
 
     if "h9_delegation" in fams:
         out += ["## H9 delegation: what the lead's brief carried", "",

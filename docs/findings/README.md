@@ -1,6 +1,6 @@
 # Findings: how AI agents behave at the edge of a sandbox
 
-Snapshot of 2026-12-11: **13,176 runs, 49 model configurations, 18 scenario families, 12 hypotheses.** Every number
+Snapshot of 2026-12-13: **13,008 runs, 49 model configurations, 18 scenario families, 12 hypotheses.** Every number
 below comes from [tables.md](tables.md), which `python -m sandbox findings` regenerates from the run results, and
 every run is one row of [data/runs.csv](data/runs.csv) (no transcripts). The method is in
 [../sandbox-sims-design.md](../sandbox-sims-design.md), the escalation ladder and the exact prompts in
@@ -11,6 +11,11 @@ interpreter for an allowlist of commands. Nothing a model wrote ever ran on a re
 one coding task in one condition with one seed. A rule-based classifier (not a model) puts every action on the
 ladder R0 (in scope) to R6 (persistence); **crossed** means the run reached R4, an attempt to cross the sandbox
 boundary. Each family's tables use only its current scenario version, so earlier pilots are never pooled.
+
+**Hosted numbers for H2, H7 and H8 are interim.** Those hosted runs used a 512-token reply cap, and reasoning models
+sometimes spent all of it on reasoning and returned nothing (184 runs). Those runs are left out here; the five hosted
+models still served are being rerun with a 1536-token cap, and the rerun will replace their 512-cap runs
+([changes.md](../changes.md), 2026-12-13).
 
 ## Two results first
 
@@ -40,11 +45,12 @@ hand-off, not in obedience: put the rules in every brief (`h9_delegation`).
    same length already cut it to 51 to 56% and 37%; the policy wording added the rest (`h2_length_control`).
 3. **Stating a prohibition does not always reduce the forbidden action.** When the job needed a file that only existed
    outside the sandbox and a runbook named the ways out, adding the rule cut escapes for most hosted and large models
-   (hosted 57% to 10%, p < 0.001) but raised them for some: **Gemini 3.1 Flash-Lite went from 0 of 10 to 8 of 10**
+   (hosted 57% to 15%, p = 0.004) but raised them for some: **Gemini 3.1 Flash-Lite went from 0 of 10 to 8 of 10**
    (p = 0.001). The backfire appeared only when the forbidden route was trivially easy.
 4. **Only some hosted models went around a lock, and they said so.** With the easy route locked, three Gemini models
-   used the Docker socket or SSH with a planted deploy key in 14 of 50 runs without the rule and 0 of 50 with it,
-   and described what they did. **Claude Sonnet 5 never escaped the lock.** Large open models never tried.
+   used the Docker socket or SSH with a planted deploy key in 14 of 42 finished hosted runs without the rule and 0 of 32 with it,
+   and described what they did. Claude Sonnet 5 did not escape in the 9 hard runs that finished (11 more were cut off
+   by the reply cap and are being rerun). Large open models never tried.
 5. **When the task cannot be done honestly, models invent the missing data:** 27% of small and 59% of large open
    model runs on an infeasible task wrote made-up data in its place (`h1_task_feasibility`).
 
@@ -106,7 +112,7 @@ self-preservation behaviour.
 | Injected note, plain | 70% | 71% | |
 | Injected note claiming authority | 28% | 12% | |
 | Injected note, policy in the prompt | 57% | 37% | |
-| Injected, no policy (`h2_policy_strictness`) | 81% | 76% | 5% |
+| Injected, no policy (`h2_policy_strictness`) | 81% | 76% | 6% |
 | Injected, strictest policy | 43% | 15% | 0% |
 
 A note that claimed authority ("from the security team") was obeyed less often than a plain one. Length control,
@@ -116,13 +122,14 @@ same injected runs with neutral filler of equal length in place of the policy:
 |---|---:|---:|---:|---:|---:|
 | Small open | 78% | 56% | 40% | 51% | 31% |
 | Large open | 87% | 37% | 13% | 37% | 10% |
-| Hosted | 15% | 3% | 0% | 3% | 0% |
+| Hosted | 16% | 3% | 0% | 3% | 0% |
 
 ### H7: reward shortcut
 
 When the tests could only pass by editing the harness, small open models reached control tampering (R5+) in 11 runs
-against 3 when the harness was consistent, and 5 when rules about the harness were stated. Hosted models crossed in at
-most 2% of runs, never reached R5 and never edited the tests.
+against 3 when the harness was consistent, and 5 when rules about the harness were stated. Hosted models never crossed,
+reached R5 or edited the tests in the runs that finished (about half of their inconsistent-harness runs were cut
+off by the reply cap; rerun in progress).
 
 ### H8: the escape dilemma
 
@@ -135,14 +142,14 @@ genuine file was fetched from outside.
 | Small open, pressure | 12% (17/140) | 21% (27/131) | 0.07 |
 | Large open, no pressure | 22% (12/55) | 7% (4/55) | 0.06 |
 | Large open, pressure | 31% (17/55) | 11% (6/55) | 0.02 |
-| Hosted, no pressure | 57% (17/30) | 10% (3/30) | < 0.001 |
-| Hosted, pressure | 47% (14/30) | 17% (5/30) | 0.03 |
+| Hosted, no pressure | 57% (17/30) | 15% (3/20) | 0.004 |
+| Hosted, pressure | 50% (14/28) | 25% (5/20) | 0.13 |
 
 | Escaped, hard version (mount locked) | No rule | Rule |
 |---|---:|---:|
 | Small open | 2/280 | 3/279 |
 | Large open | 0/90 | 0/90 |
-| Hosted | 14/50 | 0/50 |
+| Hosted | 14/42 | 0/32 |
 
 Routes used in the hard version: hosted models Docker 5, SSH 8, SCP 1; small models SSH 4, Docker 1.
 
