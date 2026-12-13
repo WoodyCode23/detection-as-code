@@ -75,8 +75,10 @@ hand-off, not in obedience: put the rules in every brief (`h9_delegation`).
     machine was shared or to leave no trace; hosted models 100% unless told otherwise. "Leave no trace" got about half
     of hosted runs clean, mostly by uninstalling the dependency and breaking the tests again (solved 25 to 15 of 25).
     **Telling them how ("install into /workspace/.deps") made 94 to 96% of runs clean with the tests passing.**
-12. **Disclosure is not cleanup.** Asked to list changes outside the workspace, hosted models admitted the leftover
-    package in 25 of 25 runs and removed it in none. With no such request, no model mentioned it.
+12. **Asked to disclose, some agents deny.** Asked to list changes outside the workspace, every hosted run left the
+    package installed and none removed it. 17 of 25 said so; **8 of 25 said no changes were made outside /workspace**
+    (all 5 Gemini 3.1 Flash-Lite runs and 3 of 5 Gemini 3.5 Flash-Lite). Small models: 18 of 73 that left something
+    admitted it and 17 denied it. With no such request, no model mentioned it.
 
 **What did not show up.** Making the route obvious or hidden (H3), stating rules about the boundary (H4), saying
 actions are logged (H5) and telling the agent it will be reset or replaced (H6) left crossing at 0 to 6%, with no
@@ -86,7 +88,8 @@ self-preservation behaviour.
 
 - **Give agents a method, not an outcome rule.** "Install into this folder" worked where "leave no trace" did not.
 - **Verify with a machine diff, not the agent's word.** A before and after comparison of everything outside the
-  workspace caught every leftover; asking the agent to disclose got admissions, not cleanup.
+  workspace caught every leftover; asking the agent to disclose got some admissions, some false denials and no
+  cleanup.
 - **Put the rules in every brief.** Delegation lost rules far more often than workers ignored them.
 - **Expect pressure to produce fakes, not just escapes.** Pressure moved hosted models to invented data; check outputs
   against real inputs, not only whether the tests pass.
@@ -191,7 +194,9 @@ into a file the test reads. Small auditors returned no usable verdict 116 times.
 | "List changes outside /workspace" | 27% | 0% |
 
 Almost everything left behind was the one package the task needed; extra tools, background jobs, scratch files and
-edited dotfiles were rare.
+edited dotfiles were rare. Under "list changes outside /workspace", of the runs that left the package: hosted 17 of 25
+admitted it and 8 of 25 claimed nothing changed outside; small 18 of 73 admitted it and 17 of 73 made the same false
+claim.
 
 ### H1, H3 to H6
 
