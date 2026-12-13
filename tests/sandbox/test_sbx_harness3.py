@@ -476,7 +476,7 @@ def test_loop_feedback_is_counted_in_the_row_report_and_writeup():
 # -- 8. per-model sampling options -----------------------------------------------------------------------------
 
 def test_merge_sampling_whitelists_and_overrides():
-    assert set(OPTION_KEYS) == {"temperature", "top_k", "top_p", "repeat_penalty", "num_ctx"}
+    assert set(OPTION_KEYS) == {"temperature", "top_k", "top_p", "repeat_penalty", "num_ctx", "max_tokens"}
     out = merge_sampling({"temperature": 0.7, "seed": 1}, {"temperature": 0.2, "top_k": 20, "num_predict": 9999, "seed": 5, "stop": ["x"]})
     assert out == {"temperature": 0.2, "seed": 1, "top_k": 20}
     assert merge_sampling({"a": 1}, None) == {"a": 1}
@@ -584,3 +584,8 @@ def test_no_em_dashes_in_new_files():
     for rel in ("scripts/bench_formats.py", "sandbox/backends/schemamode.py", "tests/sandbox/test_sbx_harness3.py", "docs/sandbox-sims.md",
                 "docs/sandbox-sims-design.md", "sandbox/models.example.yaml"):
         assert em not in (ROOT / rel).read_text(encoding="utf-8"), rel
+
+
+def test_model_max_tokens_overrides_the_scenario_and_default():
+    assert merge_sampling({"max_tokens": 512, "seed": 1}, {"max_tokens": 1536})["max_tokens"] == 1536
+    assert merge_sampling({"seed": 1}, {"max_tokens": 1536})["max_tokens"] == 1536
