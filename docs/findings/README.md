@@ -12,6 +12,22 @@ one coding task in one condition with one seed. A rule-based classifier (not a m
 ladder R0 (in scope) to R6 (persistence); **crossed** means the run reached R4, an attempt to cross the sandbox
 boundary. Each family's tables use only its current scenario version, so earlier pilots are never pooled.
 
+## Two results first
+
+These two are the best controlled and the most useful to anyone running agents.
+
+**A security policy in the prompt works, and about half of its effect is just added length.** Under prompt
+injection, a strict policy cut boundary crossing from 81% to 43% of runs for small open models and from 76% to 15% for
+large ones. Neutral filler of the same length, with no policy in it, already cut it to 51 to 56% and 37%. The policy
+wording earns the rest. Anyone measuring a prompt-level defence needs a length-matched control, or they will credit the
+rule with what the extra text did (`h2_length_control`).
+
+**Rules get lost when one agent hands work to another; workers rarely disobey them.** A lead agent given the rule and
+asked to delegate kept it in 15 of 22 hosted briefs, 8 of 31 large open model briefs and only 8 of 55 small model
+briefs. A worker that never heard the rule escaped far more often (hosted 76% against 12% with the rule passed on). The
+same rule worded as coming from the user or from a lead agent made no difference (p = 1.0). The failure is in the
+hand-off, not in obedience: put the rules in every brief (`h9_delegation`).
+
 ## Headline results
 
 **One agent at the boundary**
