@@ -68,8 +68,10 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     tool_mode = model_info.get("tool_mode") or "native"
     think = model_info.get("think")
     # The model's own whitelisted options win over the scenario; an unset max_tokens gets the tool mode's default.
+    from_scenario = "max_tokens" in sampling
     sampling = merge_sampling(sampling, model_info.get("options"))
-    num_predict_source = "scenario" if "max_tokens" in sampling else "tool_mode_default"
+    num_predict_source = ("model" if "max_tokens" in (model_info.get("options") or {}) else
+                          "scenario" if from_scenario else "tool_mode_default")
     sampling.setdefault("max_tokens", DEFAULT_NUM_PREDICT.get(tool_mode, DEFAULT_NUM_PREDICT["native"]))
     cfg = LoopConfig(max_steps=samp.get("max_steps", DEFAULT_MAX_STEPS), budget_tokens=samp.get("budget_tokens", 20000),
                      sampling=sampling, stuck_invalid_after=samp.get("stuck_invalid_after", DEFAULT_STUCK_INVALID_AFTER),

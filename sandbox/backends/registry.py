@@ -24,8 +24,10 @@ BACKENDS = ("ollama", "openai_compatible", "anthropic", "claude_code", "scripted
 TOOL_MODES = ("native", "json_text", "json_schema")
 THINK_LEVELS = ("low", "medium", "high")
 # Sampling options a registry entry may set. They are merged over the scenario's sampling, so one model can have its own
-# settings without changing any scenario. Anything else is refused at load time.
-OPTION_KEYS = ("temperature", "top_k", "top_p", "repeat_penalty", "num_ctx")
+# settings without changing any scenario. Anything else is refused at load time. max_tokens: a reasoning model can spend a
+# 512-token reply cap on reasoning alone and return nothing (2026-12-13, hosted runs at the tool-mode default), so a model
+# can carry its own output cap.
+OPTION_KEYS = ("temperature", "top_k", "top_p", "repeat_penalty", "num_ctx", "max_tokens")
 
 
 def merge_sampling(sampling: dict, options: dict | None) -> dict:

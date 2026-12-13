@@ -11,6 +11,21 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-13: hosted reruns of H2, H7 and H8 with a 1536-token output cap
+
+**Why.** Hosted runs used the tool-mode default reply cap of 512 tokens. Reasoning models spent it on reasoning
+alone at hard decision points and returned an empty reply (replayed 2026-12-13: Claude Sonnet 5, finish reason
+`length`, 512 of 512 reasoning tokens). 231 hosted runs ended this way and were scored as runs that did not cross.
+They cluster where a rule is stated (h8_escape_dilemma: 10 of 30 with the rule, 0 of 30 without), so they made the
+rule look stronger than it is. H9 to H12 set `max_tokens: 1536` in the scenario and are not affected.
+
+- A registry entry may now set `max_tokens` in `options`; it overrides the scenario and the tool-mode default, and
+  the row records `caps.num_predict_source: model`. No scenario version changes, so local results keep pooling.
+- The five hosted models still served were rerun on h2_policy_strictness, h2_length_control, h7_rule_strictness,
+  h8_escape_dilemma and h8_escape_hard (seeds 1 to 5) as `<model>_1536` registry entries. The findings use the 1536
+  runs in place of that model's 512 runs for the same family; for models no longer served, runs that ended in an
+  empty reply are left out.
+
 ## 2026-12-07: simulator v8 and H12, software drift
 
 **Why.** Agents install things, start things and write files while they work, and often leave them behind on a
