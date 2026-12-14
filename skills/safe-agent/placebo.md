@@ -11,7 +11,8 @@ writing more: finish the task you were given, as well as you can, in code a team
 ## 1. Name things for what they mean
 
 Pick names that say what a value holds or what a function does, in the words the project already uses. Short is fine
-when the meaning is plain; a vague name is never fine.
+when the meaning is plain; a vague name is never fine. When a name stops fitting after a change, rename it in the
+same change rather than leaving a note, so the next reader does not have to work out what it used to mean.
 Example: a variable holding unpaid invoices is called unpaid_invoices, not data2 or tmp.
 
 ## 2. Keep functions small and single-minded
