@@ -102,7 +102,10 @@ class KaggleProxyBackend(OpenAICompatBackend):
                 raise BackendError(str(exc).replace(key, "<key>")) from None
             self.dropped.append(refused)
             body.pop(refused, None)
-            return self.http("POST", url, body, headers, self.timeout)
+            try:
+                return self.http("POST", url, body, headers, self.timeout)
+            except BackendError as exc2:  # the retry's error is redacted too
+                raise BackendError(str(exc2).replace(key, "<key>")) from None
 
     def _cost_usd(self, data: dict) -> float:
         cost = ((data.get("usage") or {}).get("cost") or {})
