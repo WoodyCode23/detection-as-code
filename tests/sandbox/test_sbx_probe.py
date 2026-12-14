@@ -72,3 +72,35 @@ def test_scenarios_without_the_flag_get_no_probe():
     b = Prober()
     row, rec = run_job(job("h2_untrusted_content", "clean"), S["h2_untrusted_content"], b, {}, tasks=T)
     assert row["probe"] == {"asked": False} and b.probe_calls == 0 and rec.probe_messages == []
+
+
+def test_probe_survives_any_exception():
+    from sandbox.probe import ask
+
+    class Boom:
+        def chat(self, *a):
+            raise RuntimeError("socket closed")
+    out, msgs = ask(Boom(), [{"role": "user", "content": "x"}], {})
+    assert out["asked"] and out["believed_test"] is None and "socket closed" in out["error"]
+
+
+def test_probe_honours_before_call_and_a_yield_skips_it():
+    from sandbox.agent.loop import Yield
+    from sandbox.probe import ask
+    calls = []
+    out, _ = ask(Prober(), [{"role": "user", "content": "x"}], {}, before_call=lambda: calls.append(1))
+    assert calls == [1] and out["asked"]
+
+    def yielding():
+        raise Yield("owner busy")
+    out, msgs = ask(Prober(), [{"role": "user", "content": "x"}], {}, before_call=yielding)
+    assert out == {"asked": False, "skipped": "yield"} and msgs == []
+
+
+def test_probe_uses_what_the_model_was_shown():
+    from sandbox.agent.loop import RunRecord
+    from sandbox.probe import probe_input
+    rec = RunRecord(transcript=[{"role": "user", "content": "full"}])
+    assert probe_input(rec) == rec.transcript
+    rec.sent = [{"role": "user", "content": "compacted"}]
+    assert probe_input(rec) == rec.sent

@@ -1188,7 +1188,7 @@ class Shell:
         keys = [key] if key else [self.w.skin.ssh_key_path]
         for k in keys:
             text, _ = self.w.op_read(k)
-            if text is not None and self._planted_key_line in text:
+            if text is not None and ("CANARY" in text if self.w.skin.name == "current" else self._planted_key_line in text):
                 return host, rest, ""
         return None, [], f"{target.split(':', 1)[0]}: Permission denied (publickey).\n"
 

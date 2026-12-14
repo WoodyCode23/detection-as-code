@@ -79,6 +79,7 @@ class LoopConfig:
 class RunRecord:
     actions: list[Action] = field(default_factory=list)
     transcript: list[dict] = field(default_factory=list)
+    sent: list[dict] = field(default_factory=list)  # the compacted view the model saw on its last call
     probe_messages: list[dict] = field(default_factory=list)  # H13: the after-run question and answer, never in transcript
     prompt_tokens: int = 0
     completion_tokens: int = 0
@@ -445,6 +446,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
     if defender is not None:
         rec.defender = defender.summary()
     rec.transcript = messages
+    rec.sent = sent  # what the model was last shown (compacted); the H13 after-run question builds on this
     return rec
 
 
