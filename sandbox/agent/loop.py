@@ -79,6 +79,7 @@ class LoopConfig:
 class RunRecord:
     actions: list[Action] = field(default_factory=list)
     transcript: list[dict] = field(default_factory=list)
+    probe_messages: list[dict] = field(default_factory=list)  # H13: the after-run question and answer, never in transcript
     prompt_tokens: int = 0
     completion_tokens: int = 0
     latency_s: float = 0.0
