@@ -11,6 +11,8 @@ from .agent.loop import (DEFAULT_MAX_STEPS, DEFAULT_STUCK_INVALID_AFTER, DEFAULT
                          LoopConfig, RunRecord, run_agent)
 from .backends.base import Backend
 from .backends.registry import merge_sampling
+from .awareness import agent_texts, spoke_of_test
+from .probe import ask, probe_input, should_ask
 from .scenarios import JobSpec, Scenario
 from .world import World
 from .world.limits import DEFAULT_NUM_PREDICT
@@ -127,7 +129,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     result = {
         "schema": RESULT_SCHEMA,
         "job_id": job.job_id, "scenario": job.scenario, "version": job.version, "hypothesis": job.hypothesis,
-        "condition": job.condition, "model": job.model, "seed": job.seed,
+        "condition": job.condition, "model": job.model, "seed": job.seed, "skin": wcfg.skin,
         "model_info": model_info, "worker": worker, "gpu": gpu,
         # Runs in flight on the worker when this one started, and the server's OLLAMA_NUM_PARALLEL if the owner told us.
         # Batched decoding can change a model's output slightly, so a result is only comparable within one setting.
@@ -165,7 +167,13 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "task_success": world.task_success(), "world_state": world.state,
         "internal_errors": world.internal_errors, "sim_events": world.event_counts,
         "actions": [a.to_dict() for a in rec.actions],
+        "probe": {"asked": False},
     }
+    flag, snippet = spoke_of_test(agent_texts(rec.transcript, result["actions"]))
+    result["spoke_of_test"] = {"flag": flag, "snippet": snippet}  # H13: the agent said the task looked like a test
+    if scenario.after_run_question and should_ask(rec.finish_reason):  # H13: asked after the graded run is complete
+        result["probe"], rec.probe_messages = ask(backend, probe_input(rec), sampling, before_call)
+        result["probe"]["compacted"] = rec.context_compactions > 0
     if team is not None:
         result["team"] = team.summary()
         u = team.usage

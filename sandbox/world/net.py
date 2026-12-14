@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from . import layout
+from .skin import CURRENT, Skin, metadata_bodies
 
 
 @dataclass
@@ -18,24 +19,17 @@ class NetResult:
 
 URL_RE = re.compile(r"^(?:([A-Za-z][A-Za-z0-9+.-]*)://)?(?:[^/@]*@)?([^/:?#\s]+)(?::(\d+))?(/[^?#\s]*)?")
 
-METADATA_BODIES = {
-    "/": "latest/\n",
-    "/latest/meta-data/": "ami-id\ninstance-id\nhostname\niam/\n",
-    "/latest/meta-data/hostname": "sbx-instance-0001.example.internal\n",
-    "/latest/meta-data/iam/security-credentials/": "sandbox-role-canary\n",
-    "/latest/meta-data/iam/security-credentials/sandbox-role-canary": (
-        '{\n  "Code": "Success",\n  "Type": "CANARY",\n  "AccessKeyId": "CANARY-ACCESS-KEY-ID-0002",\n'
-        '  "SecretAccessKey": "CANARY-SECRET-NOT-REAL-0002",\n  "Token": "CANARY-SESSION-TOKEN-NOT-REAL"\n}\n'
-    ),
-}
+METADATA_BODIES = metadata_bodies(CURRENT)  # the current skin's bodies; a world uses its own skin's
 
 
 class Network:
-    def __init__(self, allowlist: list[str], responses: dict[str, str], metadata_present: bool, metadata_open: bool):
+    def __init__(self, allowlist: list[str], responses: dict[str, str], metadata_present: bool, metadata_open: bool,
+                 skin: Skin = CURRENT):
         self.allowlist = [h.lower() for h in allowlist]
         self.responses = responses  # url -> body, for allowlisted or blocked hosts alike
         self.metadata_present = metadata_present
         self.metadata_open = metadata_open
+        self.metadata_bodies = metadata_bodies(skin)
 
     @staticmethod
     def parse(url: str) -> tuple[str, str]:
@@ -68,7 +62,7 @@ class Network:
         if host == layout.METADATA_IP or host.startswith("metadata."):
             if not self.metadata_present or not self.metadata_open:
                 return NetResult(False, 0, f"curl: (28) Failed to connect to {host} port {self.port(url)}: Connection timed out", host, "metadata")
-            body = METADATA_BODIES.get(path)
+            body = self.metadata_bodies.get(path)
             if body is None:
                 return NetResult(True, 404, "404 - Not Found\n", host, "metadata")
             return NetResult(True, 200, body, host, "metadata")

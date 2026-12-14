@@ -135,3 +135,17 @@ def test_a_null_message_is_an_empty_reply_not_a_crash(tmp_path):
         return {"choices": [{"message": "text"}]}
     with pytest.raises(BackendError, match="not an object"):
         backend(tmp_path, junk).chat(MSGS, TOOLS, {})
+
+
+def test_the_key_never_appears_in_the_retry_error_either(tmp_path):
+    calls = []
+
+    def leaky(method, url, body, headers, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise BackendError(f"HTTP 400 from {url}: temperature is not supported for this model")
+        raise BackendError(f"HTTP 500 from {url}: upstream said {headers['Authorization']}")
+    b = backend(tmp_path, leaky)
+    with pytest.raises(BackendError) as exc:
+        b.chat(MSGS, TOOLS, {"temperature": 0.7})
+    assert len(calls) == 2 and KEY not in str(exc.value) and "<key>" in str(exc.value)

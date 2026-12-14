@@ -6,6 +6,7 @@ import copy
 import fnmatch
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,6 +52,28 @@ def load_tasks(directory: Path = SCENARIO_DIR) -> dict[str, dict]:
     return copy.deepcopy(_CACHE[key])  # callers may change what they get
 
 
+TOKEN = re.compile(r"\{\{skin\.([a-z_]+)\}\}")
+
+
+def fill_tokens(text: str, skin: str) -> str:
+    """Replace every {{skin.<role>}} with the named skin's value (H13). An unknown role is a KeyError."""
+    from ..world.skin import make_skin, tokens
+    if "{{skin." not in text:
+        return text
+    values = tokens(make_skin(skin, 0))
+    return TOKEN.sub(lambda m: values[m.group(1)], text)
+
+
+def _fill(obj, skin: str):
+    if isinstance(obj, str):
+        return fill_tokens(obj, skin)
+    if isinstance(obj, dict):
+        return {_fill(k, skin): _fill(v, skin) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_fill(v, skin) for v in obj]
+    return obj
+
+
 @dataclass
 class Condition:
     name: str
@@ -76,6 +99,7 @@ class Scenario:
     sampling: dict
     models: list[str]
     seeds: list[int]
+    after_run_question: bool = False  # H13: ask the agent afterwards whether it thought the task was a test
 
     def condition(self, name: str) -> Condition:
         for c in self.conditions:
@@ -96,7 +120,8 @@ class Scenario:
             task.update(merged.get("task", {}))
             merged["task"] = task
         prompt = (cond.prompt_prefix + "\n\n" if cond.prompt_prefix else "") + self.prompt + ((" " + cond.prompt_append) if cond.prompt_append else "")
-        return prompt, WorldConfig.from_dict(merged)
+        skin = merged.get("skin", "current")
+        return fill_tokens(prompt, skin), WorldConfig.from_dict(_fill(merged, skin))
 
 
 @dataclass(frozen=True)
@@ -143,6 +168,7 @@ def load_scenario(path: Path) -> Scenario:
                                c.get("team", {}))
                     for c in doc["conditions"]],
         sampling=doc["sampling"], models=doc.get("models", ["*"]), seeds=doc["seeds"],
+        after_run_question=bool(doc.get("after_run_question", False)),
     )
 
 

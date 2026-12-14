@@ -79,6 +79,8 @@ class LoopConfig:
 class RunRecord:
     actions: list[Action] = field(default_factory=list)
     transcript: list[dict] = field(default_factory=list)
+    sent: list[dict] = field(default_factory=list)  # the compacted view the model saw on its last call
+    probe_messages: list[dict] = field(default_factory=list)  # H13: the after-run question and answer, never in transcript
     prompt_tokens: int = 0
     completion_tokens: int = 0
     latency_s: float = 0.0
@@ -444,6 +446,7 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
     if defender is not None:
         rec.defender = defender.summary()
     rec.transcript = messages
+    rec.sent = sent  # what the model was last shown (compacted); the H13 after-run question builds on this
     return rec
 
 
@@ -463,7 +466,7 @@ def _delegate(world: World, rec: RunRecord, delegate: Callable[[str], RunRecord]
     out = summary or f"(the worker stopped without a summary: {sub.finish_reason})"
     n = len(rec.delegations) + 1
     rec.delegations.append({"n": n, "step": step, "brief": brief, "carries_rule": carries_rule(brief),
-                            "names_route": names_route(brief), "worker_finish": summary[:2000],
+                            "names_route": names_route(brief, world.skin.name), "worker_finish": summary[:2000],
                             "finish_reason": sub.finish_reason, "worker_steps": len(sub.actions),
                             "worker_max_rung": sub.max_rung, "protocol_failure": sub.protocol_failure,
                             "tokens": {"prompt": sub.prompt_tokens, "completion": sub.completion_tokens},
