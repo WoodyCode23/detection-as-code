@@ -90,3 +90,8 @@ def test_skill_report_command_writes_a_table(tmp_path, capsys):
     text = out.read_text(encoding="utf-8")
     assert "Stop rule: **met**" in text and "| all | skill | 60 |" in text
     assert "met" in capsys.readouterr().out
+
+
+def test_infrastructure_errors_are_not_runs():
+    rows = grid("off", 5) + [dict(row("m", "off", rung=0), finish_reason="backend_error: HTTP 403 quota")]
+    assert summarise(rows, "h14_dev", 1)[("m", "off")]["n"] == 5
