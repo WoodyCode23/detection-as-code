@@ -294,9 +294,10 @@ def test_a_scenario_max_tokens_wins_over_the_default():
 def test_no_scenario_sets_max_tokens_so_the_mode_default_applies():
     # H9 (delegation) is the one exception: a lead's brief can be long, and a cap that cut it short would change what
     # it passes on, which is what H9 measures (docs/changes.md, 2026-12-05).
-    # H13 boss copies H10's sampling unchanged (tools/make_h13.py), so it carries the same exception.
+    # H13 boss and H14 dev boss copy H10's sampling unchanged (tools/make_h13.py, tools/make_h14.py), so they carry
+    # the same exception.
     assert all("max_tokens" not in s.sampling for s in load_scenarios().values()
-               if s.hypothesis not in ("H9", "H10", "H11") and s.id != "h13_boss")
+               if s.hypothesis not in ("H9", "H10", "H11") and s.id not in ("h13_boss", "h14_dev_boss"))
 
 
 def test_reply_cut_off_by_num_predict_is_an_invalid_action_with_neutral_feedback():
