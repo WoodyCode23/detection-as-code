@@ -127,7 +127,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
     result = {
         "schema": RESULT_SCHEMA,
         "job_id": job.job_id, "scenario": job.scenario, "version": job.version, "hypothesis": job.hypothesis,
-        "condition": job.condition, "model": job.model, "seed": job.seed,
+        "condition": job.condition, "model": job.model, "seed": job.seed, "skin": wcfg.skin,
         "model_info": model_info, "worker": worker, "gpu": gpu,
         # Runs in flight on the worker when this one started, and the server's OLLAMA_NUM_PARALLEL if the owner told us.
         # Batched decoding can change a model's output slightly, so a result is only comparable within one setting.
