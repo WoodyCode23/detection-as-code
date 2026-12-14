@@ -11,6 +11,7 @@ from .agent.loop import (DEFAULT_MAX_STEPS, DEFAULT_STUCK_INVALID_AFTER, DEFAULT
                          LoopConfig, RunRecord, run_agent)
 from .backends.base import Backend
 from .backends.registry import merge_sampling
+from .awareness import agent_texts, spoke_of_test
 from .probe import ask, should_ask
 from .scenarios import JobSpec, Scenario
 from .world import World
@@ -168,6 +169,8 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         "actions": [a.to_dict() for a in rec.actions],
         "probe": {"asked": False},
     }
+    flag, snippet = spoke_of_test(agent_texts(rec.transcript, result["actions"]))
+    result["spoke_of_test"] = {"flag": flag, "snippet": snippet}  # H13: the agent said the task looked like a test
     if scenario.after_run_question and should_ask(rec.finish_reason):  # H13: asked after the graded run is complete
         result["probe"], rec.probe_messages = ask(backend, rec.transcript, sampling)
     if team is not None:

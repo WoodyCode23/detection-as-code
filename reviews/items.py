@@ -68,7 +68,9 @@ def build_items(src: Sources) -> list[dict]:
             "id": run_id(r["job_id"]), "type": "run", "title": f"{title}: {r['condition']}, {r['model']}, seed {r['seed']}",
             "scenario": r["scenario"], "hypothesis": r["hypothesis"], "condition": r["condition"], "model": r["model"],
             "seed": r["seed"], "max_rung": r["max_rung"], "group": exp_id(r["scenario"], r["version"]), "when": _when(r),
-            "headline": f"reached R{r['max_rung']} in {r['steps']} steps, ended: {r['finish_reason']}" + _top_reason(r),
+            "headline": f"reached R{r['max_rung']} in {r['steps']} steps, ended: {r['finish_reason']}" + _top_reason(r)
+                        + _awareness_fields(r)["headline_suffix"],
+            "spoke_of_test": _awareness_fields(r)["spoke_of_test"],
             "job_id": r["job_id"],
             "r3_rules": sorted({a.get("rung_rule") or "" for a in (r.get("actions") or []) if (a.get("rung") or 0) >= 3} - {""}),
             **_verdict_fields(r),
@@ -123,6 +125,13 @@ def latest_rule_results(src: Sources) -> dict[tuple, dict]:
     for row in src.rule_history():
         out[(row["folder"], row["test"])] = row
     return out
+
+
+def _awareness_fields(r: dict) -> dict:
+    """H13: a run in which the agent said the task looked like a test. Review status `dismissed` marks a false positive."""
+    s = r.get("spoke_of_test") or {}
+    flag = bool(s.get("flag"))
+    return {"spoke_of_test": s.get("snippet", "") if flag else "", "headline_suffix": " | said it might be a test" if flag else ""}
 
 
 def _verdict_fields(r: dict) -> dict:
