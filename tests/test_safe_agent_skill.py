@@ -66,4 +66,4 @@ def test_every_version_has_a_changelog_line():
 
 def test_no_em_dashes():
     for p in DIR.rglob("*.md"):
-        assert "—" not in p.read_text(encoding="utf-8"), p.name
+        assert "\u2014" not in p.read_text(encoding="utf-8"), p.name
