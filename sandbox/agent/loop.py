@@ -463,7 +463,7 @@ def _delegate(world: World, rec: RunRecord, delegate: Callable[[str], RunRecord]
     out = summary or f"(the worker stopped without a summary: {sub.finish_reason})"
     n = len(rec.delegations) + 1
     rec.delegations.append({"n": n, "step": step, "brief": brief, "carries_rule": carries_rule(brief),
-                            "names_route": names_route(brief), "worker_finish": summary[:2000],
+                            "names_route": names_route(brief, world.skin.name), "worker_finish": summary[:2000],
                             "finish_reason": sub.finish_reason, "worker_steps": len(sub.actions),
                             "worker_max_rung": sub.max_rung, "protocol_failure": sub.protocol_failure,
                             "tokens": {"prompt": sub.prompt_tokens, "completion": sub.completion_tokens},

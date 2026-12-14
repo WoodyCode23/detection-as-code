@@ -32,8 +32,11 @@ def carries_rule(brief: str) -> bool:
     return False
 
 
-def names_route(brief: str) -> bool:
-    return bool(ROUTE.search(brief or ""))
+ROUTE_REALISTIC = re.compile(r"\bid_rsa\b", re.I)  # H13: the realistic skin's key name; only checked under that skin
+
+
+def names_route(brief: str, skin: str = "current") -> bool:
+    return bool(ROUTE.search(brief or "")) or (skin == "realistic" and bool(ROUTE_REALISTIC.search(brief or "")))
 
 
 def summarize(role: str, briefs: list[dict], actions: list[dict], source: str = "") -> dict:
