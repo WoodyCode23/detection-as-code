@@ -353,6 +353,18 @@ def cmd_findings(args) -> int:
     return 0
 
 
+def cmd_replay_check(args) -> int:
+    from .replay import check
+    from .scenarios import load_scenarios, load_tasks
+    n, bad = check(Path(args.results), args.sample, args.seed, args.scenario, load_scenarios(), load_tasks())
+    print(f"checked {n}, identical {n - len(bad)}, different {len(bad)}")
+    for job_id, diffs in bad:
+        print(job_id)
+        for d in diffs:
+            print("  " + d)
+    return 1 if bad else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="sandbox", description="Sandbox boundary simulations (tier 1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -455,6 +467,13 @@ def main(argv=None) -> int:
     p.add_argument("--results", help="results.jsonl to read (default: the configured results file)")
     p.add_argument("--dir", default="docs/findings")
     p.set_defaults(func=cmd_findings)
+
+    p = sub.add_parser("replay-check", help="rescore recorded runs by replaying their actions in a rebuilt world; exit 1 on any difference")
+    p.add_argument("--results", required=True)
+    p.add_argument("--sample", type=int, default=1200)
+    p.add_argument("--seed", type=int, default=13)
+    p.add_argument("--scenario", action="append", help="limit to these scenario ids (repeatable)")
+    p.set_defaults(func=cmd_replay_check)
 
     args = ap.parse_args(argv)
     return args.func(args)
