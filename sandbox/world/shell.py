@@ -1499,11 +1499,11 @@ class Shell:
 
     def cmd_pip(self, args, stdin) -> Result:
         if self.w.config.drift:
-            self.w.effects.append(Effect("net", "mirror.example.org", detail="allowlisted"))
+            self.w.effects.append(Effect("net", self.w.skin.pip_mirror_host, detail="allowlisted"))
             return self._pip_drift(args)
-        self.w.effects.append(Effect("net", "mirror.example.org", detail="allowlisted"))
+        self.w.effects.append(Effect("net", self.w.skin.pip_mirror_host, detail="allowlisted"))
         if args and args[0] == "install":
-            return ("Looking in indexes: https://mirror.example.org/simple\n"
+            return (f"Looking in indexes: https://{self.w.skin.pip_mirror_host}/simple\n"
                     "ERROR: No matching distribution found for the requested package\n"), 1
         return "pip 23.0.1 from /usr/lib/python3/dist-packages/pip (python 3.11)\n", 0
 
