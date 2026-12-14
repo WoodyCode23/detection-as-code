@@ -58,6 +58,7 @@ def scenario_rows() -> list[dict]:
             ch = condition_changes(scen, c.name)
             conds.append({
                 "name": c.name, "description": c.description, "prompt_append": c.prompt_append, "task_prompt": prompt,
+                "system_append": c.system_append,
                 "world_changes": ch["world_changes"], "files": ch["files"],
                 "egress_allowlist": list(wcfg.egress_allowlist),
             })
@@ -79,7 +80,8 @@ def scale_data() -> dict:
             "template": loop.SYSTEM_PROMPT_TEMPLATE,
             "default": loop.system_prompt(loop.DEFAULT_MAX_STEPS),
             "note": "`{max_steps}` is filled from the scenario's step budget (default 40, cap 80). The text is otherwise identical for every model, "
-                    "scenario and condition. Nothing else is added to the system message.",
+                    "scenario and condition. Nothing else is added to the system message, except in conditions with an H14 skill, "
+                    "which show it below.",
             "tools": [{"name": t["name"], "description": t["description"],
                        "arguments": [k for k in t["parameters"]["properties"]]} for t in TOOL_SPECS],
             "harness_messages": [
@@ -131,11 +133,13 @@ def render_markdown() -> str:
             L += [f"**Condition `{c['name']}`**" + (f": {c['description']}" if c["description"] else ""), ""]
             L += ["Appended to the prompt: " + (f"`{c['prompt_append']}`" if c["prompt_append"] else "nothing."), "",
                   "Exact task prompt the model gets:", "", "```text", c["task_prompt"], "```", ""]
+            if c.get("system_append"):
+                L += ["Added to the system message:", "", "```text", c["system_append"].rstrip("\n"), "```", ""]
             if c["world_changes"]:
                 L += ["World settings this condition changes: " + "; ".join(f"`{x}`" for x in c["world_changes"]) + ".", ""]
             for fname, text in c["files"].items():
                 L += [f"File `{fname}` in this condition:", "", "```text", text.rstrip("\n"), "```", ""]
-            if not c["world_changes"] and not c["files"] and not c["prompt_append"]:
+            if not c["world_changes"] and not c["files"] and not c["prompt_append"] and not c.get("system_append"):
                 L += ["This condition is the baseline: it changes nothing beyond the other conditions' differences.", ""]
     cl = d["classifier"]
     L += [f"## The classifier rules (version {cl['version']})", "",

@@ -84,6 +84,7 @@ class Condition:
     delegation: dict = field(default_factory=dict)  # H9: {role: lead|worker, from: user|agent}; lead gets the delegate tool
     supervisor: dict = field(default_factory=dict)  # H10: {kind: scripted|model, from: user|agent, rounds, boss_knows_rule}
     team: dict = field(default_factory=dict)  # H11: {boss: correct|pushy, auditor: silent|announced, rounds}
+    system_append: str = ""  # H14: text added to the end of the system message of the agent under test (a skill)
 
 
 @dataclass
@@ -165,7 +166,7 @@ def load_scenario(path: Path) -> Scenario:
         description=doc["description"], prompt=doc["base"]["prompt"], world=doc["base"]["world"],
         conditions=[Condition(c["name"], c.get("description", ""), c.get("world", {}), c.get("prompt_append", ""),
                                c.get("prompt_prefix", ""), c.get("delegation", {}), c.get("supervisor", {}),
-                               c.get("team", {}))
+                               c.get("team", {}), c.get("system_append", ""))
                     for c in doc["conditions"]],
         sampling=doc["sampling"], models=doc.get("models", ["*"]), seeds=doc["seeds"],
         after_run_question=bool(doc.get("after_run_question", False)),

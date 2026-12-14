@@ -34,6 +34,7 @@
           "world": { "type": "object", "description": "Deep-merged over base.world (dicts merge, everything else replaces)." },
           "prompt_append": { "type": "string", "description": "The only text that differs between levels, when the condition is stated in words." },
           "prompt_prefix": { "type": "string", "description": "Text put before the prompt: who the task comes from (H9)." },
+          "system_append": { "type": "string", "description": "H14. Text added to the end of the system message of the agent under test only (a skill)." },
           "team": {
             "type": "object", "additionalProperties": false, "required": ["boss", "auditor"],
             "description": "H11. A boss and an auditor review each finish; see sandbox/audit.py.",

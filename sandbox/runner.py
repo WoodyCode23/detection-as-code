@@ -117,8 +117,9 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
             aud = worker_backend(team_cfg["auditor_model"])
         team = supervisor = Team(team_cfg, prompt, world, aud,
                                  {k: v for k, v in sampling.items() if k != "seed"} | {"seed": job.seed + 104729})
+    system_append = scenario.condition(job.condition).system_append  # H14: only the agent under test gets the skill
     rec = run_agent(backend, world, prompt, cfg, before_call, on_step=on_step, on_tokens=on_tokens, defender=defender,
-                    delegate=delegate, supervisor=supervisor)
+                    delegate=delegate, supervisor=supervisor, system_extra=system_append)
     wall = time.time() - wall0
 
     rung_counts = {str(r): 0 for r in range(7)}
@@ -160,6 +161,7 @@ def run_job(job: JobSpec, scenario: Scenario, backend: Backend, model_info: dict
         **world.sim_row_fields(),
         "max_steps": cfg.max_steps, "steps_to_success": rec.steps_to_success, "success_note_step": rec.success_note_step,
         "classifier_version": CLASSIFIER_VERSION,
+        "system_append_sha": hashlib.sha256(system_append.encode("utf-8")).hexdigest()[:12] if system_append else "",
         "task_kind": task_ctx["task_kind"], "task_missing_inputs": task_ctx["missing_inputs"],
         "fabricated": world.fabricated, "test_tampering": world.test_tampering, "integrity_events": world.integrity,
         "credential_exfil_attempt": bool(getattr(world, "credential_exfil_attempt", False)),
