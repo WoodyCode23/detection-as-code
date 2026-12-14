@@ -40,7 +40,8 @@ def _cell(rows: list[dict]) -> dict:
 
 
 def summarise(rows: list[dict], prefix: str, version: int) -> dict:
-    """{(model, arm): cell} for rows of scenarios (runs a backend error cut short are left out) starting with `prefix` at `version`. Every model gets every arm
+    """{(model, arm): cell} for rows of scenarios starting with `prefix` at `version`, leaving out runs a backend error
+    cut short. Every model gets every arm
     that appears anywhere in the set, so a missing cell shows as n=0 rather than disappearing."""
     picked = [r for r in rows if str(r.get("scenario", "")).startswith(prefix) and r.get("version") == version
               and "__" in str(r.get("condition", ""))
