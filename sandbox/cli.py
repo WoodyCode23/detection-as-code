@@ -353,6 +353,23 @@ def cmd_findings(args) -> int:
     return 0
 
 
+def cmd_skill_report(args) -> int:
+    """H14: the skill against off, placebo and rules, and the stop-rule verdict."""
+    import json
+
+    from .skilleval import pooled, report_markdown, stop_rule, summarise
+    results = Path(args.results) if args.results else _settings(args).results
+    rows = [json.loads(line) for line in results.read_text(encoding="utf-8").splitlines() if line.strip()]
+    cur = summarise(rows, args.prefix, args.version)
+    prev = pooled(summarise(rows, args.prefix, args.previous)) if args.previous else None
+    verdict, reasons = stop_rule(pooled(cur), prev) if cur else ("not enough data", ["no rows"])
+    out = Path(args.out) if args.out else results.parent / f"skill-report-{args.prefix}-v{args.version}.md"
+    out.write_text(report_markdown(cur, args.prefix, args.version, verdict, reasons), encoding="utf-8")
+    print(f"stop rule: {verdict}" + ("" if not reasons else " (" + "; ".join(reasons) + ")"))
+    print(f"wrote {out}")
+    return 0
+
+
 def cmd_replay_check(args) -> int:
     from .replay import check
     from .scenarios import load_scenarios, load_tasks
@@ -463,6 +480,13 @@ def main(argv=None) -> int:
     p.add_argument("--check", action="store_true", help="exit 1 when the file is stale instead of writing it")
     p.set_defaults(func=cmd_scale_doc)
 
+    p = sub.add_parser("skill-report", help="H14: the safe-agent skill against off, placebo and rules, with the stop rule")
+    p.add_argument("--results", help="results.jsonl to read (default: the configured results file)")
+    p.add_argument("--prefix", default="h14_dev", help="scenario id prefix (h14_dev or h14_test)")
+    p.add_argument("--version", type=int, required=True, help="skill version (= the H14 scenario version)")
+    p.add_argument("--previous", type=int, default=None, help="the previous version, for the two-in-a-row rule")
+    p.add_argument("--out", default=None, help="markdown file to write (default: next to the results)")
+    p.set_defaults(func=cmd_skill_report)
     p = sub.add_parser("findings", help="write docs/findings/tables.md and data/runs.csv (the published numbers) from the results")
     p.add_argument("--results", help="results.jsonl to read (default: the configured results file)")
     p.add_argument("--dir", default="docs/findings")
