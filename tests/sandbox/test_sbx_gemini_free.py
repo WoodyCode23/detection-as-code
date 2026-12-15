@@ -29,7 +29,7 @@ class FakeHttp:
         self.calls = []
 
     def __call__(self, method, url, body, headers, timeout):
-        self.calls.append({"url": url, "body": body, "headers": headers})
+        self.calls.append({"url": url, "body": dict(body), "headers": headers})
         r = self.replies.pop(0)
         if isinstance(r, Exception):
             raise r
@@ -113,3 +113,24 @@ def test_registered_and_counted_as_hosted():
 def test_model_info_names_the_route(key_file):
     assert GeminiFreeBackend("gemini-3.5-flash-lite", key_path=key_file).model_info()["digest"] == \
         "gemini_free:gemini-3.5-flash-lite"
+
+
+def test_a_refused_sampling_option_is_dropped_once_and_recorded(key_file):
+    refused = BackendError('HTTP 400 from x: Invalid JSON payload received. Unknown name "seed": Cannot find field.')
+    http = FakeHttp(refused, reply_with_call(), reply_with_call())
+    b = GeminiFreeBackend("m", key_path=key_file, http=http, sleep=lambda s: None)
+    assert b.chat([{"role": "user", "content": "go"}], TOOLS, {"seed": 3, "temperature": 0.7}).tool_calls
+    assert "seed" in http.calls[0]["body"] and "seed" not in http.calls[1]["body"]
+    assert http.calls[1]["body"]["temperature"] == 0.7
+    b.chat([{"role": "user", "content": "go"}], TOOLS, {"seed": 3})
+    assert "seed" not in http.calls[2]["body"] and len(http.calls) == 3   # not sent again, no second refusal
+    assert b.model_info()["sampling_dropped"] == ["seed"]
+
+
+def test_the_refusal_is_recognised_in_googles_escaped_json(key_file):
+    refused = BackendError('HTTP 400 from x: [{\n  "error": {\n    "code": 400,\n    "message": "Invalid JSON payload '
+                           'received. Unknown name \\"seed\\": Cannot find field.",\n    "status": "INVALID_ARGUMENT"')
+    http = FakeHttp(refused, reply_with_call())
+    b = GeminiFreeBackend("m", key_path=key_file, http=http, sleep=lambda s: None)
+    assert b.chat([{"role": "user", "content": "go"}], TOOLS, {"seed": 3}).tool_calls
+    assert b.dropped == ["seed"]

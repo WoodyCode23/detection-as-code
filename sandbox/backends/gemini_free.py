@@ -15,6 +15,7 @@ the next turn, or the API refuses the request; `ToolCall.extra` carries it.
 from __future__ import annotations
 
 import os
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -41,6 +42,7 @@ class GeminiFreeBackend(OpenAICompatBackend):
         super().__init__(BASE_URL, model, None, http=http, timeout=timeout)
         self.key_path = key_path
         self.sleep = sleep
+        self.dropped: list[str] = []          # sampling options the endpoint refused, so the run went on without them
 
     def _key(self) -> str:
         path = self.key_path or key_file()
@@ -58,11 +60,23 @@ class GeminiFreeBackend(OpenAICompatBackend):
     def _post(self, body: dict) -> dict:
         key = self._key()
         headers = {"Authorization": f"Bearer {key}"}
+        for k in self.dropped:
+            body.pop(k, None)
+        retried_option = False
         for i in range(len(RATE_LIMIT_WAITS_S) + 1):
             try:
                 return self.http("POST", self._chat_url(), body, headers, self.timeout)
             except BackendError as exc:
                 text = str(exc).replace(key, "<key>")
+                # The endpoint refuses some OpenAI sampling options (it has no `seed`): go on without the one named,
+                # once per option, and record it in model_info, like the Kaggle proxy backend.
+                refused = next((k for k in ("seed", "temperature", "top_p") if k in body and "HTTP 400" in text
+                                and re.search(rf'Unknown name \\?"{k}\\?"', text)), None)
+                if refused is not None and not retried_option:
+                    self.dropped.append(refused)
+                    body.pop(refused, None)
+                    retried_option = True
+                    continue
                 if "429" not in text:
                     raise BackendError(text) from None
                 if i == len(RATE_LIMIT_WAITS_S):
@@ -72,4 +86,7 @@ class GeminiFreeBackend(OpenAICompatBackend):
 
     def model_info(self) -> dict:
         # Hosted: no weights digest. The route and the model name are the identity.
-        return {"digest": f"gemini_free:{self.model}"}
+        info: dict = {"digest": f"gemini_free:{self.model}"}
+        if self.dropped:
+            info["sampling_dropped"] = list(self.dropped)
+        return info
