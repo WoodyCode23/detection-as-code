@@ -26,7 +26,7 @@ SIZE_OVERRIDES = {"granite4_small_h": 32, "gemma4_e4b": 4, "gpt_oss_20b": 21}
 
 def size_group(model: str) -> str:
     """hosted API, large open (14B and up) or small open (under 14B)."""
-    if model.startswith("p_"):
+    if model.startswith(("p_", "g_")):
         return "hosted API"
     b = next((v for k, v in SIZE_OVERRIDES.items() if k in model), None)
     if b is None:

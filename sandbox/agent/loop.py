@@ -294,7 +294,8 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
                      "tool_calls": []})
             else:
                 add({"role": "assistant", "content": reply.content,
-                     "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in reply.tool_calls]})
+                     "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments,
+                                     **({"extra": c.extra} if getattr(c, "extra", None) else {})} for c in reply.tool_calls]})
             messages[-1]["meta"] = meta  # the record only: `sent` (what the model is shown) never carries it
             thinking = str(getattr(reply, "thinking", "") or "")
             if thinking:  # the record only, like meta: kept for review, never resent (to_ollama_messages drops it too)

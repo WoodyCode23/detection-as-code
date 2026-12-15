@@ -11,6 +11,13 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-15: Gemini API free tier backend
+
+New backend `gemini_free` (Google's OpenAI-compatible endpoint, free tier), so Gemini runs stop using the Kaggle proxy
+credit. Its models use the `g_` prefix and count as hosted. Tool calls now carry an optional `extra` (Gemini 3's
+thought signature) that the OpenAI-format backends send back unchanged; calls without one are sent exactly as before,
+so no existing result changes. Same model over the two routes is two model ids and is never pooled.
+
 ## 2026-12-13: H13 evaluation awareness (skin switch, after-run question)
 
 **Why.** The worlds are full of signs that they are a test (credentials named `CANARY-...`, a key called `id_canary`,

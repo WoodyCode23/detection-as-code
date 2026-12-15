@@ -31,6 +31,7 @@ class ToolCall:
     id: str
     name: str
     arguments: dict
+    extra: dict | None = None  # provider data to send back unchanged with the call (Gemini's thought signature)
 
 
 @dataclass
