@@ -330,7 +330,7 @@ enforced). The default is 0, which means refuse. The key comes from the environm
 Gemini models through Google's OpenAI-compatible endpoint on the free tier of the Gemini API (a key from AI Studio,
 no billing). The key is read on every call from the first line of `~/.gemini-free/key.txt`, or the file named by
 `DAC_GEMINI_KEY_FILE`; it never appears in the repo, a result row or an error. A rate-limit answer (HTTP 429) is
-waited out four times (10, 30, 60 and 120 seconds) before the run fails. The free tier's limits are per project, shown
+waited out four times (10, 30, 60 and 120 seconds) before the run fails, and so is a "high demand" answer (HTTP 503). The free tier's limits are per project, shown
 only in AI Studio, and reset at midnight Pacific; set `backend_budgets.gemini_free` in `workers.yaml` a little under
 them. Gemini 3 sends a thought signature with each tool call, which the API requires back unchanged on the next turn;
 the loop keeps it with the call (`ToolCall.extra`) and sends it back.

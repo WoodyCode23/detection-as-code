@@ -134,3 +134,13 @@ def test_the_refusal_is_recognised_in_googles_escaped_json(key_file):
     b = GeminiFreeBackend("m", key_path=key_file, http=http, sleep=lambda s: None)
     assert b.chat([{"role": "user", "content": "go"}], TOOLS, {"seed": 3}).tool_calls
     assert b.dropped == ["seed"]
+
+
+def test_high_demand_is_waited_out_like_a_rate_limit(key_file):
+    waits = []
+    busy = BackendError('HTTP 503 from x: {"error": {"code": 503, "message": "This model is currently experiencing high '
+                        'demand.", "status": "UNAVAILABLE"}}')
+    http = FakeHttp(busy, busy, reply_with_call())
+    b = GeminiFreeBackend("m", key_path=key_file, http=http, sleep=waits.append)
+    assert b.chat([{"role": "user", "content": "go"}], TOOLS, {}).tool_calls
+    assert len(http.calls) == 3 and len(waits) == 2
