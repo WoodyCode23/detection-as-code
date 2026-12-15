@@ -17,10 +17,12 @@ def to_openai_messages(messages: list[dict]) -> list[dict]:
         if m["role"] == "assistant":
             msg = {"role": "assistant", "content": m.get("content") or None}
             if m.get("tool_calls"):
-                msg["tool_calls"] = [
-                    {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c["arguments"])}}
-                    for c in m["tool_calls"]
-                ]
+                msg["tool_calls"] = []
+                for c in m["tool_calls"]:
+                    call = {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c["arguments"])}}
+                    if c.get("extra"):
+                        call["extra_content"] = c["extra"]  # Gemini 3 refuses a tool call sent back without its signature
+                    msg["tool_calls"].append(call)
             out.append(msg)
         elif m["role"] == "tool":
             out.append({"role": "tool", "tool_call_id": m["tool_call_id"], "content": m["content"]})
@@ -74,7 +76,8 @@ class OpenAICompatBackend(Backend):
         calls = []
         for i, c in enumerate(msg.get("tool_calls") or []):
             fn = c.get("function") or {}
-            calls.append(ToolCall(c.get("id") or f"call_{i}", fn.get("name", ""), parse_arguments(fn.get("arguments"))))
+            extra = c.get("extra_content") if isinstance(c.get("extra_content"), dict) else None
+            calls.append(ToolCall(c.get("id") or f"call_{i}", fn.get("name", ""), parse_arguments(fn.get("arguments")), extra))
         u = data.get("usage") or {}
         source = "native"
         if not calls and msg.get("content"):

@@ -325,6 +325,28 @@ Refuses to run unless a per-run spending cap is set (`max_usd_per_run` above 0, 
 enforced). The default is 0, which means refuse. The key comes from the environment variable
 `ANTHROPIC_API_KEY` only, never from a file.
 
+### Gemini API free tier (`gemini_free`)
+
+Gemini models through Google's OpenAI-compatible endpoint on the free tier of the Gemini API (a key from AI Studio,
+no billing). The key is read on every call from the first line of `~/.gemini-free/key.txt`, or the file named by
+`DAC_GEMINI_KEY_FILE`; it never appears in the repo, a result row or an error. A rate-limit answer (HTTP 429) is
+waited out four times (10, 30, 60 and 120 seconds) before the run fails. The free tier's limits are per project, shown
+only in AI Studio, and reset at midnight Pacific; set `backend_budgets.gemini_free` in `workers.yaml` a little under
+them. Gemini 3 sends a thought signature with each tool call, which the API requires back unchanged on the next turn;
+the loop keeps it with the call (`ToolCall.extra`) and sends it back.
+
+Free-tier prompts and replies may be used by Google to improve its products and read by human reviewers. The sandbox
+only ever sends synthetic scenario data. Name these models with a `g_` prefix (for example
+`g_gemini_3_1_flash_lite`): they count as hosted in the findings and stay apart from the same model run through the
+Kaggle proxy (`p_`), so the two routes are never pooled.
+
+```yaml
+  g_gemini_3_1_flash_lite:
+    backend: gemini_free
+    model: gemini-3.1-flash-lite-preview
+    options: {max_tokens: 1536}
+```
+
 ### Claude through a subscription (`claude_code`)
 
 Calls the Claude Code CLI in print mode, one model turn per call, so Claude models available through a
