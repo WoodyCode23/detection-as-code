@@ -258,6 +258,49 @@ def test_claude_code_refuses_when_a_parent_directory_has_claude_md(tmp_path):
         b.chat(MSGS, None, {})
 
 
+def test_claude_code_refuses_when_a_parent_directory_has_agents_md(tmp_path):
+    # the CLI also loads AGENTS.md now (its built-in "claude-md-or-agents-md" feature)
+    from sandbox.backends.base import BackendDisabled
+    prof = _profile(tmp_path)
+    work = tmp_path / "outer" / "work"
+    (tmp_path / "outer").mkdir()
+    (tmp_path / "outer" / "AGENTS.md").write_text("project notes")
+    b = ClaudeCodeBackend("opus", binary="claude", runner=_never_runs, profile=prof, workroot=work)
+    with pytest.raises(BackendDisabled, match="AGENTS.md"):
+        b.chat(MSGS, None, {})
+
+
+def test_claude_code_allows_the_clis_own_usage_counter_in_plugins_store(tmp_path):
+    # the CLI writes plugins/store/<feature>.json usage counters on every run; they load nothing
+    from sandbox.backends.claude_code import preflight
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    (prof / "plugins" / "store" / "cc-plugin-agents-md_builtin-b049b47b3618.json").write_text(
+        '{"usage-rows-queued": "fdafdad6 claude-md-or-agents-md ok"}')
+    work = tmp_path / "work"
+    work.mkdir()
+    preflight(prof, work)
+
+
+@pytest.mark.parametrize("setup", [
+    lambda s: (s / "x.json").write_text('{"usage-rows-queued": "a", "enabled": true}'),
+    lambda s: (s / "x.json").write_text("not json"),
+    lambda s: (s / "x.js").write_text("{}"),
+    lambda s: (s / "sub").mkdir(),
+    lambda s: (s.parent / "installed_plugins.json").write_text("{}"),
+])
+def test_claude_code_still_refuses_anything_else_in_plugins(tmp_path, setup):
+    from sandbox.backends.base import BackendDisabled
+    from sandbox.backends.claude_code import preflight
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    setup(prof / "plugins" / "store")
+    work = tmp_path / "work"
+    work.mkdir()
+    with pytest.raises(BackendDisabled):
+        preflight(prof, work)
+
+
 def test_child_env_strips_every_route_to_paid_api_billing(tmp_path):
     from sandbox.backends.claude_code import child_env
     env = child_env(tmp_path, {"PATH": "x", "ANTHROPIC_API_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "t",

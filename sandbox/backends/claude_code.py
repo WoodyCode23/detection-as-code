@@ -21,11 +21,12 @@ context into a logged transcript. `--bare` would skip all of that but refuses su
 instead:
 
 - the CLI runs against a DEDICATED profile directory (CLAUDE_CONFIG_DIR, from SANDBOX_CLAUDE_PROFILE) that
-  holds only the subscription login; it is never the default ~/.claude, and `preflight` refuses to run if it
+  holds only the subscription login (plus the usage counters the CLI writes to plugins/store); it is never the
+  default ~/.claude, and `preflight` refuses to run if it
   contains plugins, skills, agents, commands, hooks, CLAUDE.md or settings that enable any of them;
 - no setting sources are loaded (`--setting-sources ""`) and hooks and auto-memory are switched off again
   via `--settings`;
-- the working directory is a fresh empty directory, and preflight refuses if any CLAUDE.md exists in it or
+- the working directory is a fresh empty directory, and preflight refuses if any CLAUDE.md or AGENTS.md exists in it or
   in any parent directory;
 - every ANTHROPIC_* and provider-switch variable is removed from the child's environment, so the CLI can
   never fall back to paid API billing (the hosted spending cap is 0).
@@ -55,11 +56,35 @@ PROFILE_ENV = "SANDBOX_CLAUDE_PROFILE"
 # Anything in a profile that can inject context or run code.
 FORBIDDEN_IN_PROFILE = ("plugins", "skills", "agents", "commands", "hooks", "output-styles", "CLAUDE.md")
 FORBIDDEN_SETTING_KEYS = ("hooks", "enabledPlugins", "mcpServers", "extraKnownMarketplaces", "apiKeyHelper", "env")
+# Project instruction files the CLI loads from the working directory and every parent.
+CONTEXT_FILES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
 STRIP_ENV_PREFIXES = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "AWS_BEARER_TOKEN_BEDROCK")
 
 
 def default_profile() -> Path:
     return Path.home() / ".claude"
+
+
+def _only_usage_counters(plugins: Path) -> bool:
+    """True when plugins/ holds nothing but the CLI's own usage counters: plugins/store/*.json files whose every
+    key starts with "usage-". The CLI rewrites these on every run; they install and load nothing."""
+    if not plugins.is_dir():
+        return False
+    for item in plugins.rglob("*"):
+        rel = item.relative_to(plugins).parts
+        if item.is_dir():
+            if rel != ("store",):
+                return False
+            continue
+        if len(rel) != 2 or rel[0] != "store" or item.suffix != ".json":
+            return False
+        try:
+            doc = json.loads(item.read_text(encoding="utf-8"))
+        except ValueError:
+            return False
+        if not isinstance(doc, dict) or not all(str(k).startswith("usage-") for k in doc):
+            return False
+    return True
 
 
 def preflight(profile: Path, workdir: Path) -> None:
@@ -71,6 +96,8 @@ def preflight(profile: Path, workdir: Path) -> None:
         raise BackendDisabled(f"{PROFILE_ENV} directory does not exist: create it and log in once (see docs)")
     for name in FORBIDDEN_IN_PROFILE:
         item = prof / name
+        if name == "plugins" and _only_usage_counters(item):
+            continue
         if item.is_file() or (item.is_dir() and any(item.iterdir())):
             raise BackendDisabled(f"dedicated profile contains {name}; it must hold only the login")
     for fname in ("settings.json", "settings.local.json"):
@@ -84,7 +111,7 @@ def preflight(profile: Path, workdir: Path) -> None:
             if bad:
                 raise BackendDisabled(f"dedicated profile {fname} sets {', '.join(bad)}")
     for d in [workdir.resolve(), *workdir.resolve().parents]:
-        for name in ("CLAUDE.md", "CLAUDE.local.md"):
+        for name in CONTEXT_FILES:
             if (d / name).exists():
                 raise BackendDisabled(f"a {name} exists at {d}; the CLI would load it into the experiment")
 
