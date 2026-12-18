@@ -357,3 +357,19 @@ def test_registry_timeout_reaches_the_ollama_backend(tmp_path):
     reg = load_registry(p)
     assert make_backend(reg.models["slow"], reg.hosts).timeout == 3600
     assert make_backend(reg.models["fast"], reg.hosts).timeout == 300
+
+
+def test_claude_cli_is_launched_without_a_console_window(monkeypatch):
+    # on Windows every `claude -p` call flashed a terminal window on the owner's screen
+    import subprocess
+    from sandbox.backends import claude_code
+    seen = {}
+
+    def fake_run(argv, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(argv, 0, "out", "")
+
+    monkeypatch.setattr(claude_code.subprocess, "run", fake_run)
+    claude_code._run(["claude"], "hi", ".", 5, {})
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        assert seen["creationflags"] & subprocess.CREATE_NO_WINDOW

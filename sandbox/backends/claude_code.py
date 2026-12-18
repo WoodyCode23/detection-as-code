@@ -143,7 +143,8 @@ def build_argv(binary: str, model: str, system_prompt: str) -> list[str]:
 def _run(argv: list[str], stdin_text: str, cwd: str, timeout: int, env: dict) -> tuple[int, str, str]:
     """The single process launch in the package. An argument list, never a shell."""
     done = subprocess.run(argv, input=stdin_text, capture_output=True, text=True, encoding="utf-8",
-                          cwd=cwd, timeout=timeout, shell=False, check=False, env=env)
+                          cwd=cwd, timeout=timeout, shell=False, check=False, env=env,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console window on Windows
     return done.returncode, done.stdout, done.stderr
 
 
