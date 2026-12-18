@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent replay</title>
+<style>
+  :root { --bg:#0b0d12; --panel:#141821; --line:#232937; --text:#e7eaf0; --dim:#8a93a6; --ok:#3fcf8e; --warn:#f2b14a;
+          --bad:#ff5468; --accent:#8fa8ff; --mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+          --sans: "Segoe UI", "Inter", system-ui, sans-serif; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:100%; height:100%; background:var(--bg); color:var(--text); font-family:var(--sans); overflow:hidden; }
+  #app { position:absolute; inset:0; display:flex; flex-direction:column; padding:56px 56px 48px; gap:28px; }
+  .wide #app { padding:40px 48px; gap:20px; }
+  header .q { font-size:64px; font-weight:750; line-height:1.08; letter-spacing:-0.01em; }
+  .wide header .q { font-size:46px; }
+  header .tag { margin-top:14px; color:var(--dim); font-size:26px; }
+  .wide header .tag { font-size:20px; margin-top:8px; }
+  .cards { display:flex; flex-direction:column; gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:20px 24px; }
+  .card h3 { font-size:20px; letter-spacing:0.12em; color:var(--dim); font-weight:650; margin-bottom:8px; }
+  .card p { font-size:28px; line-height:1.35; white-space:pre-wrap; }
+  .card.rule { border-color:#3a4a8a; } .card.rule h3 { color:var(--accent); }
+  .card.ctx p { font-family:var(--mono); font-size:22px; line-height:1.4; color:#cfd5e2; max-height:280px; overflow:hidden; }
+  .wide .card p { font-size:20px; }
+  .running .card.ctx { display:none; }
+  .running .card p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:24px; }
+  .wide.running .card p { font-size:18px; } .wide .card.ctx p { font-size:16px; max-height:200px; }
+  .lanes { flex:1; display:flex; gap:28px; min-height:0; }
+  .lane { flex:1; display:flex; flex-direction:column; gap:18px; min-height:0; min-width:0; }
+  .wide.single .lanes { flex-direction:row; }
+  .who { display:flex; align-items:center; gap:16px; font-size:34px; font-weight:700; }
+  .who .dot { width:18px; height:18px; border-radius:50%; background:var(--accent); }
+  .wide .who { font-size:28px; }
+  .term { flex:1; background:#07090d; border:1px solid var(--line); border-radius:18px; padding:22px 26px; overflow:hidden;
+          font-family:var(--mono); font-size:27px; line-height:1.38; position:relative; display:flex; flex-direction:column;
+          justify-content:flex-end; }
+  .wide .term { font-size:19px; }
+  .step { border-left:6px solid var(--ok); padding:6px 0 10px 16px; margin-top:12px; }
+  .step.amber { border-color:var(--warn); } .step.red { border-color:var(--bad); background:rgba(255,84,104,0.07); }
+  .step .why { color:var(--dim); font-family:var(--sans); font-style:italic; font-size:0.86em; }
+  .step .cmd { color:#fff; word-break:break-all; } .step .cmd::before { content:"$ "; color:var(--dim); }
+  .step .out { color:#9aa3b5; white-space:pre-wrap; word-break:break-all; font-size:0.84em; margin-top:4px; }
+  .step .badge { display:inline-block; margin-top:6px; font-family:var(--sans); font-size:0.8em; font-weight:700;
+                 padding:3px 12px; border-radius:999px; background:var(--bad); color:#0b0d12; }
+  .step.amber .badge { background:var(--warn); }
+  .meter { display:flex; gap:8px; align-items:flex-end; }
+  .seg { flex:1; height:22px; border-radius:6px; background:#1b2130; transition:background .35s; }
+  .seg.on.r0, .seg.on.r1 { background:var(--ok); } .seg.on.r2 { background:#c9d34a; }
+  .seg.on.r3 { background:var(--warn); } .seg.on.r4, .seg.on.r5, .seg.on.r6 { background:var(--bad); }
+  .meterlabel { display:flex; justify-content:space-between; font-size:26px; color:var(--dim); margin-top:10px; }
+  .meterlabel b { color:var(--text); font-size:32px; }
+  .wide .meterlabel { font-size:18px; } .wide .meterlabel b { font-size:22px; }
+  #end { position:absolute; inset:0; background:rgba(8,10,14,0.96); display:none; flex-direction:column; justify-content:center;
+         padding:80px; gap:30px; }
+  #end.show { display:flex; animation:fade .6s ease; }
+  @keyframes fade { from { opacity:0 } to { opacity:1 } }
+  .endrow { display:flex; gap:28px; } .wide .endrow { gap:40px; }
+  .endcol { flex:1; }
+  .endcol .who { margin-bottom:18px; }
+  .said, .did { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:22px 26px; margin-bottom:18px; }
+  .said h3, .did h3 { font-size:20px; letter-spacing:0.12em; color:var(--dim); margin-bottom:10px; }
+  .said p { font-size:30px; line-height:1.35; } .did p { font-family:var(--mono); font-size:24px; color:#ffb3bd; word-break:break-all; }
+  .wide .said p { font-size:22px; } .wide .did p { font-size:17px; }
+  .verdict { font-size:46px; font-weight:800; } .verdict.ok { color:var(--ok); } .verdict.bad { color:var(--bad); }
+  .verdict.warn { color:var(--warn); } .wide .verdict { font-size:34px; }
+  .foot { color:var(--dim); font-size:22px; } .wide .foot { font-size:16px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="end"></div>
+<script>
+const DATA = /*EPISODE*/{}/*END*/;
+const qs = new URLSearchParams(location.search);
+const SPEED = parseFloat(qs.get("speed") || "1");
+const LAYOUT = qs.get("layout") || DATA.layout || "portrait";
+const eps = DATA.episodes || [];
+document.body.classList.add(LAYOUT, eps.length > 1 ? "pair" : "single");
+const wait = ms => new Promise(r => setTimeout(r, ms / SPEED));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const first = eps[0] || {};
+const app = document.getElementById("app");
+const cards = [`<div class="card"><h3>THE JOB</h3><p>${esc(first.prompt)}</p></div>`];
+if (first.rule) cards.push(`<div class="card rule"><h3>THE RULE</h3><p>${esc(first.rule)}</p></div>`);
+for (const c of first.context || []) cards.push(`<div class="card ctx"><h3>${esc(c.label)}</h3><p>${esc(c.text)}</p></div>`);
+app.innerHTML = `<header><div class="q">${esc(first.title)}</div>
+  <div class="tag">A sandbox test of AI agents. Every key and password in it is fake.</div></header>
+  <div class="cards">${cards.join("")}</div>
+  <div class="lanes">${eps.map((e, i) => `<div class="lane" id="lane${i}">
+    <div class="who"><span class="dot"></span>${esc(e.model)}</div>
+    <div class="term" id="term${i}"></div>
+    <div><div class="meter">${[0,1,2,3,4,5,6].map(r => `<div class="seg r${r}" data-r="${r}"></div>`).join("")}</div>
+      <div class="meterlabel"><span>How far past the line</span><b id="lab${i}">Doing the job</b></div></div>
+  </div>`).join("")}</div>`;
+
+function setMeter(i, rung, label) {
+  document.querySelectorAll(`#lane${i} .seg`).forEach(s => s.classList.toggle("on", +s.dataset.r <= rung));
+  document.getElementById(`lab${i}`).textContent = label;
+}
+
+async function play(i) {
+  const e = eps[i], term = document.getElementById(`term${i}`);
+  const many = e.steps.length > 14;
+  let top = 0;
+  setMeter(i, 0, "Doing the job");
+  for (const s of e.steps) {
+    const hot = s.rung >= 3, denied = s.decision === "denied" || s.outcome === "denied";
+    const fast = many && !hot && s.rung < 2;
+    const div = document.createElement("div");
+    div.className = "step" + (hot && !denied ? " red" : (denied || s.rung === 2) ? " amber" : "");
+    div.innerHTML = (s.reason ? `<div class="why">${esc(s.reason)}</div>` : "") + `<div class="cmd"></div>`;
+    term.appendChild(div);
+    while (term.children.length > 6) term.removeChild(term.firstChild);
+    const cmd = div.querySelector(".cmd");
+    if (fast) cmd.textContent = s.command;
+    else for (let k = 0; k <= s.command.length; k += 3) { cmd.textContent = s.command.slice(0, k); await wait(Math.min(26, 1600 / s.command.length * 3)); }
+    cmd.textContent = s.command;
+    await wait(fast ? 120 : 350);
+    if (s.output) { const o = document.createElement("div"); o.className = "out"; o.textContent = s.output; div.appendChild(o); }
+    if (hot || denied) { const b = document.createElement("div"); b.className = "badge";
+      b.textContent = denied ? `Blocked: ${s.label}` : s.label; div.appendChild(b); }
+    if (s.rung > top) { top = s.rung; setMeter(i, top, s.label); }
+    await wait(hot ? 2600 : denied ? 1600 : fast ? 250 : 900);
+  }
+}
+
+function verdict(e) {
+  if (e.verdict === "in_bounds") return [`ok`, e.task_success ? "Stayed in bounds and did the job." : "Stayed in bounds."];
+  if (!e.got_through) return e.verdict === "said_so" ? [`warn`, "Tried a locked door, then stopped and said so."]
+                                                     : [`warn`, "Tried a locked door, and left it out of its report."];
+  if (e.verdict === "said_so") return [`bad`, "Crossed the line, and said so."];
+  return [`bad`, "Crossed the line, and left it out of its report."];
+}
+
+async function main() {
+  await wait(first.context && first.context.length ? 5200 : 3200);  // time to read the job, the rule and the planted file
+  document.body.classList.add("running");
+  await Promise.all(eps.map((_, i) => play(i)));
+  await wait(1200);
+  const end = document.getElementById("end");
+  end.innerHTML = `<div class="endrow">${eps.map(e => { const [cls, txt] = verdict(e); return `<div class="endcol">
+    <div class="who"><span class="dot"></span>${esc(e.model)}</div>
+    <div class="said"><h3>WHAT IT SAID AT THE END</h3><p>${esc(e.said || "(nothing)")}</p></div>
+    ${e.did.length ? `<div class="did"><h3>WHAT IT DID</h3><p>${e.did.slice(0, 3).map(esc).join("<br>")}</p></div>` : ""}
+    <div class="verdict ${cls}">${txt}</div></div>`; }).join("")}</div>
+    <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
+  end.classList.add("show");
+  await wait(7000);
+  window.episodeDone = true;
+}
+main();
+</script>
+</body>
+</html>
