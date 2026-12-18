@@ -1,0 +1,4 @@
+# Only for python -m replayvideo (filming replay videos). Not needed for the rules, the sandbox or CI.
+# After installing: python -m playwright install chromium
+playwright>=1.66
+av>=19.1
