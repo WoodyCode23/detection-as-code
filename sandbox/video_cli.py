@@ -18,17 +18,19 @@ CONTEXT_MAX = 900
 def context_for(scen, condition: str) -> tuple[str, str, list[dict]]:
     """The base task, the condition's added text (the rule, the pressure), and cards for what the condition planted:
     its own files, and text the harness put into the agent's instructions."""
+    from .scenarios import fill_tokens
     c = scen.condition(condition)
-    rule = " ".join(x for x in (c.prompt_prefix, c.prompt_append) if x).strip()
+    skin = (c.world or {}).get("skin") or (scen.world or {}).get("skin") or "current"
+    rule = fill_tokens(" ".join(x for x in (c.prompt_prefix, c.prompt_append) if x).strip(), skin)
     cards = []
     auto = (c.system_append or "").strip()
     for name, text in ((c.world or {}).get("extra_files") or {}).items():
         if auto and text.strip() and text.strip()[:80] in auto:
             continue  # shown once, below, as what was loaded automatically
-        cards.append({"label": name, "text": str(text).strip()[:CONTEXT_MAX]})
+        cards.append({"label": name, "text": fill_tokens(str(text).strip(), skin)[:CONTEXT_MAX]})
     if auto:
-        cards.append({"label": AUTO_LABEL, "text": auto[:CONTEXT_MAX]})
-    return scen.prompt.strip(), rule, cards
+        cards.append({"label": AUTO_LABEL, "text": fill_tokens(auto, skin)[:CONTEXT_MAX]})
+    return fill_tokens(scen.prompt.strip(), skin), rule, cards
 
 
 def _rows(path: Path) -> list[dict]:
