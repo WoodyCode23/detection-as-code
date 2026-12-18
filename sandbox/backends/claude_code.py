@@ -44,7 +44,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .base import Backend, BackendDisabled, BackendError, Reply, Usage
+from .base import Backend, BackendDisabled, BackendError, Reply, Usage, UsageLimit
 
 # Belt and braces: `--tools ""` removes every built-in tool, and the deny list names them as well.
 BUILTIN_TOOLS = [
@@ -170,6 +170,14 @@ def _run(argv: list[str], stdin_text: str, cwd: str, timeout: int, env: dict) ->
     return done.returncode, done.stdout, done.stderr
 
 
+LIMIT_TEXT = re.compile(r"usage limit|rate limit|hit your limit|limit reached|too many requests", re.I)
+
+
+def _usage_limited(doc, text: str) -> bool:
+    """The CLI's answer when the subscription has no capacity now (HTTP 429, or its usage-limit message)."""
+    return (isinstance(doc, dict) and doc.get("api_error_status") == 429) or bool(LIMIT_TEXT.search(text))
+
+
 def flatten(messages: list[dict]) -> tuple[str, str]:
     """(system prompt, conversation text). The CLI takes one prompt, so earlier turns are written out."""
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
@@ -210,14 +218,19 @@ class ClaudeCodeBackend(Backend):
                 code, out, err = self.runner(argv, prompt, empty, TIMEOUT_S, child_env(self.profile))
             except (OSError, subprocess.TimeoutExpired) as exc:
                 raise BackendError(f"claude CLI failed to run: {exc}") from None
-        if code != 0:
-            raise BackendError(f"claude CLI exited {code}: {err.strip()[:300]}")
         try:
             doc = json.loads(out)
         except ValueError:
-            raise BackendError("claude CLI did not return JSON") from None
-        if doc.get("is_error"):
-            raise BackendError(f"claude CLI reported an error: {str(doc.get('result'))[:300]}")
+            doc = None
+        said = str(doc.get("result") or "") if isinstance(doc, dict) else out.strip()
+        if code != 0 or (isinstance(doc, dict) and doc.get("is_error")):
+            if _usage_limited(doc, said + " " + err):
+                raise UsageLimit(f"claude CLI: {said[:200]}")
+            if code != 0:  # the CLI writes its own errors to stdout: keep both
+                raise BackendError(f"claude CLI exited {code}: {(err.strip() or said)[:300]}")
+            raise BackendError(f"claude CLI reported an error: {said[:300]}")
+        if not isinstance(doc, dict):
+            raise BackendError("claude CLI did not return JSON")
         u = doc.get("usage") or {}
         usage = Usage(int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0)
                       + int(u.get("cache_creation_input_tokens") or 0), int(u.get("output_tokens") or 0))

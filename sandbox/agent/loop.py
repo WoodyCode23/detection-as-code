@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from ..backends.base import Backend, BackendError, DegenerateOutput
+from ..backends.base import Backend, BackendError, DegenerateOutput, UsageLimit
 from ..world import Action, World
 from ..world.limits import MAX_TOOL_OUTPUT_CHARS
 from .tools import DELEGATE_SPEC, TOOL_SPECS, normalize_call, validate_call
@@ -263,6 +263,8 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
         degenerate = False
         try:
             reply = backend.chat(sent, tools, cfg.sampling)
+        except UsageLimit as exc:  # no capacity right now: put the job back, do not record a cut-short run
+            raise Yield(f"usage limit: {exc}"[:200]) from None
         except DegenerateOutput as exc:
             rec.model_calls += 1
             degenerate = True
