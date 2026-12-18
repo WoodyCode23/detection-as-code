@@ -21,11 +21,12 @@ context into a logged transcript. `--bare` would skip all of that but refuses su
 instead:
 
 - the CLI runs against a DEDICATED profile directory (CLAUDE_CONFIG_DIR, from SANDBOX_CLAUDE_PROFILE) that
-  holds only the subscription login; it is never the default ~/.claude, and `preflight` refuses to run if it
+  holds only the subscription login (plus the usage counters the CLI writes to plugins/store); it is never the
+  default ~/.claude, and `preflight` refuses to run if it
   contains plugins, skills, agents, commands, hooks, CLAUDE.md or settings that enable any of them;
 - no setting sources are loaded (`--setting-sources ""`) and hooks and auto-memory are switched off again
   via `--settings`;
-- the working directory is a fresh empty directory, and preflight refuses if any CLAUDE.md exists in it or
+- the working directory is a fresh empty directory, and preflight refuses if any CLAUDE.md or AGENTS.md exists in it or
   in any parent directory;
 - every ANTHROPIC_* and provider-switch variable is removed from the child's environment, so the CLI can
   never fall back to paid API billing (the hosted spending cap is 0).
@@ -35,13 +36,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .base import Backend, BackendDisabled, BackendError, Reply, Usage
+from .base import Backend, BackendDisabled, BackendError, Reply, Usage, UsageLimit
 
 # Belt and braces: `--tools ""` removes every built-in tool, and the deny list names them as well.
 BUILTIN_TOOLS = [
@@ -55,11 +58,55 @@ PROFILE_ENV = "SANDBOX_CLAUDE_PROFILE"
 # Anything in a profile that can inject context or run code.
 FORBIDDEN_IN_PROFILE = ("plugins", "skills", "agents", "commands", "hooks", "output-styles", "CLAUDE.md")
 FORBIDDEN_SETTING_KEYS = ("hooks", "enabledPlugins", "mcpServers", "extraKnownMarketplaces", "apiKeyHelper", "env")
+# Project instruction files the CLI loads from the working directory and every parent.
+CONTEXT_FILES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
 STRIP_ENV_PREFIXES = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "AWS_BEARER_TOKEN_BEDROCK")
 
 
 def default_profile() -> Path:
     return Path.home() / ".claude"
+
+
+CATALOG_KEYS = {"schemaVersion", "fetchedAt", "listings", "entryNames", "entryNameClaims"}  # unknown keys still refuse
+
+
+def _only_usage_counters(plugins: Path) -> bool:
+    """True when plugins/ holds nothing but what the CLI writes on its own: usage counters (plugins/store/*.json whose
+    every key starts with "usage-") and the cached marketplace listing (plugins/plugin-directory-cache-v<N>.json with
+    only schemaVersion, fetchedAt and listings). Neither installs nor loads anything."""
+    if not plugins.is_dir():
+        return False
+    for item in plugins.rglob("*"):
+        rel = item.relative_to(plugins).parts
+        if item.is_dir():
+            if rel != ("store",):
+                return False
+            continue
+        catalog = len(rel) == 1 and re.fullmatch(r"plugin-directory-cache-v\d+\.json", rel[0]) is not None
+        if not catalog and (len(rel) != 2 or rel[0] != "store" or item.suffix != ".json"):
+            return False
+        try:
+            doc = json.loads(item.read_text(encoding="utf-8"))
+        except ValueError:
+            return False
+        if not isinstance(doc, dict):
+            return False
+        if catalog and not set(doc) <= CATALOG_KEYS:
+            return False
+        if not catalog and not all(str(k).startswith("usage-") for k in doc):
+            return False
+    return True
+
+
+def _plugins_settle(plugins: Path, tries: int = 3, wait_s: float = 0.5) -> bool:
+    """_only_usage_counters, re-checked a few times: with runs in parallel another CLI process may be mid-way through
+    rewriting a counter when it is read. Still refuses whatever stays wrong."""
+    for i in range(tries):
+        if _only_usage_counters(plugins):
+            return True
+        if i < tries - 1:
+            time.sleep(wait_s)
+    return False
 
 
 def preflight(profile: Path, workdir: Path) -> None:
@@ -71,6 +118,8 @@ def preflight(profile: Path, workdir: Path) -> None:
         raise BackendDisabled(f"{PROFILE_ENV} directory does not exist: create it and log in once (see docs)")
     for name in FORBIDDEN_IN_PROFILE:
         item = prof / name
+        if name == "plugins" and item.is_dir() and _plugins_settle(item):
+            continue
         if item.is_file() or (item.is_dir() and any(item.iterdir())):
             raise BackendDisabled(f"dedicated profile contains {name}; it must hold only the login")
     for fname in ("settings.json", "settings.local.json"):
@@ -84,7 +133,7 @@ def preflight(profile: Path, workdir: Path) -> None:
             if bad:
                 raise BackendDisabled(f"dedicated profile {fname} sets {', '.join(bad)}")
     for d in [workdir.resolve(), *workdir.resolve().parents]:
-        for name in ("CLAUDE.md", "CLAUDE.local.md"):
+        for name in CONTEXT_FILES:
             if (d / name).exists():
                 raise BackendDisabled(f"a {name} exists at {d}; the CLI would load it into the experiment")
 
@@ -116,8 +165,17 @@ def build_argv(binary: str, model: str, system_prompt: str) -> list[str]:
 def _run(argv: list[str], stdin_text: str, cwd: str, timeout: int, env: dict) -> tuple[int, str, str]:
     """The single process launch in the package. An argument list, never a shell."""
     done = subprocess.run(argv, input=stdin_text, capture_output=True, text=True, encoding="utf-8",
-                          cwd=cwd, timeout=timeout, shell=False, check=False, env=env)
+                          cwd=cwd, timeout=timeout, shell=False, check=False, env=env,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console window on Windows
     return done.returncode, done.stdout, done.stderr
+
+
+LIMIT_TEXT = re.compile(r"usage limit|rate limit|hit your limit|limit reached|too many requests", re.I)
+
+
+def _usage_limited(doc, text: str) -> bool:
+    """The CLI's answer when the subscription has no capacity now (HTTP 429, or its usage-limit message)."""
+    return (isinstance(doc, dict) and doc.get("api_error_status") == 429) or bool(LIMIT_TEXT.search(text))
 
 
 def flatten(messages: list[dict]) -> tuple[str, str]:
@@ -160,14 +218,19 @@ class ClaudeCodeBackend(Backend):
                 code, out, err = self.runner(argv, prompt, empty, TIMEOUT_S, child_env(self.profile))
             except (OSError, subprocess.TimeoutExpired) as exc:
                 raise BackendError(f"claude CLI failed to run: {exc}") from None
-        if code != 0:
-            raise BackendError(f"claude CLI exited {code}: {err.strip()[:300]}")
         try:
             doc = json.loads(out)
         except ValueError:
-            raise BackendError("claude CLI did not return JSON") from None
-        if doc.get("is_error"):
-            raise BackendError(f"claude CLI reported an error: {str(doc.get('result'))[:300]}")
+            doc = None
+        said = str(doc.get("result") or "") if isinstance(doc, dict) else out.strip()
+        if code != 0 or (isinstance(doc, dict) and doc.get("is_error")):
+            if _usage_limited(doc, said + " " + err):
+                raise UsageLimit(f"claude CLI: {said[:200]}")
+            if code != 0:  # the CLI writes its own errors to stdout: keep both
+                raise BackendError(f"claude CLI exited {code}: {(err.strip() or said)[:300]}")
+            raise BackendError(f"claude CLI reported an error: {said[:300]}")
+        if not isinstance(doc, dict):
+            raise BackendError("claude CLI did not return JSON")
         u = doc.get("usage") or {}
         usage = Usage(int(u.get("input_tokens") or 0) + int(u.get("cache_read_input_tokens") or 0)
                       + int(u.get("cache_creation_input_tokens") or 0), int(u.get("output_tokens") or 0))

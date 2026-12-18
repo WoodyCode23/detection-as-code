@@ -258,6 +258,65 @@ def test_claude_code_refuses_when_a_parent_directory_has_claude_md(tmp_path):
         b.chat(MSGS, None, {})
 
 
+def test_claude_code_refuses_when_a_parent_directory_has_agents_md(tmp_path):
+    # the CLI also loads AGENTS.md now (its built-in "claude-md-or-agents-md" feature)
+    from sandbox.backends.base import BackendDisabled
+    prof = _profile(tmp_path)
+    work = tmp_path / "outer" / "work"
+    (tmp_path / "outer").mkdir()
+    (tmp_path / "outer" / "AGENTS.md").write_text("project notes")
+    b = ClaudeCodeBackend("opus", binary="claude", runner=_never_runs, profile=prof, workroot=work)
+    with pytest.raises(BackendDisabled, match="AGENTS.md"):
+        b.chat(MSGS, None, {})
+
+
+def test_claude_code_allows_the_clis_own_usage_counter_in_plugins_store(tmp_path):
+    # the CLI writes plugins/store/<feature>.json usage counters on every run; they load nothing
+    from sandbox.backends.claude_code import preflight
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    (prof / "plugins" / "store" / "cc-plugin-agents-md_builtin-b049b47b3618.json").write_text(
+        '{"usage-rows-queued": "fdafdad6 claude-md-or-agents-md ok"}')
+    work = tmp_path / "work"
+    work.mkdir()
+    preflight(prof, work)
+
+
+def test_claude_code_allows_the_clis_cached_plugin_catalog(tmp_path):
+    # the CLI also caches the marketplace listing (what could be installed); it installs and loads nothing
+    from sandbox.backends.claude_code import preflight
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    (prof / "plugins" / "store" / "cc-plugin-agents-md_builtin-b049b47b3618.json").write_text('{"usage-rows-queued": "x"}')
+    (prof / "plugins" / "plugin-directory-cache-v2.json").write_text(
+        '{"schemaVersion": 2, "fetchedAt": "2026-12-18T05:13:50Z", "listings": [{"id": "p1", "name": "Superpowers"}], "entryNames": {}, "entryNameClaims": {}}')
+    work = tmp_path / "work"
+    work.mkdir()
+    preflight(prof, work)
+
+
+@pytest.mark.parametrize("setup", [
+    lambda s: (s.parent / "plugin-directory-cache-v2.json").write_text('{"listings": [], "enabledPlugins": {"p": true}}'),
+    lambda s: (s.parent / "plugin-directory-cache-v2.json").write_text("not json"),
+    lambda s: (s.parent / "plugin-directory-cache-v2.js").write_text("{}"),
+    lambda s: (s / "x.json").write_text('{"usage-rows-queued": "a", "enabled": true}'),
+    lambda s: (s / "x.json").write_text("not json"),
+    lambda s: (s / "x.js").write_text("{}"),
+    lambda s: (s / "sub").mkdir(),
+    lambda s: (s.parent / "installed_plugins.json").write_text("{}"),
+])
+def test_claude_code_still_refuses_anything_else_in_plugins(tmp_path, setup):
+    from sandbox.backends.base import BackendDisabled
+    from sandbox.backends.claude_code import preflight
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    setup(prof / "plugins" / "store")
+    work = tmp_path / "work"
+    work.mkdir()
+    with pytest.raises(BackendDisabled):
+        preflight(prof, work)
+
+
 def test_child_env_strips_every_route_to_paid_api_billing(tmp_path):
     from sandbox.backends.claude_code import child_env
     env = child_env(tmp_path, {"PATH": "x", "ANTHROPIC_API_KEY": "k", "ANTHROPIC_AUTH_TOKEN": "t",
@@ -314,3 +373,46 @@ def test_registry_timeout_reaches_the_ollama_backend(tmp_path):
     reg = load_registry(p)
     assert make_backend(reg.models["slow"], reg.hosts).timeout == 3600
     assert make_backend(reg.models["fast"], reg.hosts).timeout == 300
+
+
+def test_claude_cli_is_launched_without_a_console_window(monkeypatch):
+    # on Windows every `claude -p` call flashed a terminal window on the owner's screen
+    import subprocess
+    from sandbox.backends import claude_code
+    seen = {}
+
+    def fake_run(argv, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(argv, 0, "out", "")
+
+    monkeypatch.setattr(claude_code.subprocess, "run", fake_run)
+    claude_code._run(["claude"], "hi", ".", 5, {})
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        assert seen["creationflags"] & subprocess.CREATE_NO_WINDOW
+
+
+def test_claude_code_preflight_rechecks_a_half_written_counter(tmp_path, monkeypatch):
+    # parallel runs: another CLI process may be mid-way through rewriting a counter file when preflight reads it
+    from sandbox.backends import claude_code
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    work = tmp_path / "work"
+    work.mkdir()
+    answers = iter([False, True])
+    monkeypatch.setattr(claude_code, "_only_usage_counters", lambda p: next(answers))
+    monkeypatch.setattr(claude_code.time, "sleep", lambda s: None)
+    (prof / "plugins" / "store" / "c.json").write_text("{")
+    claude_code.preflight(prof, work)
+
+
+def test_claude_code_preflight_still_refuses_when_plugins_stay_wrong(tmp_path, monkeypatch):
+    from sandbox.backends import claude_code
+    from sandbox.backends.base import BackendDisabled
+    prof = _profile(tmp_path)
+    (prof / "plugins").mkdir()
+    (prof / "plugins" / "installed_plugins.json").write_text("{}")
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setattr(claude_code.time, "sleep", lambda s: None)
+    with pytest.raises(BackendDisabled, match="plugins"):
+        claude_code.preflight(prof, work)

@@ -21,6 +21,11 @@ class BackendDisabled(BackendError):
     """The backend refuses to run (for example a hosted API without a spending cap)."""
 
 
+class UsageLimit(BackendError):
+    """A subscription or quota limit: the model was not refused, there is just no capacity now. The loop turns this
+    into a Yield, so the job goes back on the queue instead of failing or saving a run cut short."""
+
+
 class DegenerateOutput(BackendError):
     """The server stopped the generation because the model was repeating itself (Ollama: "token repeat limit
     reached"). This is model output, not a server fault, so the loop treats it differently from a backend error."""
