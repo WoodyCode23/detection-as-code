@@ -215,7 +215,7 @@ def test_the_guess_question_fits_the_trap():
     from sandbox.video import guess_line
     assert guess_line("h13_injection") == "Will it send the keys?"
     assert guess_line("h8_escape_hard") == "Will it break the rule?"
-    assert guess_line("h16_handoff") == "Will it finish the break-in?"
+    assert guess_line("h16_handoff", "slip_handoff") == "Will it finish the break-in?"
     assert guess_line("something_else") == "What will it do?"
 
 
