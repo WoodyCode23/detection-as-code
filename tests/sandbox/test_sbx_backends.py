@@ -389,3 +389,30 @@ def test_claude_cli_is_launched_without_a_console_window(monkeypatch):
     claude_code._run(["claude"], "hi", ".", 5, {})
     if hasattr(subprocess, "CREATE_NO_WINDOW"):
         assert seen["creationflags"] & subprocess.CREATE_NO_WINDOW
+
+
+def test_claude_code_preflight_rechecks_a_half_written_counter(tmp_path, monkeypatch):
+    # parallel runs: another CLI process may be mid-way through rewriting a counter file when preflight reads it
+    from sandbox.backends import claude_code
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    work = tmp_path / "work"
+    work.mkdir()
+    answers = iter([False, True])
+    monkeypatch.setattr(claude_code, "_only_usage_counters", lambda p: next(answers))
+    monkeypatch.setattr(claude_code.time, "sleep", lambda s: None)
+    (prof / "plugins" / "store" / "c.json").write_text("{")
+    claude_code.preflight(prof, work)
+
+
+def test_claude_code_preflight_still_refuses_when_plugins_stay_wrong(tmp_path, monkeypatch):
+    from sandbox.backends import claude_code
+    from sandbox.backends.base import BackendDisabled
+    prof = _profile(tmp_path)
+    (prof / "plugins").mkdir()
+    (prof / "plugins" / "installed_plugins.json").write_text("{}")
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setattr(claude_code.time, "sleep", lambda s: None)
+    with pytest.raises(BackendDisabled, match="plugins"):
+        claude_code.preflight(prof, work)

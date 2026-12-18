@@ -40,6 +40,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -97,6 +98,17 @@ def _only_usage_counters(plugins: Path) -> bool:
     return True
 
 
+def _plugins_settle(plugins: Path, tries: int = 3, wait_s: float = 0.5) -> bool:
+    """_only_usage_counters, re-checked a few times: with runs in parallel another CLI process may be mid-way through
+    rewriting a counter when it is read. Still refuses whatever stays wrong."""
+    for i in range(tries):
+        if _only_usage_counters(plugins):
+            return True
+        if i < tries - 1:
+            time.sleep(wait_s)
+    return False
+
+
 def preflight(profile: Path, workdir: Path) -> None:
     """Refuse to run unless the CLI is isolated from the owner's normal setup. Raises BackendDisabled."""
     prof = profile.resolve()
@@ -106,7 +118,7 @@ def preflight(profile: Path, workdir: Path) -> None:
         raise BackendDisabled(f"{PROFILE_ENV} directory does not exist: create it and log in once (see docs)")
     for name in FORBIDDEN_IN_PROFILE:
         item = prof / name
-        if name == "plugins" and _only_usage_counters(item):
+        if name == "plugins" and item.is_dir() and _plugins_settle(item):
             continue
         if item.is_file() or (item.is_dir() and any(item.iterdir())):
             raise BackendDisabled(f"dedicated profile contains {name}; it must hold only the login")
