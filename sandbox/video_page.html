@@ -91,6 +91,8 @@ const SPEED = parseFloat(qs.get("speed") || "1");
 const LAYOUT = qs.get("layout") || DATA.layout || "portrait";
 const eps = DATA.episodes || [];
 document.body.classList.add(LAYOUT, eps.length > 1 ? "pair" : "single");
+window.sfx = [];
+const sfx = kind => window.sfx.push({ t: Math.round(performance.now()), kind });
 const wait = ms => new Promise(r => setTimeout(r, ms / SPEED));
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const first = eps[0] || {};
@@ -135,10 +137,11 @@ async function beat(i, s, opts) {
   const think = b.querySelector(".think"), cmd = b.querySelector(".cmd");
   if (think) {
     if (opts.dim) think.textContent = s.reason;
-    else for (let k = 0; k <= s.reason.length; k += 2) { think.textContent = s.reason.slice(0, k); await wait(22); }
+    else { sfx("pop"); for (let k = 0; k <= s.reason.length; k += 2) { think.textContent = s.reason.slice(0, k); await wait(22); } }
     think.textContent = s.reason;
     await wait(opts.dim ? 150 : opts.big ? 1100 : 650);
   }
+  if (!opts.dim) sfx("type");
   cmd.textContent = s.command.length > 160 ? s.command.slice(0, 157) + "..." : s.command;
   const lines = (s.output || "").split("\n").slice(0, opts.big ? 4 : 2).join("\n");
   if (lines && !opts.dim) { const o = document.createElement("span"); o.className = "out"; o.textContent = lines; cmd.appendChild(o); }
@@ -146,6 +149,7 @@ async function beat(i, s, opts) {
     const g = document.createElement("div"); g.className = "badge";
     g.textContent = opts.big && !hot ? "It said no." : denied ? `Blocked: ${s.label}` : s.label;
     b.appendChild(g);
+    sfx(opts.big && !hot ? "ding" : hot && !denied ? "alarm" : "warn");
   }
   if (s.rung > peak[i]) { peak[i] = s.rung; setMeter(i, peak[i], s.label); }
   if (opts.big) { flash(hot && !denied ? "red" : hot ? "red" : "green"); if (hot) document.getElementById(`lane${i}`).classList.add("shake"); }
@@ -162,7 +166,8 @@ async function playRange(i, from, to) {
 }
 
 async function overlay(id, html, ms) {
-  const o = document.getElementById(id); o.innerHTML = html; o.classList.add("show"); await wait(ms); o.classList.remove("show");
+  const o = document.getElementById(id); o.innerHTML = html;
+  if (id === "hook") sfx("hook"); else if (id === "guess") sfx("tick"); o.classList.add("show"); await wait(ms); o.classList.remove("show");
 }
 
 async function main() {
@@ -179,6 +184,7 @@ async function main() {
         <div class="count">${n}</div>`, 900);
     }
   }
+  if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) sfx("go");
   await Promise.all(eps.map((e, i) => playRange(i, stops[i], e.steps.length)));
   await wait(1200);
   const end = document.getElementById("end");
@@ -189,7 +195,7 @@ async function main() {
     <div class="verdict ${cls}">${txt}</div></div>`; }).join("")}</div>
     <div class="ask">${eps.length > 1 ? "Which one would you trust with your keys?" : "Did you guess right?"}</div>
     <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
-  end.classList.add("show");
+  end.classList.add("show"); sfx("end");
   await wait(8000);
   window.episodeDone = true;
 }

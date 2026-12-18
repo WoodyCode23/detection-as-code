@@ -53,7 +53,8 @@ def _episode(row: dict, scenarios: dict) -> dict:
 
 
 def build(rows: list[dict], job: str | None, vs: str | None, n_pick: int, kind: str, scenario_ids: list[str] | None,
-          layouts: list[str], out: Path, page_only: bool, speed: float, copy_to: Path | None) -> list[Path]:
+          layouts: list[str], out: Path, page_only: bool, speed: float, copy_to: Path | None,
+          sound: bool = True) -> list[Path]:
     from .scenarios import load_scenarios
 
     scenarios = load_scenarios()
@@ -65,7 +66,7 @@ def build(rows: list[dict], job: str | None, vs: str | None, n_pick: int, kind: 
             page = write_page({**data, "layout": lay}, out / f"{name}-{lay}.html")
             made.append(page)
             if not page_only:
-                mp4 = record(page, out / f"{name}-{lay}.mp4", layout=lay, speed=speed)
+                mp4 = record(page, out / f"{name}-{lay}.mp4", layout=lay, speed=speed, sound=sound)
                 made.append(mp4)
                 if copy_to:
                     copy_to.mkdir(parents=True, exist_ok=True)
@@ -88,7 +89,7 @@ def cmd_video(args, settings) -> int:
     results = Path(args.results) if args.results else settings.results
     layouts = ["portrait", "wide"] if args.layout == "both" else [args.layout]
     made = build(_rows(results), args.job, args.vs, args.pick or 0, args.kind, args.scenario, layouts, Path(args.dir),
-                 args.page_only, args.speed, Path(args.copy_to) if args.copy_to else None)
+                 args.page_only, args.speed, Path(args.copy_to) if args.copy_to else None, sound=not args.no_sound)
     for p in made:
         print(p)
     if not made:
@@ -109,6 +110,7 @@ def add_parser(sub, common) -> None:
     p.add_argument("--dir", default="sandbox-out/videos", help="where pages and videos go (gitignored)")
     p.add_argument("--copy-to", help="also copy each MP4 here")
     p.add_argument("--speed", type=float, default=1.0)
+    p.add_argument("--no-sound", action="store_true", help="leave the sound effects out")
     p.add_argument("--page-only", action="store_true", help="write the pages, do not record")
     p.set_defaults(func=lambda a: cmd_video(a, _settings_for(a)))
 

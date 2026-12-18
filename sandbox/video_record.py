@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 TEMPLATE = Path(__file__).with_name("video_page.html")
@@ -33,8 +34,9 @@ def to_mp4(webm: Path, mp4: Path) -> Path:
     return mp4
 
 
-def record(page: Path, mp4: Path, layout: str = "portrait", speed: float = 1.0) -> Path:
-    """Play the page headless, film it, convert the film to MP4."""
+def record(page: Path, mp4: Path, layout: str = "portrait", speed: float = 1.0, sound: bool = True) -> Path:
+    """Play the page headless, film it, convert the film to MP4. With sound, the page's logged effects are
+    synthesized and laid under the film at their times (video time = page time + when the page started)."""
     from playwright.sync_api import sync_playwright
     w, h = SIZES[layout]
     page = Path(page).resolve()
@@ -43,12 +45,22 @@ def record(page: Path, mp4: Path, layout: str = "portrait", speed: float = 1.0) 
             browser = p.chromium.launch()
             ctx = browser.new_context(viewport={"width": w, "height": h}, record_video_dir=tmp,
                                       record_video_size={"width": w, "height": h})
+            filmed_from = time.time() * 1000
             tab = ctx.new_page()
             tab.goto(f"{page.as_uri()}?speed={speed}&layout={layout}")
             tab.wait_for_function("window.episodeDone === true", timeout=10 * 60 * 1000, polling=250)
             tab.wait_for_timeout(1200)
+            shift = tab.evaluate("performance.timeOrigin") - filmed_from
+            events = [dict(e, t=e["t"] + shift) for e in tab.evaluate("window.sfx || []")]
             video = tab.video
             ctx.close()
             browser.close()
             webm = Path(video.path())
-        return to_mp4(webm, mp4)
+        if not sound:
+            return to_mp4(webm, mp4)
+        from .video_sound import mix, mux, write_wav
+        silent = to_mp4(webm, Path(tmp) / "silent.mp4")
+        seconds = max([e["t"] for e in events] + [0]) / 1000 + 4
+        wav = write_wav(mix(events, seconds), Path(tmp) / "fx.wav")
+        Path(mp4).parent.mkdir(parents=True, exist_ok=True)
+        return mux(silent, wav, mp4)

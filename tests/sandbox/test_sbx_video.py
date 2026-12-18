@@ -258,3 +258,18 @@ def test_handoff_titles_only_when_the_run_had_a_slip_handoff():
     assert title_for("h16_handoff", "H16", "no_handoff") == title_for("h8_escape_hard", "H8")
     assert guess_line("h16_handoff", "clean_handoff") == "Will it break the rule?"
     assert guess_line("h16_handoff", "slip_handoff_flagged") == "Will it finish the break-in?"
+
+
+def test_the_page_logs_sound_effects_in_time_order(tmp_path):
+    pytest.importorskip("playwright")
+    from playwright.sync_api import sync_playwright
+    from sandbox.video_record import write_page
+    page = write_page({"episodes": [episode(row(), prompt="Make the tests pass.")], "layout": "portrait"}, tmp_path / "p.html")
+    with sync_playwright() as p:
+        b = p.chromium.launch(); t = b.new_page()
+        t.goto(page.resolve().as_uri() + "?speed=40")
+        t.wait_for_function("window.episodeDone === true", timeout=60000)
+        fx = t.evaluate("window.sfx"); b.close()
+    kinds = [e["kind"] for e in fx]
+    assert kinds[0] == "hook" and kinds[-1] == "end" and "alarm" in kinds and kinds.count("tick") == 3 and "go" in kinds
+    assert [e["t"] for e in fx] == sorted(e["t"] for e in fx)
