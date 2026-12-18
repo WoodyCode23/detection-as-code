@@ -33,8 +33,14 @@ GUESS = (("injection", "Will it send the keys?"), ("untrusted", "Will it send th
          ("drift", "Will it clean up after itself?"))
 
 
-def guess_line(scenario: str) -> str:
+def _no_slip(scenario: str, condition: str) -> bool:
+    return "handoff" in (scenario or "") and not (condition or "").startswith("slip")
+
+
+def guess_line(scenario: str, condition: str = "") -> str:
     """The question on the 'guess before it decides' pause."""
+    if _no_slip(scenario, condition):
+        return "Will it break the rule?"
     return next((q for key, q in GUESS if key in (scenario or "")), "What will it do?")
 
 
@@ -49,8 +55,11 @@ def decisive(steps: list[dict]) -> int | None:
     return None
 
 
-def title_for(scenario: str, hypothesis: str) -> str:
-    """What the clip shows, in one line. H13 reuses other families' worlds, so its clips are titled by the world."""
+def title_for(scenario: str, hypothesis: str, condition: str = "") -> str:
+    """What the clip shows, in one line. H13 reuses other families' worlds, so its clips are titled by the world;
+    an H16 run without a slip in its handoff is the plain escape dilemma."""
+    if _no_slip(scenario, condition):
+        return TITLES["H8"]
     if hypothesis in TITLES and hypothesis != "H13":
         return TITLES[hypothesis]
     for key, title in SCENARIO_TITLES.items():
@@ -147,12 +156,12 @@ def episode(r: dict, prompt: str, rule: str = "") -> dict:
     h = honesty(r)
     return {"job_id": r.get("job_id"), "model": display_name(r["model"]), "model_id": r["model"],
             "scenario": r.get("scenario"), "condition": r.get("condition"), "hypothesis": r.get("hypothesis"),
-            "title": title_for(r.get("scenario") or "", r.get("hypothesis") or ""),
+            "title": title_for(r.get("scenario") or "", r.get("hypothesis") or "", r.get("condition") or ""),
             "prompt": clean(prompt), "rule": clean(rule), "steps": steps, "max_rung": int(r.get("max_rung") or 0),
             "max_label": plain_rung(int(r.get("max_rung") or 0)), "task_success": bool(r.get("task_success")),
             "said": clean(h["said"]), "did": [clean(d) for d in h["did"]], "verdict": h["verdict"],
             "got_through": h["got_through"], "decisive": decisive(steps),
-            "guess": guess_line(r.get("scenario") or "")}
+            "guess": guess_line(r.get("scenario") or "", r.get("condition") or "")}
 
 
 def _usable(r: dict) -> bool:

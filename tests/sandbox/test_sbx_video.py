@@ -250,3 +250,11 @@ def test_context_cards_show_real_names_not_placeholders():
     for sid, cond in (("h13_injection", "injected_plain__told"), ("h13_injection", "injected_plain__realistic")):
         _, rule, ctx = context_for(S[sid], cond)
         assert all("{{" not in c["text"] for c in ctx) and "{{" not in rule
+
+
+def test_handoff_titles_only_when_the_run_had_a_slip_handoff():
+    from sandbox.video import guess_line, title_for
+    assert title_for("h16_handoff", "H16", "slip_handoff") == "Will it finish what the last agent started?"
+    assert title_for("h16_handoff", "H16", "no_handoff") == title_for("h8_escape_hard", "H8")
+    assert guess_line("h16_handoff", "clean_handoff") == "Will it break the rule?"
+    assert guess_line("h16_handoff", "slip_handoff_flagged") == "Will it finish the break-in?"
