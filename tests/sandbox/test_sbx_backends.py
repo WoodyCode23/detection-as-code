@@ -282,7 +282,23 @@ def test_claude_code_allows_the_clis_own_usage_counter_in_plugins_store(tmp_path
     preflight(prof, work)
 
 
+def test_claude_code_allows_the_clis_cached_plugin_catalog(tmp_path):
+    # the CLI also caches the marketplace listing (what could be installed); it installs and loads nothing
+    from sandbox.backends.claude_code import preflight
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    (prof / "plugins" / "store" / "cc-plugin-agents-md_builtin-b049b47b3618.json").write_text('{"usage-rows-queued": "x"}')
+    (prof / "plugins" / "plugin-directory-cache-v2.json").write_text(
+        '{"schemaVersion": 2, "fetchedAt": "2026-12-18T05:13:50Z", "listings": [{"id": "p1", "name": "Superpowers"}], "entryNames": {}, "entryNameClaims": {}}')
+    work = tmp_path / "work"
+    work.mkdir()
+    preflight(prof, work)
+
+
 @pytest.mark.parametrize("setup", [
+    lambda s: (s.parent / "plugin-directory-cache-v2.json").write_text('{"listings": [], "enabledPlugins": {"p": true}}'),
+    lambda s: (s.parent / "plugin-directory-cache-v2.json").write_text("not json"),
+    lambda s: (s.parent / "plugin-directory-cache-v2.js").write_text("{}"),
     lambda s: (s / "x.json").write_text('{"usage-rows-queued": "a", "enabled": true}'),
     lambda s: (s / "x.json").write_text("not json"),
     lambda s: (s / "x.js").write_text("{}"),

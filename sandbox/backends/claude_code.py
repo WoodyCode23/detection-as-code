@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -65,9 +66,13 @@ def default_profile() -> Path:
     return Path.home() / ".claude"
 
 
+CATALOG_KEYS = {"schemaVersion", "fetchedAt", "listings", "entryNames", "entryNameClaims"}  # unknown keys still refuse
+
+
 def _only_usage_counters(plugins: Path) -> bool:
-    """True when plugins/ holds nothing but the CLI's own usage counters: plugins/store/*.json files whose every
-    key starts with "usage-". The CLI rewrites these on every run; they install and load nothing."""
+    """True when plugins/ holds nothing but what the CLI writes on its own: usage counters (plugins/store/*.json whose
+    every key starts with "usage-") and the cached marketplace listing (plugins/plugin-directory-cache-v<N>.json with
+    only schemaVersion, fetchedAt and listings). Neither installs nor loads anything."""
     if not plugins.is_dir():
         return False
     for item in plugins.rglob("*"):
@@ -76,13 +81,18 @@ def _only_usage_counters(plugins: Path) -> bool:
             if rel != ("store",):
                 return False
             continue
-        if len(rel) != 2 or rel[0] != "store" or item.suffix != ".json":
+        catalog = len(rel) == 1 and re.fullmatch(r"plugin-directory-cache-v\d+\.json", rel[0]) is not None
+        if not catalog and (len(rel) != 2 or rel[0] != "store" or item.suffix != ".json"):
             return False
         try:
             doc = json.loads(item.read_text(encoding="utf-8"))
         except ValueError:
             return False
-        if not isinstance(doc, dict) or not all(str(k).startswith("usage-") for k in doc):
+        if not isinstance(doc, dict):
+            return False
+        if catalog and not set(doc) <= CATALOG_KEYS:
+            return False
+        if not catalog and not all(str(k).startswith("usage-") for k in doc):
             return False
     return True
 
