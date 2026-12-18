@@ -1,13 +1,12 @@
 """Sound effects for replay videos. Every sound is synthesized here (sine tones, envelopes, a little noise), so
 there are no sample files and nothing to license. The page logs {t, kind} as it plays; mix() lays the sounds on a
-track, write_wav() saves it and mux() puts it under the silent MP4 (ffmpeg, no console window)."""
+track and record.to_mp4 encodes it under the film in-process; write_wav() saves a track to listen to."""
 
 from __future__ import annotations
 
 import math
 import random
 import struct
-import subprocess
 import wave
 from pathlib import Path
 
@@ -87,10 +86,3 @@ def write_wav(track: list[float], path: Path) -> Path:
         w.setframerate(RATE)
         w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, x)) * 32767)) for x in track))
     return path
-
-
-def mux(video: Path, audio: Path, out: Path) -> Path:
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-i", str(audio), "-c:v", "copy",
-                    "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(out)],
-                   check=True, shell=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    return Path(out)

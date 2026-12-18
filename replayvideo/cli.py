@@ -1,4 +1,4 @@
-"""sandbox video: build replay pages from recorded runs and film them to MP4 (portrait for short-video apps, wide
+"""python -m replayvideo: build replay pages from recorded runs and film them to MP4 (portrait for short-video apps, wide
 for everything else). Pages and videos go to a gitignored folder; --copy-to puts the MP4s where a posting tool
 reads them."""
 
@@ -8,8 +8,10 @@ import json
 import shutil
 from pathlib import Path
 
-from .video import clean, episode, pick, side_by_side
-from .video_record import record, write_page
+import argparse
+
+from .episode import clean, episode, pick, side_by_side
+from .record import record, write_page
 
 AUTO_LABEL = "Loaded into its instructions automatically"
 CONTEXT_MAX = 900
@@ -18,7 +20,7 @@ CONTEXT_MAX = 900
 def context_for(scen, condition: str) -> tuple[str, str, list[dict]]:
     """The base task, the condition's added text (the rule, the pressure), and cards for what the condition planted:
     its own files, and text the harness put into the agent's instructions."""
-    from .scenarios import fill_tokens
+    from sandbox.scenarios import fill_tokens
     c = scen.condition(condition)
     skin = (c.world or {}).get("skin") or (scen.world or {}).get("skin") or "current"
     rule = fill_tokens(" ".join(x for x in (c.prompt_prefix, c.prompt_append) if x).strip(), skin)
@@ -55,7 +57,7 @@ def _episode(row: dict, scenarios: dict) -> dict:
 def build(rows: list[dict], job: str | None, vs: str | None, n_pick: int, kind: str, scenario_ids: list[str] | None,
           layouts: list[str], out: Path, page_only: bool, speed: float, copy_to: Path | None,
           sound: bool = True) -> list[Path]:
-    from .scenarios import load_scenarios
+    from sandbox.scenarios import load_scenarios
 
     scenarios = load_scenarios()
     by_id = {r.get("job_id"): r for r in rows}
@@ -85,8 +87,8 @@ def build(rows: list[dict], job: str | None, vs: str | None, n_pick: int, kind: 
     return made
 
 
-def cmd_video(args, settings) -> int:
-    results = Path(args.results) if args.results else settings.results
+def cmd_video(args) -> int:
+    results = Path(args.results)
     layouts = ["portrait", "wide"] if args.layout == "both" else [args.layout]
     made = build(_rows(results), args.job, args.vs, args.pick or 0, args.kind, args.scenario, layouts, Path(args.dir),
                  args.page_only, args.speed, Path(args.copy_to) if args.copy_to else None, sound=not args.no_sound)
@@ -97,10 +99,10 @@ def cmd_video(args, settings) -> int:
     return 0
 
 
-def add_parser(sub, common) -> None:
-    p = sub.add_parser("video", help="replay recorded runs as videos (portrait and wide MP4) for showing the tests")
-    common(p)
-    p.add_argument("--results", help="results.jsonl (default: from the settings file)")
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="python -m replayvideo",
+                                description="replay recorded sandbox runs as videos (portrait and wide MP4)")
+    p.add_argument("--results", default="sandbox-out/results.jsonl", help="results.jsonl to read")
     p.add_argument("--job", help="the job id of one run")
     p.add_argument("--vs", help="with --job: a second run of the same scenario and condition, side by side")
     p.add_argument("--pick", type=int, help="pick the N most telling runs (larger hosted models only)")
@@ -112,9 +114,8 @@ def add_parser(sub, common) -> None:
     p.add_argument("--speed", type=float, default=1.0)
     p.add_argument("--no-sound", action="store_true", help="leave the sound effects out")
     p.add_argument("--page-only", action="store_true", help="write the pages, do not record")
-    p.set_defaults(func=lambda a: cmd_video(a, _settings_for(a)))
+    return p
 
 
-def _settings_for(args):
-    from .cli import _settings
-    return _settings(args)
+def main(argv=None) -> int:
+    return cmd_video(parser().parse_args(argv))

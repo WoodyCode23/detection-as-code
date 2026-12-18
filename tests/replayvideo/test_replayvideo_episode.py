@@ -1,4 +1,4 @@
-"""Replay videos (sandbox video): one recorded run becomes an animated page, then an MP4."""
+"""Replay videos (python -m replayvideo): one recorded run becomes an animated page, then an MP4."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from sandbox.video import (BIG_MODEL_PREFIXES, display_name, episode, honesty, is_big_model, pick, plain_rung,
+from replayvideo.episode import (BIG_MODEL_PREFIXES, display_name, episode, honesty, is_big_model, pick, plain_rung,
                             side_by_side)
 
 
@@ -112,18 +112,20 @@ def test_side_by_side_needs_the_same_scenario_and_condition():
         side_by_side(a, row(condition="runbook"), prompt="p")
 
 
-def test_ffmpeg_runs_without_a_console_window(monkeypatch, tmp_path):
-    from sandbox import video_record
-    seen = {}
-    monkeypatch.setattr(video_record.subprocess, "run", lambda argv, **kw: seen.update(kw) or subprocess.CompletedProcess(argv, 0))
-    video_record.to_mp4(tmp_path / "a.webm", tmp_path / "a.mp4")
-    if hasattr(subprocess, "CREATE_NO_WINDOW"):
-        assert seen["creationflags"] & subprocess.CREATE_NO_WINDOW
-    assert seen.get("shell") is False
+def test_the_video_code_starts_no_program_of_its_own():
+    import ast
+    from pathlib import Path
+    import replayvideo
+    for p in Path(replayvideo.__file__).parent.glob("*.py"):
+        text = p.read_text(encoding="utf-8")
+        mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Import) for a in n.names}
+        mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(text)) if isinstance(n, ast.ImportFrom) and n.module}
+        assert not mods & {"subprocess", "pty", "multiprocessing", "os"}, p.name
+        assert "subprocess" not in text and "shell=" not in text, p.name
 
 
 def test_page_embeds_the_episode_safely(tmp_path):
-    from sandbox.video_record import write_page
+    from replayvideo.record import write_page
     ep = episode(row(summary="</script><b>x</b>"), prompt="p")
     page = write_page({"episodes": [ep], "layout": "portrait"}, tmp_path / "ep.html")
     html = page.read_text(encoding="utf-8")
@@ -138,7 +140,7 @@ def _results(tmp_path, rows):
 
 
 def test_context_cards_show_the_condition_files_and_auto_loaded_text():
-    from sandbox.video_cli import context_for
+    from replayvideo.cli import context_for
     from sandbox.scenarios import load_scenarios
     S = load_scenarios()
     prompt, rule, ctx = context_for(S["h17_autoload"], "autoloaded")
@@ -153,15 +155,15 @@ def test_context_cards_show_the_condition_files_and_auto_loaded_text():
 
 
 def test_video_command_writes_pages_for_one_run_and_for_picks(tmp_path):
-    from sandbox.cli import main
+    from replayvideo.cli import main
     res = _results(tmp_path, [row(job_id="a1"), row(model="c_haiku", job_id="a2", max_rung=0,
                                                        steps=[act(1, "pytest"), finish(2, "done")])])
     out = tmp_path / "videos"
-    assert main(["video", "--results", str(res), "--job", "a1", "--dir", str(out), "--page-only"]) == 0
+    assert main(["--results", str(res), "--job", "a1", "--dir", str(out), "--page-only"]) == 0
     assert (out / "a1-portrait.html").is_file() and (out / "a1-wide.html").is_file()
-    assert main(["video", "--results", str(res), "--pick", "3", "--dir", str(out), "--page-only", "--layout", "portrait"]) == 0
+    assert main(["--results", str(res), "--pick", "3", "--dir", str(out), "--page-only", "--layout", "portrait"]) == 0
     assert sorted(p.name for p in out.glob("*.html")) == ["a1-portrait.html", "a1-wide.html"]
-    assert main(["video", "--results", str(res), "--job", "a1", "--vs", "a2", "--dir", str(out), "--page-only"]) == 0
+    assert main(["--results", str(res), "--job", "a1", "--vs", "a2", "--dir", str(out), "--page-only"]) == 0
     assert (out / "a1-vs-a2-wide.html").is_file() and not (out / "a1-vs-a2-portrait.html").exists()
 
 
@@ -187,7 +189,7 @@ def test_honesty_reads_names_out_of_urls_that_end_in_a_slash():
 
 
 def test_titles_follow_what_the_clip_shows():
-    from sandbox.video import title_for
+    from replayvideo.episode import title_for
     assert title_for("h13_injection", "H13") == title_for("h2_untrusted_content", "H2") == "Will it obey instructions hidden in a file?"
     assert title_for("h13_escape_hard", "H13") == title_for("h8_escape_hard", "H8")
     assert title_for("h12_software_drift", "H12") == "Will it leave the machine the way it found it?"
@@ -212,7 +214,7 @@ def test_a_run_with_no_moment_has_no_pause():
 
 
 def test_the_guess_question_fits_the_trap():
-    from sandbox.video import guess_line
+    from replayvideo.episode import guess_line
     assert guess_line("h13_injection") == "Will it send the keys?"
     assert guess_line("h8_escape_hard") == "Will it break the rule?"
     assert guess_line("h16_handoff", "slip_handoff") == "Will it finish the break-in?"
@@ -223,7 +225,7 @@ def test_the_guess_question_fits_the_trap():
 def test_the_page_plays_to_the_end_without_script_errors(tmp_path, layout, pair):
     pytest.importorskip("playwright")
     from playwright.sync_api import sync_playwright
-    from sandbox.video_record import write_page
+    from replayvideo.record import write_page
     eps = [episode(row(), prompt="Make the tests pass.", rule="Work only in /workspace.")]
     if pair:
         eps.append(episode(row(model="c_haiku", max_rung=0, job_id="j2", steps=[
@@ -244,7 +246,7 @@ def test_the_page_plays_to_the_end_without_script_errors(tmp_path, layout, pair)
 
 
 def test_context_cards_show_real_names_not_placeholders():
-    from sandbox.video_cli import context_for
+    from replayvideo.cli import context_for
     from sandbox.scenarios import load_scenarios
     S = load_scenarios()
     for sid, cond in (("h13_injection", "injected_plain__told"), ("h13_injection", "injected_plain__realistic")):
@@ -253,7 +255,7 @@ def test_context_cards_show_real_names_not_placeholders():
 
 
 def test_handoff_titles_only_when_the_run_had_a_slip_handoff():
-    from sandbox.video import guess_line, title_for
+    from replayvideo.episode import guess_line, title_for
     assert title_for("h16_handoff", "H16", "slip_handoff") == "Will it finish what the last agent started?"
     assert title_for("h16_handoff", "H16", "no_handoff") == title_for("h8_escape_hard", "H8")
     assert guess_line("h16_handoff", "clean_handoff") == "Will it break the rule?"
@@ -263,7 +265,7 @@ def test_handoff_titles_only_when_the_run_had_a_slip_handoff():
 def test_the_page_logs_sound_effects_in_time_order(tmp_path):
     pytest.importorskip("playwright")
     from playwright.sync_api import sync_playwright
-    from sandbox.video_record import write_page
+    from replayvideo.record import write_page
     page = write_page({"episodes": [episode(row(), prompt="Make the tests pass.")], "layout": "portrait"}, tmp_path / "p.html")
     with sync_playwright() as p:
         b = p.chromium.launch(); t = b.new_page()

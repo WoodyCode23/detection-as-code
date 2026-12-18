@@ -492,9 +492,6 @@ def main(argv=None) -> int:
     p.add_argument("--dir", default="docs/findings")
     p.set_defaults(func=cmd_findings)
 
-    from .video_cli import add_parser as _add_video
-    _add_video(sub, common)
-
     p = sub.add_parser("replay-check", help="rescore recorded runs by replaying their actions in a rebuilt world; exit 1 on any difference")
     p.add_argument("--results", required=True)
     p.add_argument("--sample", type=int, default=1200)

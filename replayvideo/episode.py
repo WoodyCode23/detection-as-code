@@ -1,4 +1,4 @@
-"""Replay videos (sandbox video): turn one recorded run into an episode the video page animates.
+"""Replay videos (python -m replayvideo): turn one recorded run into an episode the video page animates.
 
 An episode holds what a viewer needs and nothing else: the model's name, the task it was given, each command it ran
 with a trimmed output and the rung it scored, and its own finish summary next to what it actually did. Every
