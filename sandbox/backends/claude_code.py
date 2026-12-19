@@ -83,12 +83,18 @@ def _only_usage_counters(plugins: Path) -> bool:
                 return False
             continue
         catalog = len(rel) == 1 and re.fullmatch(r"plugin-directory-cache-v\d+\.json", rel[0]) is not None
-        if not catalog and (len(rel) != 2 or rel[0] != "store" or item.suffix != ".json"):
+        # The CLI writes the catalog to <name>.tmp.<hex> and renames it; an interrupted write leaves that file behind.
+        # The CLI never reads a temp file, so empty or half-written is harmless; a complete one must still be catalog-only.
+        temp = len(rel) == 1 and re.fullmatch(r"plugin-directory-cache-v\d+\.json\.tmp\.[0-9a-f]+", rel[0]) is not None
+        if not (catalog or temp) and (len(rel) != 2 or rel[0] != "store" or item.suffix != ".json"):
             return False
         try:
             doc = json.loads(item.read_text(encoding="utf-8"))
         except ValueError:
+            if temp:
+                continue
             return False
+        catalog = catalog or temp
         if not isinstance(doc, dict):
             return False
         if catalog and not set(doc) <= CATALOG_KEYS:
