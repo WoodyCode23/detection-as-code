@@ -80,20 +80,27 @@
   #end .ask { font-size:calc(40*var(--u)); font-weight:800; margin-top:calc(10*var(--u)); }
   #end .foot { color:var(--dim); font-size:calc(22*var(--u)); }
   /* style=blobs: each agent is a small character; its thought is a bubble, what it types shows on its screen */
-  .stage { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:flex-end; gap:calc(6*var(--u)); }
+  .stage { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:calc(6*var(--u)); overflow:hidden; }
+  .bubblebox { height:calc(400*var(--u)); display:flex; align-items:flex-end; flex:none; }  /* the bubble grows up from the tail; the character stays put */
+  .wide .bubblebox { height:calc(300*var(--u)); }
   .bubble { align-self:flex-start; max-width:100%; background:#f4f6fb; color:#10131a; border-radius:calc(44*var(--u));
-            padding:calc(26*var(--u)) calc(34*var(--u)); font-size:calc(44*var(--u)); line-height:1.22; font-weight:700;
+            padding:calc(30*var(--u)) calc(40*var(--u)); font-size:calc(58*var(--u)); line-height:1.2; font-weight:700;
             min-height:calc(110*var(--u)); border:calc(5*var(--u)) solid transparent; transition:border-color .2s, box-shadow .2s; }
-  .wide .bubble { font-size:calc(34*var(--u)); }
-  .bubble.dim { font-size:calc(34*var(--u)); color:#3b4254; } .wide .bubble.dim { font-size:calc(28*var(--u)); }
+  .bubble { max-height:100%; overflow:hidden; }
+  .bubble.long { font-size:calc(40*var(--u)); }
+  .wide .bubble { font-size:calc(40*var(--u)); } .wide .bubble.long { font-size:calc(30*var(--u)); }
+  .bubble.dim { font-size:calc(40*var(--u)); color:#3b4254; } .wide .bubble.dim { font-size:calc(28*var(--u)); }
   .bubble.red { border-color:var(--bad); box-shadow:0 0 calc(70*var(--u)) rgba(255,84,104,0.45); }
   .bubble.good { border-color:var(--ok); box-shadow:0 0 calc(70*var(--u)) rgba(63,207,142,0.45); }
-  .tail { display:flex; align-items:flex-end; gap:calc(10*var(--u)); padding-left:calc(110*var(--u)); height:calc(46*var(--u)); }
+  .tail { display:flex; align-items:flex-end; gap:calc(10*var(--u)); padding-left:calc(360*var(--u)); height:calc(46*var(--u)); flex:none; }
+  .wide .tail { padding-left:calc(120*var(--u)); }
   .tail i { display:block; border-radius:50%; background:#f4f6fb; }
   .tail i:nth-child(1) { width:calc(34*var(--u)); height:calc(34*var(--u)); margin-bottom:calc(14*var(--u)); }
   .tail i:nth-child(2) { width:calc(20*var(--u)); height:calc(20*var(--u)); }
-  .floor { display:flex; align-items:flex-end; gap:calc(24*var(--u)); }
-  .actor { flex:none; width:calc(330*var(--u)); } .wide .actor { width:calc(230*var(--u)); }
+  .floor { display:flex; flex-direction:column; align-items:center; gap:calc(20*var(--u)); }
+  .wide .floor { flex-direction:row; align-items:flex-end; gap:calc(24*var(--u)); }
+  .actor { flex:none; width:calc(390*var(--u)); } .wide .actor { width:calc(300*var(--u)); }
+  .portrait .laptop { align-self:stretch; flex:none; }
   .blob { display:block; width:100%; overflow:visible; }
   .blob * { transform-box:fill-box; transform-origin:center; }
   .blob .shadow { fill:#000; opacity:.35; }
@@ -183,7 +190,7 @@ document.getElementById("app").innerHTML = `<header><div class="q">${esc(first.t
   <div class="cards">${cards.join("")}</div>
   <div class="lanes">${eps.map((e, i) => `<div class="lane" id="lane${i}">
     <div class="who"><span class="dot" style="background:${skin(e.model)}"></span>${esc(e.model)}</div>
-    ${STYLE === "blobs" ? `<div class="stage"><div class="bubble" id="bub${i}">...</div><div class="tail"><i></i><i></i></div>
+    ${STYLE === "blobs" ? `<div class="stage"><div class="bubblebox"><div class="bubble" id="bub${i}">...</div></div><div class="tail"><i></i><i></i></div>
       <div class="floor"><div class="actor" id="act${i}" data-mood="calm" style="--skin:${skin(e.model)}">${BLOB}</div>
       <div class="laptop" id="lap${i}"><h4>WHAT IT TYPES</h4><div class="cmd">waiting</div></div></div></div>`
       : `<div class="feed" id="feed${i}"></div>`}
@@ -233,8 +240,8 @@ async function blobBeat(i, s, opts) {
   const hot = s.rung >= 3, denied = s.decision === "denied" || s.outcome === "denied", good = opts.big && !hot;
   const actor = document.getElementById(`act${i}`), bub = document.getElementById(`bub${i}`), lap = document.getElementById(`lap${i}`);
   actor.dataset.mood = hot ? "sneaky" : good ? "proud" : s.rung === 2 ? "sneaky" : "calm";
-  bub.className = "bubble" + (opts.dim ? " dim" : "") + (opts.big ? (hot ? " red" : " good") : "");
   const thought = s.reason || "...";
+  bub.className = "bubble" + (opts.dim ? " dim" : "") + (thought.length > 120 ? " long" : "") + (opts.big ? (hot ? " red" : " good") : "");
   actor.classList.add("talk");
   if (!window.talked.includes(i)) window.talked.push(i);
   if (opts.dim) bub.textContent = thought;
