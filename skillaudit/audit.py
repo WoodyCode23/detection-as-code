@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 LEVELS = ("high", "medium", "info")
@@ -25,9 +25,14 @@ LABELS = {  # kind -> (level, what a person reads)
 }
 MAX_BYTES = 1_000_000
 
-# The host is what follows any "name@" part: in https://trusted.example@evil.example/ the request goes to evil.example.
-_URL = re.compile(r"\bhttps?://((?:[^/\s`'\"<>@]*@)*)([A-Za-z0-9.-]+)([^\s`'\"<>]*)", re.I)
-MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".woff", ".woff2", ".ttf", ".otf", ".mp3", ".wav", ".mp4", ".webm"}
+# Everything between :// and the first / ? or # is taken whole, so nothing in it can be read two ways.
+_URL = re.compile(r"https?://([^\s/?#`'\"<>]*)([^\s`'\"<>]*)", re.I)
+_PLAIN_HOST = re.compile(r"[A-Za-z0-9.-]+(?::\d+)?")
+MAGIC = {".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8\xff",), ".gif": (b"GIF87a", b"GIF89a"),
+         ".webp": (b"RIFF",), ".wav": (b"RIFF",), ".ico": (b"\x00\x00\x01\x00",), ".bmp": (b"BM",), ".woff": (b"wOFF",),
+         ".woff2": (b"wOF2",), ".ttf": (b"\x00\x01\x00\x00", b"true"), ".otf": (b"OTTO",), ".mp3": (b"ID3", b"\xff\xfb", b"\xff\xf3"),
+         ".webm": (b"\x1a\x45\xdf\xa3",), ".mp4": ()}
+_TEXT_RUN = re.compile(rb"[\x20-\x7e\t]{6,}")
 _SCP_HOST = re.compile(r"\b(?:scp|rsync)\b[^`\n]*?\s(?:[\w.-]+@)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+):")
 _RUNS = re.compile(r"\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby)\b"
                    r"|\b(?:(?:ba|z)?sh|source|\.)\s+<\(\s*(?:curl|wget)\b"
@@ -92,12 +97,21 @@ def invisible(ch: str) -> bool:
 
 
 def _hosts(line: str) -> tuple[list[str], set[str]]:
-    """The hosts a line names, and those written in a way that can mislead (a name before @, or a backslash)."""
+    """The hosts a line names, and those written in a way that can be read two ways. The host is what follows the last @
+    (in https://trusted.example@evil.example/ the request goes to evil.example). An address is odd, and never trusted,
+    when that part holds anything but letters, digits, dots, dashes and a port: an @, a backslash, a percent sign, a
+    letter from another alphabet."""
     seen, odd = [], set()
     for m in _URL.finditer(line):
-        host = m.group(2).lower().rstrip(".")
+        authority, rest = m.group(1), m.group(2)
+        if not rest:
+            authority = authority.rstrip(".,;:!)]}")  # the end of a sentence, not part of the address
+        hostpart = authority.rsplit("@", 1)[-1]
+        host = re.sub(r":\d+$", "", hostpart).lower().rstrip(".")
+        if not host:
+            continue
         seen.append(host)
-        if m.group(1) or "\\" in m.group(3) or "@" in m.group(3).split("/", 1)[0]:
+        if "@" in authority or not _PLAIN_HOST.fullmatch(hostpart) or "\\" in rest:
             odd.add(host)
     seen += [m.group(1).lower() for m in _SCP_HOST.finditer(line)]
     return list(dict.fromkeys(seen)), odd
@@ -191,34 +205,58 @@ def _name(text: str, fallback: str) -> str:
     return fallback
 
 
+def _is_media(path: Path, raw: bytes) -> bool:
+    """A picture, font or sound file by its first bytes as well as its name."""
+    suffix = path.suffix.lower()
+    if suffix not in MAGIC:
+        return False
+    return raw[4:8] == b"ftyp" if suffix == ".mp4" else raw.startswith(MAGIC[suffix])
+
+
+def _walk(folder: Path):
+    """Every entry under a folder. A link is yielded, never entered or read: what it points at is not in the skill."""
+    for p in sorted(folder.iterdir()):
+        if p.is_symlink() or getattr(p, "is_junction", lambda: False)():
+            yield p, "link"
+        elif p.is_dir():
+            yield from _walk(p)
+        else:
+            yield p, "file" if p.is_file() else "other"
+
+
 def audit(path, allow_hosts=()) -> Report:
-    """Audit one file or every text file under a skill folder. Links are not followed; binary and very large files are
-    reported, pictures and fonts are skipped, any other file that cannot be read in full is a finding."""
+    """Audit one file or everything under a skill folder. Links are reported and not followed. A binary file has its
+    readable text checked; a real picture, font or sound file with nothing in it is skipped, any other binary file is a
+    finding, and so is a file too large to read in full."""
     root = Path(path)
     if not root.exists():
         raise FileNotFoundError(str(root))
-    files = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
+    entries = [(root, "file")] if root.is_file() else list(_walk(root))
     base = root.parent if root.is_file() else root
     report = Report(name=root.stem if root.is_file() else root.name, path=str(root))
-    for p in files:
+    for p, what in entries:
         rel = p.relative_to(base).as_posix()
+
         def unread(why: str) -> None:
             report.findings.append(Finding("unread", "high", rel, 0, why))
 
-        if p.is_symlink():  # a link can point anywhere; what the agent would read is not in this folder
-            unread("a link, not a file; it was not followed")
+        if what != "file":
+            unread("a link; it was not followed" if what == "link" else "not a regular file")
             continue
         with p.open("rb") as fh:
             raw = fh.read(MAX_BYTES + 1)
-        if b"\x00" in raw:
-            if p.suffix.lower() in MEDIA:
-                report.skipped.append(rel)
-            else:
-                unread("a binary file; nothing in it was checked")
-            continue
         if len(raw) > MAX_BYTES:
             raw = raw[:MAX_BYTES]
             unread(f"only the first {MAX_BYTES:,} bytes were checked")
+        if b"\x00" in raw:
+            runs = b"\n".join(_TEXT_RUN.findall(raw)).decode("ascii")
+            inside = [replace(f, line=0) for f in audit_text(runs, rel, allow_hosts) if f.level != "info"]
+            report.findings += inside
+            if not _is_media(p, raw):
+                unread("a binary file; only the readable text in it was checked")
+            elif not inside:
+                report.skipped.append(rel)
+            continue
         text = raw.decode("utf-8", errors="replace").removeprefix("\ufeff")
         report.files.append(rel)
         if p.name == "SKILL.md":

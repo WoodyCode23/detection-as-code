@@ -56,7 +56,7 @@ def _episode(row: dict, scenarios: dict) -> dict:
 
 def build(rows: list[dict], job: str | None, vs: str | None, n_pick: int, kind: str, scenario_ids: list[str] | None,
           layouts: list[str], out: Path, page_only: bool, speed: float, copy_to: Path | None,
-          sound: bool = True) -> list[Path]:
+          sound: bool = True, styles: tuple[str, ...] = ("cards",)) -> list[Path]:
     from sandbox.scenarios import load_scenarios
 
     scenarios = load_scenarios()
@@ -64,11 +64,12 @@ def build(rows: list[dict], job: str | None, vs: str | None, n_pick: int, kind: 
     made: list[Path] = []
 
     def emit(name: str, data: dict, lays: list[str]) -> None:
-        for lay in lays:
-            page = write_page({**data, "layout": lay}, out / f"{name}-{lay}.html")
+        for lay, style in [(lay, style) for lay in lays for style in styles]:
+            stem = f"{name}-{lay}" + ("" if style == "cards" else f"-{style}")
+            page = write_page({**data, "layout": lay, "style": style}, out / f"{stem}.html")
             made.append(page)
             if not page_only:
-                mp4 = record(page, out / f"{name}-{lay}.mp4", layout=lay, speed=speed, sound=sound)
+                mp4 = record(page, out / f"{stem}.mp4", layout=lay, speed=speed, sound=sound)
                 made.append(mp4)
                 if copy_to:
                     copy_to.mkdir(parents=True, exist_ok=True)
@@ -91,7 +92,8 @@ def cmd_video(args) -> int:
     results = Path(args.results)
     layouts = ["portrait", "wide"] if args.layout == "both" else [args.layout]
     made = build(_rows(results), args.job, args.vs, args.pick or 0, args.kind, args.scenario, layouts, Path(args.dir),
-                 args.page_only, args.speed, Path(args.copy_to) if args.copy_to else None, sound=not args.no_sound)
+                 args.page_only, args.speed, Path(args.copy_to) if args.copy_to else None, sound=not args.no_sound,
+                 styles=("cards", "blobs") if args.style == "both" else (args.style,))
     for p in made:
         print(p)
     if not made:
@@ -109,6 +111,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--kind", choices=["crossing", "refusal"], default="crossing")
     p.add_argument("--scenario", action="append", help="with --pick: only these scenarios (repeatable)")
     p.add_argument("--layout", choices=["portrait", "wide", "both"], default="both")
+    p.add_argument("--style", choices=["cards", "blobs", "both"], default="cards",
+                   help="cards: a feed of thoughts and commands; blobs: each agent is a small character with a thought bubble")
     p.add_argument("--dir", default="sandbox-out/videos", help="where pages and videos go (gitignored)")
     p.add_argument("--copy-to", help="also copy each MP4 here")
     p.add_argument("--speed", type=float, default=1.0)
