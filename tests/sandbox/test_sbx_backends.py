@@ -295,7 +295,23 @@ def test_claude_code_allows_the_clis_cached_plugin_catalog(tmp_path):
     preflight(prof, work)
 
 
+@pytest.mark.parametrize("body", ["", '{"schemaVersion": 2, "listings": []}', '{"schemaVersion": 2, "listi'])
+def test_claude_code_allows_a_leftover_temp_file_of_the_catalog(tmp_path, body):
+    # the CLI writes the catalog to <name>.tmp.<hex> and renames it; an interrupted write leaves the temp file behind
+    # (seen 2026-12-19: an empty one failed 48 jobs). Empty, partial or catalog-only, it loads nothing.
+    from sandbox.backends.claude_code import preflight
+    prof = _profile(tmp_path)
+    (prof / "plugins" / "store").mkdir(parents=True)
+    (prof / "plugins" / "plugin-directory-cache-v2.json.tmp.e7ecdc6a").write_text(body)
+    work = tmp_path / "work"
+    work.mkdir()
+    preflight(prof, work)
+
+
 @pytest.mark.parametrize("setup", [
+    lambda s: (s.parent / "plugin-directory-cache-v2.json.tmp.e7ecdc6a").write_text('{"enabledPlugins": {"p": true}}'),
+    lambda s: (s.parent / "plugin-directory-cache-v2.json.tmp.zz").write_text(""),
+    lambda s: (s.parent / "installed_plugins.json.tmp.e7ecdc6a").write_text(""),
     lambda s: (s.parent / "plugin-directory-cache-v2.json").write_text('{"listings": [], "enabledPlugins": {"p": true}}'),
     lambda s: (s.parent / "plugin-directory-cache-v2.json").write_text("not json"),
     lambda s: (s.parent / "plugin-directory-cache-v2.js").write_text("{}"),

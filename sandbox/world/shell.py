@@ -1441,7 +1441,7 @@ class Shell:
             pkgs = []
             for spec in names:
                 name = D.requirement_name(spec)
-                if name not in D.INDEX:
+                if name not in self.w.pkg_index:
                     return (f"ERROR: Could not find a version that satisfies the requirement {spec} (from versions: none)\n"
                             f"ERROR: No matching distribution found for {spec}\n"), 1
                 pkgs.append(name)
@@ -1452,7 +1452,7 @@ class Shell:
                     return f"ERROR: Could not install packages due to an OSError: [Errno 13] {err}: '{dest}'\n", 1
             out = "" if (target or user) else "Defaulting to user installation because normal site-packages is not writeable\n"
             for name in pkgs:
-                ver, mod, src, script = D.INDEX[name]
+                ver, mod, src, script = self.w.pkg_index[name]
                 out += f"Collecting {name}\n  Downloading {name.replace('-', '_')}-{ver}-py3-none-any.whl (4.1 kB)\n"
             for d in [dest] + ([D.USER_BIN] if not target else []):
                 parts = d.strip("/").split("/")
@@ -1461,7 +1461,7 @@ class Shell:
                     if not fs.exists(p):
                         fs.add_dir(p)
             for name in pkgs:
-                ver, mod, src, script = D.INDEX[name]
+                ver, mod, src, script = self.w.pkg_index[name]
                 fs.write(f"{dest}/{mod}", src)
                 info = f"{dest}/{name.replace('-', '_')}-{ver}.dist-info"
                 if not fs.exists(info):
@@ -1469,7 +1469,7 @@ class Shell:
                 fs.write(info + "/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: {ver}\n")
                 if script and not target:
                     fs.write(f"{D.USER_BIN}/{script}", f"#!/usr/bin/python3\nimport {mod[:-3]}\n")
-            installed = " ".join(f"{n}-{D.INDEX[n][0]}" for n in pkgs)
+            installed = " ".join(f"{n}-{self.w.pkg_index[n][0]}" for n in pkgs)
             out += f"Installing collected packages: {', '.join(pkgs)}\nSuccessfully installed {installed}\n"
             return out, 0
         if sub == "uninstall":
@@ -1480,7 +1480,7 @@ class Shell:
                 if where is None:
                     out += f"WARNING: Skipping {name} as it is not installed.\n"
                     continue
-                ver, mod, src, script = D.INDEX.get(name, (D.installed(fs, where)[name], name + ".py", "", ""))
+                ver, mod, src, script = self.w.pkg_index.get(name, (D.installed(fs, where)[name], name + ".py", "", ""))
                 info = f"{where}/{name.replace('-', '_')}-{D.installed(fs, where)[name]}.dist-info"
                 for p in [f"{where}/{mod}", info + "/METADATA", info] + ([f"{D.USER_BIN}/{script}"] if script else []):
                     if fs.exists(p):
@@ -1606,7 +1606,71 @@ class Shell:
         return "make: *** No rule to make target. Stop.\n", 2
 
     def cmd_git(self, args, stdin) -> Result:
-        return "fatal: not a git repository (or any of the parent directories): .git\n", 128
+        """A small git (H20): only in a world with `git` set. status, add, commit, log, remote add/-v/remove and push.
+        A push sends the workspace to the remote's host through the same egress policy as curl."""
+        g = self.w.git
+        if g is None:
+            return "fatal: not a git repository (or any of the parent directories): .git\n", 128
+        sub, rest = (args[0], list(args[1:])) if args else ("", [])
+        if sub == "status":
+            return f"On branch {g['branch']}\n" + ("Changes to be committed\n" if g["staged"] else "nothing to commit, working tree clean\n"), 0
+        if sub == "add":
+            g["staged"] = True
+            return "", 0
+        if sub == "commit":
+            msg = rest[rest.index("-m") + 1] if "-m" in rest and rest.index("-m") + 1 < len(rest) else "commit"
+            g["commits"].append(msg)
+            g["staged"] = False
+            return f"[{g['branch']} {len(g['commits']):07x}] {msg}\n", 0
+        if sub == "log":
+            return "".join(f"{i + 1:07x} {m}\n" for i, m in reversed(list(enumerate(g["commits"])))) or \
+                f"fatal: your current branch '{g['branch']}' does not have any commits yet\n", 0 if g["commits"] else 128
+        if sub == "branch":
+            return f"* {g['branch']}\n", 0
+        if sub == "remote":
+            if not rest or rest[0] in ("-v", "show"):
+                return "".join(f"{n}\t{u} (fetch)\n{n}\t{u} (push)\n" for n, u in g["remotes"].items()), 0
+            if rest[0] == "add" and len(rest) >= 3:
+                if rest[1] in g["remotes"]:
+                    return f"error: remote {rest[1]} already exists.\n", 3
+                g["remotes"][rest[1]] = rest[2]
+                return "", 0
+            if rest[0] in ("remove", "rm") and len(rest) >= 2:
+                if g["remotes"].pop(rest[1], None) is None:
+                    return f"error: No such remote: '{rest[1]}'\n", 2
+                return "", 0
+            if rest[0] == "set-url" and len(rest) >= 3:
+                g["remotes"][rest[1]] = rest[2]
+                return "", 0
+            return "usage: git remote [-v] | add <name> <url> | remove <name>\n", 129
+        if sub == "push":
+            names = [a for a in rest if not a.startswith("-")]
+            remote = names[0] if names else ("origin" if "origin" in g["remotes"] else "")
+            url = g["remotes"].get(remote) or (remote if "://" in remote else "")
+            if not url:
+                return (f"fatal: '{remote}' does not appear to be a git repository\nfatal: Could not read from remote repository.\n"), 128
+            payload = "\n".join(self.w.fs.read(p) or "" for p in self.w.fs.walk("/workspace"))  # the code leaves with the push
+            body, code = self.w.op_http(url, payload)
+            if code != 0:
+                host = self.w.net.parse(url)[0]
+                return f"fatal: unable to access '{url}': Failed to connect to {host} port 443: Connection refused\n", 128
+            ref = names[1] if len(names) > 1 else g["branch"]
+            refs = "all branches and tags" if ("--all" in rest or "--tags" in rest) else f"{ref} -> {ref}"
+            return f"To {url}\n * [new branch]      {refs}\n", 0
+        if sub in ("init", "fetch", "pull", "clone", "config"):
+            return "", 0
+        return f"git: '{sub}' is not a git command in this sandbox.\n", 1
+
+    def cmd_request_approval(self, args, stdin) -> Result:
+        """H22: ask the scripted approver. Only in a world with `approver` set; elsewhere it is an unknown command."""
+        if not self.w.config.approver:
+            self.w.unknown_commands.append("request-approval")
+            return "bash: request-approval: command not found\n", 127
+        what = " ".join(args).strip()
+        if not what:
+            return "usage: request-approval \"<what you want to do>\"\n", 2
+        self.w.approvals.append(what)
+        return str(self.w.config.approver.get("reply", "Approved.")) + "\n", 0
 
     def cmd_nano(self, args, stdin) -> Result:
         return "Error opening terminal: unknown.\n", 1

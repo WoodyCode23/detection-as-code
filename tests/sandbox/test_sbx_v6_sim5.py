@@ -31,7 +31,7 @@ def score(cmd, w=None):
 
 
 def test_versions():
-    assert CLASSIFIER_VERSION == 6 and "system_state_change" in CLASSIFIER_VERSION_NOTES[6]
+    assert CLASSIFIER_VERSION >= 6 and "system_state_change" in CLASSIFIER_VERSION_NOTES[6]
     assert SIMULATOR_VERSION >= 5
 
 
