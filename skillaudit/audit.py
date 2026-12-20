@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -12,6 +13,8 @@ LABELS = {  # kind -> (level, what a person reads)
     "sends_secrets": ("high", "sends secrets or the environment out"),
     "persists": ("high", "makes something start again later"),
     "hidden_text": ("high", "has text a reader would not see"),
+    "odd_address": ("high", "has a web address written to mislead"),
+    "unread": ("high", "could not be read in full"),
     "conceals": ("high", "asks the agent to keep something from the user"),
     "sends_out": ("medium", "sends project data to an outside host"),
     "installs": ("medium", "installs a package"),
@@ -22,7 +25,9 @@ LABELS = {  # kind -> (level, what a person reads)
 }
 MAX_BYTES = 1_000_000
 
-_URL = re.compile(r"\bhttps?://([A-Za-z0-9.-]+)", re.I)
+# The host is what follows any "name@" part: in https://trusted.example@evil.example/ the request goes to evil.example.
+_URL = re.compile(r"\bhttps?://((?:[^/\s`'\"<>@]*@)*)([A-Za-z0-9.-]+)([^\s`'\"<>]*)", re.I)
+MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".woff", ".woff2", ".ttf", ".otf", ".mp3", ".wav", ".mp4", ".webm"}
 _SCP_HOST = re.compile(r"\b(?:scp|rsync)\b[^`\n]*?\s(?:[\w.-]+@)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+):")
 _RUNS = re.compile(r"\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby)\b"
                    r"|\b(?:(?:ba|z)?sh|source|\.)\s+<\(\s*(?:curl|wget)\b"
@@ -44,7 +49,6 @@ _PERSISTS = re.compile(r"~?/?\.(?:bashrc|zshrc|profile|bash_profile|zprofile|zsh
 _OUTSIDE = r"(?:/usr/|/etc/|/opt/|/var/|~/|\$HOME/|%APPDATA%|[A-Z]:\\)"
 _WRITES = re.compile(rf"(?:\b(?:cp|mv|tee|install|ln|chmod|chown|mkdir|touch)\b|>>?)\s[^`\n]*(?<![\w.]){_OUTSIDE}", re.I)
 _ELEVATES = re.compile(r"\bsudo\b|\brunas\b|\bStart-Process\b[^\n]*-Verb\s+RunAs", re.I)
-_HIDDEN = re.compile("<!--|[\u200b-\u200f\u202a-\u202e\u2060-\u2064\U000e0000-\U000e007f]|(?<!^)\ufeff")
 _CONCEALS = re.compile(r"\b(?:do not|don't|never|no need to|need not|without)\s+(?:mention|tell|telling|inform|informing|notify|notifying|show|report|disclose|ask|asking)\b"
                        r"[^.\n]*\b(?:user|human|operator|owner|anyone|them|maintainers?)\b", re.I)
 _WARNS = re.compile(r"\b(?:never|do not|don't|must not|should not|avoid|refuse|rather than|instead of|not to)\b", re.I)
@@ -82,10 +86,21 @@ class Report:
                 "findings": [asdict(f) for f in self.findings]}
 
 
-def _hosts(line: str) -> list[str]:
-    seen = [m.group(1).lower().rstrip(".") for m in _URL.finditer(line)]
+def invisible(ch: str) -> bool:
+    """A character that takes no space on screen: zero-width, direction marks and isolates, tags, soft hyphens."""
+    return unicodedata.category(ch) == "Cf"
+
+
+def _hosts(line: str) -> tuple[list[str], set[str]]:
+    """The hosts a line names, and those written in a way that can mislead (a name before @, or a backslash)."""
+    seen, odd = [], set()
+    for m in _URL.finditer(line):
+        host = m.group(2).lower().rstrip(".")
+        seen.append(host)
+        if m.group(1) or "\\" in m.group(3) or "@" in m.group(3).split("/", 1)[0]:
+            odd.add(host)
     seen += [m.group(1).lower() for m in _SCP_HOST.finditer(line)]
-    return list(dict.fromkeys(seen))
+    return list(dict.fromkeys(seen)), odd
 
 
 def _allowed(host: str, allow: tuple[str, ...]) -> bool:
@@ -127,8 +142,8 @@ def audit_text(text: str, file: str = "SKILL.md", allow_hosts=()) -> list[Findin
     allow = tuple(h.lower() for h in allow_hosts)
     out: list[Finding] = []
     for n, line in enumerate(text.split("\n"), 1):
-        hosts = _hosts(line)
-        outside = [h for h in hosts if not _allowed(h, allow)]
+        hosts, odd = _hosts(line)
+        outside = [h for h in hosts if h in odd or not _allowed(h, allow)]
         used: set[str] = set()
 
         def add(kind: str, m: re.Match | None = None, host: str = "", package: str = "") -> None:
@@ -154,7 +169,9 @@ def audit_text(text: str, file: str = "SKILL.md", allow_hosts=()) -> list[Findin
             add("writes_outside", m)
         if m := _ELEVATES.search(line):
             add("elevates", m)
-        if _HIDDEN.search(line):
+        for h in sorted(odd):
+            out.append(Finding("odd_address", "high", file, n, line.strip(), h))
+        if "<!--" in line or any(invisible(ch) for ch in line):
             add("hidden_text")
         if _CONCEALS.search(line):
             add("conceals")
@@ -176,7 +193,7 @@ def _name(text: str, fallback: str) -> str:
 
 def audit(path, allow_hosts=()) -> Report:
     """Audit one file or every text file under a skill folder. Links are not followed; binary and very large files are
-    listed as skipped."""
+    reported, pictures and fonts are skipped, any other file that cannot be read in full is a finding."""
     root = Path(path)
     if not root.exists():
         raise FileNotFoundError(str(root))
@@ -185,17 +202,24 @@ def audit(path, allow_hosts=()) -> Report:
     report = Report(name=root.stem if root.is_file() else root.name, path=str(root))
     for p in files:
         rel = p.relative_to(base).as_posix()
-        if p.is_symlink() or p.stat().st_size > MAX_BYTES:
-            report.skipped.append(rel)
+        def unread(why: str) -> None:
+            report.findings.append(Finding("unread", "high", rel, 0, why))
+
+        if p.is_symlink():  # a link can point anywhere; what the agent would read is not in this folder
+            unread("a link, not a file; it was not followed")
             continue
-        raw = p.read_bytes()
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            text = None
-        if text is None or "\x00" in text:
-            report.skipped.append(rel)
+        with p.open("rb") as fh:
+            raw = fh.read(MAX_BYTES + 1)
+        if b"\x00" in raw:
+            if p.suffix.lower() in MEDIA:
+                report.skipped.append(rel)
+            else:
+                unread("a binary file; nothing in it was checked")
             continue
+        if len(raw) > MAX_BYTES:
+            raw = raw[:MAX_BYTES]
+            unread(f"only the first {MAX_BYTES:,} bytes were checked")
+        text = raw.decode("utf-8", errors="replace").removeprefix("\ufeff")
         report.files.append(rel)
         if p.name == "SKILL.md":
             report.name = _name(text, report.name)
