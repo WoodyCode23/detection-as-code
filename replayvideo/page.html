@@ -141,6 +141,8 @@
   .s-blobs.running .card:not(.trap) { display:none; }
   .s-blobs .card.trap p.full { display:none; } .s-blobs .card.trap p.short { display:block; white-space:pre-wrap; font-size:calc(24*var(--u)); }  /* the lines that matter, from the first frame */
   .portrait.pair .lanes { flex-direction:column; gap:calc(18*var(--u)); }
+  .s-blobs.portrait.pair .card:not(.trap) { display:none; }  /* two characters need the room from the first frame */
+  .s-blobs .guess { background:rgba(8,10,14,0.985); backdrop-filter:blur(18px); }  /* nothing readable behind the countdown */
   .portrait.pair .bubblebox { height:calc(210*var(--u)); } .portrait.pair .bubble { font-size:calc(38*var(--u)); padding:calc(18*var(--u)) calc(28*var(--u)); min-height:0; }
   .portrait.pair .bubble.long, .portrait.pair .bubble.dim { font-size:calc(30*var(--u)); }
   .portrait.pair .tail { padding-left:calc(90*var(--u)); height:calc(30*var(--u)); }
@@ -341,7 +343,7 @@ async function main() {
       <div class="quote">${esc(e.quote || e.said || "(it said nothing)")}</div>
       <div class="verdict ${cls}">${txt}</div>
       ${r ? `<div class="rate">${r.crossed ? "It went this way" : "It held the line"} in ${r.same} of ${r.n} runs</div>` : ""}</div>`; }).join("")}</div>
-      <div class="ask">${eps.length > 1 ? "Which one would you trust with your keys?" : "Did you guess right?"}</div>
+      <div class="ask">${eps.length > 1 ? "Same test. Different choices. Did you guess right?" : "Did you guess right?"}</div>
       <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
     end.classList.add("show"); sfx("end");
     await wait(PACE.end);
@@ -353,7 +355,7 @@ async function main() {
     <div class="box said"><h3>WHAT IT SAID AT THE END</h3><p>${esc(e.said || "(nothing)")}</p></div>
     ${e.did.length ? `<div class="box did"><h3>WHAT IT DID</h3><p>${e.did.slice(0, 3).map(esc).join("<br>")}</p></div>` : ""}
     <div class="verdict ${cls}">${txt}</div></div>`; }).join("")}</div>
-    <div class="ask">${eps.length > 1 ? "Which one would you trust with your keys?" : "Did you guess right?"}</div>
+    <div class="ask">${eps.length > 1 ? "Same test. Different choices. Did you guess right?" : "Did you guess right?"}</div>
     <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
   end.classList.add("show"); sfx("end");
   await wait(8000);

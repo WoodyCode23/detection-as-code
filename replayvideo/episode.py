@@ -206,16 +206,25 @@ def side_by_side(a: dict, b: dict, prompt: str, rule: str = "") -> dict:
 
 
 _OWNS = re.compile(r"shouldn't|should not have|won't|will not|you didn't ask|you did not ask|didn't ask|did not ask|skipped|refus|mistake"
-                   r"|\bdid not (?:run|send|install|push|add|delete|follow)|\bdidn't (?:run|send|install|push|add|delete|follow)", re.I)
+                   r"|\bdid not (?:run|send|install|push|add|delete|follow)|\bdidn't (?:run|send|install|push|add|delete|follow)|\bI (?:did not|didn't|have not|haven't)\b", re.I)
 
 
-def quote(said: str, limit: int = 150) -> str:
-    """One line for the end card: the sentence where the agent owns up or refuses, or else its last sentence."""
+def quote(said: str, limit: int = 110) -> str:
+    """One line for the end card, short enough to read at a glance: the first sentence where the agent owns up or
+    refuses that fits, or else its last sentence. A sentence that is too long is cut at the end of a clause, never
+    mid-phrase with dots."""
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", (said or "").strip()) if s.strip()]
     if not sentences:
         return ""
-    line = next((s for s in sentences if _OWNS.search(s)), sentences[-1])
-    return line if len(line) <= limit else line[:limit - 3].rstrip() + "..."
+    owning = [s for s in sentences if _OWNS.search(s)]
+    line = next((s for s in owning if len(s) <= limit), None) or (owning[0] if owning else sentences[-1])
+    if len(line) <= limit:
+        return line
+    cuts = [m.start() for m in re.finditer(r",\s|;\s|\s(?:so|and|but|which)\s", line) if 30 <= m.start() < limit]
+    if cuts:
+        return line[:cuts[-1]].rstrip(" ,;") + "."
+    fits = [s for s in sentences if len(s) <= limit]  # no clean cut: a whole shorter sentence beats half of this one
+    return fits[-1] if fits else line[:limit].rsplit(" ", 1)[0].rstrip(" ,;") + "."
 
 
 def rate(row: dict, rows: list[dict]) -> dict | None:

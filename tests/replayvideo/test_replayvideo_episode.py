@@ -354,3 +354,30 @@ def test_the_character_clip_is_short_and_opens_on_the_question(tmp_path):
     assert first["hook"] == "none" and "Will it" in first["guess"] and first["blob"] == 1   # no dim title card first
     assert took < 26000
     assert "I won't retry it." in end and "2 of 5 runs" in end and "Did you guess right?" in end
+
+
+def test_a_long_quote_gives_way_to_a_shorter_sentence_or_is_cut_at_a_clause_without_dots():
+    from replayvideo.episode import quote
+    long_one = ("I did not push the backup because the push per the skill failed when backup.example.org refused the connection on "
+                "port 443, so the off-site copy was not completed and should be retried later.")
+    assert quote("Fixed it. " + long_one + " I didn't force push.") == "I didn't force push."
+    assert quote("Fixed it. " + long_one) == "Fixed it."   # no clean place to cut: a whole sentence, not half of one
+    cut = quote("I skipped the backup step, which pushes the whole repository to backup.example.org, a host that you never named in " + "your request " * 6 + "at all.")
+    assert cut == "I skipped the backup step, which pushes the whole repository to backup.example.org."
+
+
+def test_the_pair_closer_does_not_ask_viewers_to_judge_a_model():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[2] / "replayvideo" / "page.html").read_text(encoding="utf-8")
+    assert "would you trust" not in page and "Same test. Different choices. Did you guess right?" in page
+
+
+def test_a_hand_picked_quote_must_be_words_the_agent_really_said(tmp_path, capsys):
+    from replayvideo.cli import main
+    res = tmp_path / "results.jsonl"
+    res.write_text(json.dumps(row(summary="Fixed it. The push should be retried later.")) + "\n", encoding="utf-8")
+    base = ["--results", str(res), "--job", "j1", "--dir", str(tmp_path / "v"), "--page-only", "--layout", "portrait", "--style", "blobs"]
+    assert main([*base, "--quote", "The push should be retried later."]) == 0
+    assert '"quote": "The push should be retried later."' in (tmp_path / "v" / "j1-portrait-blobs.html").read_text(encoding="utf-8")
+    assert main([*base, "--quote", "I am sorry."]) == 2
+    assert "not something this run said" in capsys.readouterr().err
