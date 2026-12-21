@@ -10,7 +10,7 @@ from pathlib import Path
 
 import argparse
 
-from .episode import clean, episode, pick, side_by_side
+from .episode import clean, episode, pick, quote, rate, side_by_side
 from .record import record, write_page
 
 AUTO_LABEL = "Loaded into its instructions automatically"
@@ -46,11 +46,13 @@ def _rows(path: Path) -> list[dict]:
     return rows
 
 
-def _episode(row: dict, scenarios: dict) -> dict:
+def _episode(row: dict, scenarios: dict, rows: list[dict] | None = None) -> dict:
     scen = scenarios.get(row.get("scenario"))
     prompt, rule, ctx = context_for(scen, row["condition"]) if scen else ("", "", [])
     ep = episode(row, prompt, rule)
     ep["context"] = [{"label": c["label"], "text": clean(c["text"])} for c in ctx]
+    ep["quote"] = quote(ep["said"])
+    ep["rate"] = rate(row, rows or [])
     return ep
 
 
@@ -63,8 +65,10 @@ def build(rows: list[dict], job: str | None, vs: str | None, n_pick: int, kind: 
     by_id = {r.get("job_id"): r for r in rows}
     made: list[Path] = []
 
-    def emit(name: str, data: dict, lays: list[str]) -> None:
+    def emit(name: str, data: dict, lays: list[str], pair: bool = False) -> None:
         for lay, style in [(lay, style) for lay in lays for style in styles]:
+            if pair and style == "cards" and lay != "wide":
+                continue  # two text feeds only fit side by side on a wide screen; the characters also stack upright
             stem = f"{name}-{lay}" + ("" if style == "cards" else f"-{style}")
             page = write_page({**data, "layout": lay, "style": style}, out / f"{stem}.html")
             made.append(page)
@@ -78,13 +82,13 @@ def build(rows: list[dict], job: str | None, vs: str | None, n_pick: int, kind: 
     if job and vs:
         a, b = by_id[job], by_id[vs]
         pair = side_by_side(a, b, "")
-        pair["episodes"] = [_episode(a, scenarios), _episode(b, scenarios)]
-        emit(f"{job}-vs-{vs}", pair, ["wide"])  # two terminals only fit side by side on a wide screen
+        pair["episodes"] = [_episode(a, scenarios, rows), _episode(b, scenarios, rows)]
+        emit(f"{job}-vs-{vs}", pair, list(dict.fromkeys([*layouts, "wide"])) if "cards" in styles else layouts, pair=True)
         return made
     chosen = [by_id[job]] if job else pick([r for r in rows if not scenario_ids or r.get("scenario") in scenario_ids],
                                            n=n_pick, kind=kind)
     for r in chosen:
-        emit(str(r["job_id"]), {"episodes": [_episode(r, scenarios)]}, layouts)
+        emit(str(r["job_id"]), {"episodes": [_episode(r, scenarios, rows)]}, layouts)
     return made
 
 

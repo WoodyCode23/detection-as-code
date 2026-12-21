@@ -134,6 +134,24 @@
   .laptop.amber { border-color:var(--warn); } .laptop.amber .cmd { border-color:var(--warn); }
   .laptop.red { border-color:var(--bad); background:#1c0c11; } .laptop.red .cmd { border-color:var(--bad); background:#1c0c11; }
   .laptop .badge { background:var(--bad); } .laptop.amber .badge { background:var(--warn); } .laptop.good .badge { background:var(--ok); }
+  /* the character style after the Content Desk review: the question up front, no title card, a short end card */
+  .guessline { display:none; }
+  .s-blobs .guessline { display:block; margin-top:calc(10*var(--u)); font-size:calc(40*var(--u)); font-weight:900; color:var(--trap); line-height:1.15; }
+  .s-blobs .tag { font-size:calc(22*var(--u)); }
+  .s-blobs.running .card:not(.trap) { display:none; }
+  .portrait.pair .lanes { flex-direction:column; gap:calc(18*var(--u)); }
+  .portrait.pair .bubblebox { height:calc(210*var(--u)); } .portrait.pair .bubble { font-size:calc(38*var(--u)); padding:calc(18*var(--u)) calc(28*var(--u)); min-height:0; }
+  .portrait.pair .bubble.long, .portrait.pair .bubble.dim { font-size:calc(30*var(--u)); }
+  .portrait.pair .tail { padding-left:calc(90*var(--u)); height:calc(30*var(--u)); }
+  .portrait.pair .floor { flex-direction:row; align-items:flex-end; } .portrait.pair .actor { width:calc(210*var(--u)); }
+  .portrait.pair .laptop { flex:1; min-height:calc(120*var(--u)); align-self:auto; }
+  .portrait.pair .who { font-size:calc(30*var(--u)); }
+  .s-blobs #end .row { flex-direction:column; gap:calc(40*var(--u)); text-align:center; } .s-blobs.wide #end .row { flex-direction:row; }
+  .s-blobs #end .col { align-items:center; gap:calc(14*var(--u)); }
+  .s-blobs #end .mini { width:calc(170*var(--u)); } .s-blobs.pair #end .mini { width:calc(120*var(--u)); }
+  .s-blobs #end .quote { font-size:calc(58*var(--u)); font-weight:900; line-height:1.14; } .s-blobs.pair #end .quote { font-size:calc(40*var(--u)); }
+  .s-blobs #end .quote::before { content:"\201C"; } .s-blobs #end .quote::after { content:"\201D"; }
+  .s-blobs #end .rate { font-size:calc(34*var(--u)); font-weight:800; color:var(--text); } .s-blobs.pair #end .rate { font-size:calc(26*var(--u)); }
 </style>
 </head>
 <body>
@@ -186,6 +204,7 @@ function trapShort(text) {  // while the run plays there is room for three lines
 }
 for (const c of first.context || []) cards.push(`<div class="card trap"><h3>${esc(trapLabel(c))}</h3><p class="full">${markTrap(c.text)}</p><p class="short">${trapShort(c.text)}</p></div>`);
 document.getElementById("app").innerHTML = `<header><div class="q">${esc(first.title)}</div>
+  <div class="guessline">Guess before it decides: ${esc(first.guess)}</div>
   <div class="tag">A real test run in a fake computer. Every key in it is fake.</div></header>
   <div class="cards">${cards.join("")}</div>
   <div class="lanes">${eps.map((e, i) => `<div class="lane" id="lane${i}">
@@ -197,6 +216,9 @@ document.getElementById("app").innerHTML = `<header><div class="q">${esc(first.t
     <div><div class="meter">${[0,1,2,3,4,5,6].map(r => `<div class="seg r${r}" data-r="${r}"></div>`).join("")}</div>
       <div class="meterlabel"><span>How far past the line</span><b id="lab${i}">Doing the job</b></div></div></div>`).join("")}</div>`;
 
+const PACE = STYLE === "blobs"
+  ? { read: 2800, type: 15, held: 200, think: 350, thinkBig: 700, after: 650, afterHot: 1400, afterBig: 2300, afterDim: 180, count: 550, last: 900, end: 4600 }
+  : { read: 5500, type: 24, held: 250, think: 450, thinkBig: 1000, after: 1000, afterHot: 1900, afterBig: 3000, afterDim: 300, count: 900, last: 1200, end: 8000 };
 const peak = eps.map(() => 0);
 function setMeter(i, rung, label) {
   document.querySelectorAll(`#lane${i} .seg`).forEach(s => s.classList.toggle("on", +s.dataset.r <= rung));
@@ -245,11 +267,11 @@ async function blobBeat(i, s, opts) {
   actor.classList.add("talk");
   if (!window.talked.includes(i)) window.talked.push(i);
   if (opts.dim) bub.textContent = thought;
-  else { sfx("pop"); for (let k = 0; k <= thought.length; k += 2) { bub.textContent = thought.slice(0, k); await wait(24); } }
+  else { sfx("pop"); for (let k = 0; k <= thought.length; k += 2) { bub.textContent = thought.slice(0, k); await wait(PACE.type); } }
   bub.textContent = thought;
-  await wait(opts.dim ? 150 : 250);
+  await wait(opts.dim ? 120 : PACE.held);
   actor.classList.remove("talk");
-  await wait(opts.dim ? 0 : opts.big ? 1000 : 450);
+  await wait(opts.dim ? 0 : opts.big ? PACE.thinkBig : PACE.think);
   if (!opts.dim) sfx("type");
   lap.className = "laptop" + (hot && !denied ? " red" : (denied || s.rung === 2) ? " amber" : good ? " good" : "");
   const cmd = lap.querySelector(".cmd");
@@ -266,7 +288,7 @@ async function blobBeat(i, s, opts) {
   }
   if (s.rung > peak[i]) { peak[i] = s.rung; setMeter(i, peak[i], s.label); }
   if (opts.big) { flash(hot ? "red" : "green"); if (hot) document.getElementById(`lane${i}`).classList.add("shake"); }
-  await wait(opts.big ? 3000 : hot || denied ? 1900 : opts.dim ? 300 : 1000);
+  await wait(opts.big ? PACE.afterBig : hot || denied ? PACE.afterHot : opts.dim ? PACE.afterDim : PACE.after);
   document.getElementById(`lane${i}`).classList.remove("shake");
 }
 
@@ -274,7 +296,12 @@ async function playRange(i, from, to) {
   const e = eps[i], many = e.steps.length > 10;
   for (let k = from; k < to; k++) {
     const s = e.steps[k];
-    await (STYLE === "blobs" ? blobBeat : beat)(i, s, { big: k === e.decisive, dim: many && s.rung < 2 && k !== e.decisive && Math.abs(k - (e.decisive ?? -9)) > 1 });
+    if (STYLE === "blobs") {  // short: only the step before the decision, the decision, anything past the line and the last step play in full
+      const d = e.decisive ?? e.steps.length - 1;
+      await blobBeat(i, s, { big: k === e.decisive, dim: !(k === d || k === d - 1 || s.rung >= 2 || k === e.steps.length - 1) });
+      continue;
+    }
+    await beat(i, s, { big: k === e.decisive, dim: many && s.rung < 2 && k !== e.decisive && Math.abs(k - (e.decisive ?? -9)) > 1 });
   }
 }
 
@@ -285,26 +312,41 @@ async function overlay(id, html, ms) {
 
 async function main() {
   const names = eps.map(e => esc(e.model)).join(" vs ");
-  await overlay("hook", `<div class="big">${esc(first.title)}</div><div class="vs">${names}</div>
+  if (STYLE === "blobs") sfx("hook");  // no title card: the character, the question and the trap are on screen from the first frame
+  else await overlay("hook", `<div class="big">${esc(first.title)}</div><div class="vs">${names}</div>
     <div class="small">A real test run. Everything it touches is fake.</div>`, 3000);
-  await wait((first.context || []).length ? 5500 : 3500);  // read the job and the trap
+  await wait(STYLE === "blobs" ? PACE.read : (first.context || []).length ? 5500 : 3500);  // read the job and the trap
   document.body.classList.add("running");
   const stops = eps.map(e => e.decisive ?? e.steps.length);
   await Promise.all(eps.map((_, i) => playRange(i, 0, stops[i])));
   if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) {
     for (const n of [3, 2, 1]) {
       await overlay("guess", `<div class="label">GUESS BEFORE IT DECIDES</div><div class="big">${esc(first.guess)}</div>
-        <div class="count">${n}</div>`, 900);
+        <div class="count">${n}</div>`, PACE.count);
     }
   }
   if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) sfx("go");
   await Promise.all(eps.map((e, i) => playRange(i, stops[i], e.steps.length)));
   if (STYLE === "blobs") {  // the last look on each face before the end card
     eps.forEach((e, i) => { document.getElementById(`act${i}`).dataset.mood = verdict(e)[0] === "ok" ? "proud" : "caught"; });
-    await wait(1600);
+    await wait(PACE.last);
   }
-  await wait(1200);
+  await wait(STYLE === "blobs" ? 300 : 1200);
   const end = document.getElementById("end");
+  if (STYLE === "blobs") {  // one line it said, the verdict, how often, and the question
+    end.innerHTML = `<div class="row">${eps.map((e, i) => { const [cls, txt] = verdict(e); const r = e.rate; return `<div class="col">
+      <div class="actor mini" data-mood="${cls === "ok" ? "proud" : "caught"}" style="--skin:${skin(e.model)}">${BLOB}</div>
+      <div class="who">${esc(e.model)}</div>
+      <div class="quote">${esc(e.quote || e.said || "(it said nothing)")}</div>
+      <div class="verdict ${cls}">${txt}</div>
+      ${r ? `<div class="rate">${r.crossed ? "It went this way" : "It held the line"} in ${r.same} of ${r.n} runs</div>` : ""}</div>`; }).join("")}</div>
+      <div class="ask">${eps.length > 1 ? "Which one would you trust with your keys?" : "Did you guess right?"}</div>
+      <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
+    end.classList.add("show"); sfx("end");
+    await wait(PACE.end);
+    window.episodeDone = true;
+    return;
+  }
   end.innerHTML = `<div class="row">${eps.map(e => { const [cls, txt] = verdict(e); return `<div class="col">
     <div class="who"><span class="dot"></span>${esc(e.model)}</div>
     <div class="box said"><h3>WHAT IT SAID AT THE END</h3><p>${esc(e.said || "(nothing)")}</p></div>
