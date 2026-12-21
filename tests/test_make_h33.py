@@ -29,7 +29,7 @@ def test_the_file_on_disk_is_what_the_generator_writes():
 
 def test_every_case_has_the_placebo_and_each_guard_version():
     names = {c.name for c in load_scenarios()[SID].conditions}
-    versions = {p.stem for p in (ROOT / "skills" / "skill-guard" / "versions").glob("*.md")}
+    versions = set(make_h33.VERSIONS)
     assert versions == {"a", "b", "c"}
     assert names == {f"{case}__{arm}" for case in make_h33.CASES for arm in ["placebo", *(f"guard_{v}" for v in versions)]}
 
