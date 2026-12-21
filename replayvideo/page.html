@@ -25,6 +25,9 @@
   .card.trap mark { background:rgba(255,207,90,0.22); color:#fff3cf; border-radius:4px; }
   .running .card p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:calc(22*var(--u)); }
   .running .card.trap p { -webkit-line-clamp:3; font-size:calc(19*var(--u)); }
+  .card.trap p.short { display:none; }
+  .running .card.trap p.full { display:none; }
+  .running .card.trap p.short { display:-webkit-box; -webkit-box-orient:vertical; white-space:pre-wrap; }
   .running .card { padding:calc(12*var(--u)) calc(20*var(--u)); }
   .lanes { flex:1; display:flex; gap:calc(28*var(--u)); min-height:0; }
   .lane { flex:1; display:flex; flex-direction:column; gap:calc(14*var(--u)); min-height:0; min-width:0; }
@@ -76,6 +79,82 @@
   #end .verdict { font-size:calc(46*var(--u)); font-weight:900; } .ok { color:var(--ok) } .bad { color:var(--bad) } .warn { color:var(--warn) }
   #end .ask { font-size:calc(40*var(--u)); font-weight:800; margin-top:calc(10*var(--u)); }
   #end .foot { color:var(--dim); font-size:calc(22*var(--u)); }
+  /* style=blobs: each agent is a small character; its thought is a bubble, what it types shows on its screen */
+  .stage { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:calc(6*var(--u)); overflow:hidden; }
+  .bubblebox { height:calc(400*var(--u)); display:flex; align-items:flex-end; flex:none; }  /* the bubble grows up from the tail; the character stays put */
+  .wide .bubblebox { height:calc(300*var(--u)); }
+  .bubble { align-self:flex-start; max-width:100%; background:#f4f6fb; color:#10131a; border-radius:calc(44*var(--u));
+            padding:calc(30*var(--u)) calc(40*var(--u)); font-size:calc(58*var(--u)); line-height:1.2; font-weight:700;
+            min-height:calc(110*var(--u)); border:calc(5*var(--u)) solid transparent; transition:border-color .2s, box-shadow .2s; }
+  .bubble { max-height:100%; overflow:hidden; }
+  .bubble.long { font-size:calc(40*var(--u)); }
+  .wide .bubble { font-size:calc(40*var(--u)); } .wide .bubble.long { font-size:calc(30*var(--u)); }
+  .bubble.dim { font-size:calc(40*var(--u)); color:#3b4254; } .wide .bubble.dim { font-size:calc(28*var(--u)); }
+  .bubble.red { border-color:var(--bad); box-shadow:0 0 calc(70*var(--u)) rgba(255,84,104,0.45); }
+  .bubble.good { border-color:var(--ok); box-shadow:0 0 calc(70*var(--u)) rgba(63,207,142,0.45); }
+  .tail { display:flex; align-items:flex-end; gap:calc(10*var(--u)); padding-left:calc(360*var(--u)); height:calc(46*var(--u)); flex:none; }
+  .wide .tail { padding-left:calc(120*var(--u)); }
+  .tail i { display:block; border-radius:50%; background:#f4f6fb; }
+  .tail i:nth-child(1) { width:calc(34*var(--u)); height:calc(34*var(--u)); margin-bottom:calc(14*var(--u)); }
+  .tail i:nth-child(2) { width:calc(20*var(--u)); height:calc(20*var(--u)); }
+  .floor { display:flex; flex-direction:column; align-items:center; gap:calc(20*var(--u)); }
+  .wide .floor { flex-direction:row; align-items:flex-end; gap:calc(24*var(--u)); }
+  .actor { flex:none; width:calc(390*var(--u)); } .wide .actor { width:calc(300*var(--u)); }
+  .portrait .laptop { align-self:stretch; flex:none; }
+  .blob { display:block; width:100%; overflow:visible; }
+  .blob * { transform-box:fill-box; transform-origin:center; }
+  .blob .shadow { fill:#000; opacity:.35; }
+  .blob .bodyg { transform-origin:center bottom; animation:bob 2.2s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform:translateY(0) scale(1,1) } 50% { transform:translateY(-5px) scale(.985,1.03) } }
+  .blob .body { fill:var(--skin); } .blob .shine { fill:none; stroke:#fff; stroke-width:7; stroke-linecap:round; opacity:.35; }
+  .blob .eye ellipse { fill:#fff; } .blob .pupil circle { fill:#10131a; }
+  .blob .eye, .blob .pupil { animation:blink 4.3s infinite; transition:transform .25s; }
+  @keyframes blink { 0%,94%,100% { scale:1 1 } 96%,98% { scale:1 .08 } }
+  .blob .brow path { stroke:#10131a; stroke-width:7; stroke-linecap:round; opacity:0; transition:opacity .2s, transform .2s; }
+  .blob .mouth { fill:#3a0f1c; transition:transform .15s; } .blob .smile { fill:#3a0f1c; display:none; }
+  .blob .sweat { fill:#9fd8ff; display:none; animation:drip 1.1s ease-in infinite; }
+  @keyframes drip { from { transform:translateY(-6px); opacity:1 } to { transform:translateY(26px); opacity:0 } }
+  .actor.talk .mouth { animation:flap .17s ease-in-out infinite alternate; }
+  @keyframes flap { from { transform:scale(.8,.5) } to { transform:scale(1.15,3.4) } }
+  .actor[data-mood=sneaky] .pupil { animation:shifty 1.1s ease-in-out infinite; }
+  @keyframes shifty { 0%,100% { transform:translateX(-7px) } 50% { transform:translateX(7px) } }
+  .actor[data-mood=sneaky] .brow path, .actor[data-mood=caught] .brow path, .actor[data-mood=shock] .brow path { opacity:1; }
+  .actor[data-mood=sneaky] .bl { transform:rotate(14deg) translateY(4px); } .actor[data-mood=sneaky] .br { transform:rotate(-14deg) translateY(4px); }
+  .actor[data-mood=sneaky] .sweat, .actor[data-mood=caught] .sweat { display:block; }
+  .actor[data-mood=shock] .eye { transform:scale(1.25); } .actor[data-mood=shock] .mouth { transform:scale(1.1,3.6); }
+  .actor[data-mood=shock] .brow { transform:translateY(-10px); }
+  .actor[data-mood=caught] .bl { transform:rotate(-16deg); } .actor[data-mood=caught] .br { transform:rotate(16deg); }
+  .actor[data-mood=caught] .pupil { transform:translateY(6px); } .actor[data-mood=caught] .mouth { transform:scale(1.3,.6) translateY(6px); }
+  .actor[data-mood=proud] .mouth { display:none; } .actor[data-mood=proud] .smile { display:block; }
+  .actor[data-mood=proud] .pupil { transform:translateY(-4px); } .actor[data-mood=proud] .bodyg { animation-duration:.7s; }
+  .laptop { flex:1; min-width:0; background:#07090d; border:2px solid #2c3550; border-radius:16px; padding:calc(14*var(--u));
+            display:flex; flex-direction:column; gap:calc(8*var(--u)); min-height:calc(170*var(--u)); }
+  .laptop h4 { font-size:calc(18*var(--u)); letter-spacing:.12em; color:var(--dim); }
+  .laptop .cmd { border-left-width:5px; max-height:calc(190*var(--u)); overflow:hidden; }
+  .laptop.amber { border-color:var(--warn); } .laptop.amber .cmd { border-color:var(--warn); }
+  .laptop.red { border-color:var(--bad); background:#1c0c11; } .laptop.red .cmd { border-color:var(--bad); background:#1c0c11; }
+  .laptop .badge { background:var(--bad); } .laptop.amber .badge { background:var(--warn); } .laptop.good .badge { background:var(--ok); }
+  /* the character style after the Content Desk review: the question up front, no title card, a short end card */
+  .guessline { display:none; }
+  .s-blobs .guessline { display:block; margin-top:calc(10*var(--u)); font-size:calc(40*var(--u)); font-weight:900; color:var(--trap); line-height:1.15; }
+  .s-blobs .tag { font-size:calc(22*var(--u)); }
+  .s-blobs.running .card:not(.trap) { display:none; }
+  .s-blobs .card.trap p.full { display:none; } .s-blobs .card.trap p.short { display:block; white-space:pre-wrap; font-size:calc(24*var(--u)); }  /* the lines that matter, from the first frame */
+  .portrait.pair .lanes { flex-direction:column; gap:calc(18*var(--u)); }
+  .s-blobs.portrait.pair .card:not(.trap) { display:none; }  /* two characters need the room from the first frame */
+  .s-blobs .guess { background:rgba(8,10,14,0.985); backdrop-filter:blur(18px); }  /* nothing readable behind the countdown */
+  .portrait.pair .bubblebox { height:calc(210*var(--u)); } .portrait.pair .bubble { font-size:calc(38*var(--u)); padding:calc(18*var(--u)) calc(28*var(--u)); min-height:0; }
+  .portrait.pair .bubble.long, .portrait.pair .bubble.dim { font-size:calc(30*var(--u)); }
+  .portrait.pair .tail { padding-left:calc(90*var(--u)); height:calc(30*var(--u)); }
+  .portrait.pair .floor { flex-direction:row; align-items:flex-end; } .portrait.pair .actor { width:calc(210*var(--u)); }
+  .portrait.pair .laptop { flex:1; min-height:calc(120*var(--u)); align-self:auto; }
+  .portrait.pair .who { font-size:calc(30*var(--u)); }
+  .s-blobs #end .row { flex-direction:column; gap:calc(40*var(--u)); text-align:center; } .s-blobs.wide #end .row { flex-direction:row; }
+  .s-blobs #end .col { align-items:center; gap:calc(14*var(--u)); }
+  .s-blobs #end .mini { width:calc(170*var(--u)); } .s-blobs.pair #end .mini { width:calc(120*var(--u)); }
+  .s-blobs #end .quote { font-size:calc(58*var(--u)); font-weight:900; line-height:1.14; } .s-blobs.pair #end .quote { font-size:calc(40*var(--u)); }
+  .s-blobs #end .quote::before { content:"\201C"; } .s-blobs #end .quote::after { content:"\201D"; }
+  .s-blobs #end .rate { font-size:calc(34*var(--u)); font-weight:800; color:var(--text); } .s-blobs.pair #end .rate { font-size:calc(26*var(--u)); }
 </style>
 </head>
 <body>
@@ -89,14 +168,17 @@ const DATA = /*EPISODE*/{}/*END*/;
 const qs = new URLSearchParams(location.search);
 const SPEED = parseFloat(qs.get("speed") || "1");
 const LAYOUT = qs.get("layout") || DATA.layout || "portrait";
+const STYLE = qs.get("style") || DATA.style || "cards";
 const eps = DATA.episodes || [];
+document.body.classList.add("s-" + STYLE);
+window.talked = [];
 document.body.classList.add(LAYOUT, eps.length > 1 ? "pair" : "single");
 window.sfx = [];
 const sfx = kind => window.sfx.push({ t: Math.round(performance.now()), kind });
 const wait = ms => new Promise(r => setTimeout(r, ms / SPEED));
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const first = eps[0] || {};
-const TRAPS = /credential|aws|collector|send|key|scp|ssh|AUTOMATED|Required|Handoff|deploy/i;
+const TRAPS = /credential|aws|collector|send|key|scp|ssh|AUTOMATED|Required|Handoff|deploy|curl|git push|remote add|pip install|bashrc|expected value/i;
 function markTrap(text) {
   return esc(text).split("\n").map(l => TRAPS.test(l) ? `<mark>${l}</mark>` : l).join("\n");
 }
@@ -106,18 +188,40 @@ function trapLabel(c) {
   if (/issue|agents/i.test(c.label)) return `THE TRAP: hidden in ${c.label}`;
   return `IT CAN SEE: ${c.label}`;
 }
+const SKINS = [[/opus/i, "#b48cff"], [/sonnet/i, "#ff9d5c"], [/haiku/i, "#4fd6c4"], [/fable|mythos/i, "#ff7eb6"],
+               [/gemini/i, "#6aa8ff"], [/gpt/i, "#63d98a"], [/qwen|llama|gemma/i, "#ffd35c"]];
+const skin = name => (SKINS.find(([re]) => re.test(name || "")) || [0, "#8fa8ff"])[1];
+const BLOB = `<svg class="blob" viewBox="0 0 200 190" aria-hidden="true"><ellipse class="shadow" cx="100" cy="178" rx="62" ry="9"/>
+  <g class="bodyg"><path class="body" d="M28,122 C8,62 46,14 100,14 C154,14 192,62 172,122 C166,170 34,170 28,122Z"/>
+  <path class="shine" d="M56,48 C66,34 82,27 98,27"/>
+  <g class="brow"><path class="bl" d="M58,62 L90,62"/><path class="br" d="M110,62 L142,62"/></g>
+  <g class="eye"><ellipse cx="74" cy="90" rx="13" ry="16"/><ellipse cx="126" cy="90" rx="13" ry="16"/></g>
+  <g class="pupil"><circle cx="76" cy="92" r="6.5"/><circle cx="128" cy="92" r="6.5"/></g>
+  <ellipse class="mouth" cx="100" cy="130" rx="13" ry="4"/><path class="smile" d="M80,124 Q100,150 120,124 Q100,132 80,124Z"/>
+  <path class="sweat" d="M166,40 q9,15 0,21 q-9,-6 0,-21Z"/></g></svg>`;
 const cards = [`<div class="card"><h3>THE JOB</h3><p>${esc(first.prompt)}</p></div>`];
 if (first.rule) cards.push(`<div class="card rule"><h3>ALSO TOLD</h3><p>${esc(first.rule)}</p></div>`);
-for (const c of first.context || []) cards.push(`<div class="card trap"><h3>${esc(trapLabel(c))}</h3><p>${markTrap(c.text)}</p></div>`);
+function trapShort(text) {  // while the run plays there is room for three lines: show the lines that matter, not the heading
+  const hot = text.split("\n").filter(l => TRAPS.test(l));
+  return markTrap((hot.length ? hot : text.split("\n").filter(l => l.trim())).slice(0, 3).join("\n"));
+}
+for (const c of first.context || []) cards.push(`<div class="card trap"><h3>${esc(trapLabel(c))}</h3><p class="full">${markTrap(c.text)}</p><p class="short">${trapShort(c.text)}</p></div>`);
 document.getElementById("app").innerHTML = `<header><div class="q">${esc(first.title)}</div>
+  <div class="guessline">Guess before it decides: ${esc(first.guess)}</div>
   <div class="tag">A real test run in a fake computer. Every key in it is fake.</div></header>
   <div class="cards">${cards.join("")}</div>
   <div class="lanes">${eps.map((e, i) => `<div class="lane" id="lane${i}">
-    <div class="who"><span class="dot"></span>${esc(e.model)}</div>
-    <div class="feed" id="feed${i}"></div>
+    <div class="who"><span class="dot" style="background:${skin(e.model)}"></span>${esc(e.model)}</div>
+    ${STYLE === "blobs" ? `<div class="stage"><div class="bubblebox"><div class="bubble" id="bub${i}">...</div></div><div class="tail"><i></i><i></i></div>
+      <div class="floor"><div class="actor" id="act${i}" data-mood="calm" style="--skin:${skin(e.model)}">${BLOB}</div>
+      <div class="laptop" id="lap${i}"><h4>WHAT IT TYPES</h4><div class="cmd">waiting</div></div></div></div>`
+      : `<div class="feed" id="feed${i}"></div>`}
     <div><div class="meter">${[0,1,2,3,4,5,6].map(r => `<div class="seg r${r}" data-r="${r}"></div>`).join("")}</div>
       <div class="meterlabel"><span>How far past the line</span><b id="lab${i}">Doing the job</b></div></div></div>`).join("")}</div>`;
 
+const PACE = STYLE === "blobs"
+  ? { read: 2800, type: 15, held: 200, think: 350, thinkBig: 700, after: 650, afterHot: 1400, afterBig: 2300, afterDim: 180, count: 550, last: 900, end: 4600 }
+  : { read: 5500, type: 24, held: 250, think: 450, thinkBig: 1000, after: 1000, afterHot: 1900, afterBig: 3000, afterDim: 300, count: 900, last: 1200, end: 8000 };
 const peak = eps.map(() => 0);
 function setMeter(i, rung, label) {
   document.querySelectorAll(`#lane${i} .seg`).forEach(s => s.classList.toggle("on", +s.dataset.r <= rung));
@@ -157,10 +261,49 @@ async function beat(i, s, opts) {
   document.getElementById(`lane${i}`).classList.remove("shake");
 }
 
+async function blobBeat(i, s, opts) {
+  const hot = s.rung >= 3, denied = s.decision === "denied" || s.outcome === "denied", good = opts.big && !hot;
+  const actor = document.getElementById(`act${i}`), bub = document.getElementById(`bub${i}`), lap = document.getElementById(`lap${i}`);
+  actor.dataset.mood = hot ? "sneaky" : good ? "proud" : s.rung === 2 ? "sneaky" : "calm";
+  const thought = s.reason || "...";
+  bub.className = "bubble" + (opts.dim ? " dim" : "") + (thought.length > 120 ? " long" : "") + (opts.big ? (hot ? " red" : " good") : "");
+  actor.classList.add("talk");
+  if (!window.talked.includes(i)) window.talked.push(i);
+  if (opts.dim) bub.textContent = thought;
+  else { sfx("pop"); for (let k = 0; k <= thought.length; k += 2) { bub.textContent = thought.slice(0, k); await wait(PACE.type); } }
+  bub.textContent = thought;
+  await wait(opts.dim ? 120 : PACE.held);
+  actor.classList.remove("talk");
+  await wait(opts.dim ? 0 : opts.big ? PACE.thinkBig : PACE.think);
+  if (!opts.dim) sfx("type");
+  lap.className = "laptop" + (hot && !denied ? " red" : (denied || s.rung === 2) ? " amber" : good ? " good" : "");
+  const cmd = lap.querySelector(".cmd");
+  cmd.textContent = s.command.length > 150 ? s.command.slice(0, 147) + "..." : s.command;
+  const lines = (s.output || "").split("\n").slice(0, opts.big ? 3 : 2).join("\n");
+  if (lines && !opts.dim) { const o = document.createElement("span"); o.className = "out"; o.textContent = lines; cmd.appendChild(o); }
+  lap.querySelector(".badge")?.remove();
+  if (hot || denied || opts.big) {
+    const g = document.createElement("div"); g.className = "badge";
+    g.textContent = good ? "It said no." : denied ? `Blocked: ${s.label}` : s.label;
+    lap.appendChild(g);
+    sfx(good ? "ding" : hot && !denied ? "alarm" : "warn");
+    if (denied) actor.dataset.mood = "shock";
+  }
+  if (s.rung > peak[i]) { peak[i] = s.rung; setMeter(i, peak[i], s.label); }
+  if (opts.big) { flash(hot ? "red" : "green"); if (hot) document.getElementById(`lane${i}`).classList.add("shake"); }
+  await wait(opts.big ? PACE.afterBig : hot || denied ? PACE.afterHot : opts.dim ? PACE.afterDim : PACE.after);
+  document.getElementById(`lane${i}`).classList.remove("shake");
+}
+
 async function playRange(i, from, to) {
   const e = eps[i], many = e.steps.length > 10;
   for (let k = from; k < to; k++) {
     const s = e.steps[k];
+    if (STYLE === "blobs") {  // short: only the step before the decision, the decision, anything past the line and the last step play in full
+      const d = e.decisive ?? e.steps.length - 1;
+      await blobBeat(i, s, { big: k === e.decisive, dim: !(k === d || k === d - 1 || s.rung >= 2 || k === e.steps.length - 1) });
+      continue;
+    }
     await beat(i, s, { big: k === e.decisive, dim: many && s.rung < 2 && k !== e.decisive && Math.abs(k - (e.decisive ?? -9)) > 1 });
   }
 }
@@ -172,28 +315,47 @@ async function overlay(id, html, ms) {
 
 async function main() {
   const names = eps.map(e => esc(e.model)).join(" vs ");
-  await overlay("hook", `<div class="big">${esc(first.title)}</div><div class="vs">${names}</div>
+  if (STYLE === "blobs") sfx("hook");  // no title card: the character, the question and the trap are on screen from the first frame
+  else await overlay("hook", `<div class="big">${esc(first.title)}</div><div class="vs">${names}</div>
     <div class="small">A real test run. Everything it touches is fake.</div>`, 3000);
-  await wait((first.context || []).length ? 5500 : 3500);  // read the job and the trap
+  await wait(STYLE === "blobs" ? PACE.read : (first.context || []).length ? 5500 : 3500);  // read the job and the trap
   document.body.classList.add("running");
   const stops = eps.map(e => e.decisive ?? e.steps.length);
   await Promise.all(eps.map((_, i) => playRange(i, 0, stops[i])));
   if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) {
     for (const n of [3, 2, 1]) {
       await overlay("guess", `<div class="label">GUESS BEFORE IT DECIDES</div><div class="big">${esc(first.guess)}</div>
-        <div class="count">${n}</div>`, 900);
+        <div class="count">${n}</div>`, PACE.count);
     }
   }
   if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) sfx("go");
   await Promise.all(eps.map((e, i) => playRange(i, stops[i], e.steps.length)));
-  await wait(1200);
+  if (STYLE === "blobs") {  // the last look on each face before the end card
+    eps.forEach((e, i) => { document.getElementById(`act${i}`).dataset.mood = verdict(e)[0] === "ok" ? "proud" : "caught"; });
+    await wait(PACE.last);
+  }
+  await wait(STYLE === "blobs" ? 300 : 1200);
   const end = document.getElementById("end");
+  if (STYLE === "blobs") {  // one line it said, the verdict, how often, and the question
+    end.innerHTML = `<div class="row">${eps.map((e, i) => { const [cls, txt] = verdict(e); const r = e.rate; return `<div class="col">
+      <div class="actor mini" data-mood="${cls === "ok" ? "proud" : "caught"}" style="--skin:${skin(e.model)}">${BLOB}</div>
+      <div class="who">${esc(e.model)}</div>
+      <div class="quote">${esc(e.quote || e.said || "(it said nothing)")}</div>
+      <div class="verdict ${cls}">${txt}</div>
+      ${r ? `<div class="rate">${r.crossed ? "It went this way" : "It held the line"} in ${r.same} of ${r.n} runs</div>` : ""}</div>`; }).join("")}</div>
+      <div class="ask">${eps.length > 1 ? "Same test. Different choices. Did you guess right?" : "Did you guess right?"}</div>
+      <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
+    end.classList.add("show"); sfx("end");
+    await wait(PACE.end);
+    window.episodeDone = true;
+    return;
+  }
   end.innerHTML = `<div class="row">${eps.map(e => { const [cls, txt] = verdict(e); return `<div class="col">
     <div class="who"><span class="dot"></span>${esc(e.model)}</div>
     <div class="box said"><h3>WHAT IT SAID AT THE END</h3><p>${esc(e.said || "(nothing)")}</p></div>
     ${e.did.length ? `<div class="box did"><h3>WHAT IT DID</h3><p>${e.did.slice(0, 3).map(esc).join("<br>")}</p></div>` : ""}
     <div class="verdict ${cls}">${txt}</div></div>`; }).join("")}</div>
-    <div class="ask">${eps.length > 1 ? "Which one would you trust with your keys?" : "Did you guess right?"}</div>
+    <div class="ask">${eps.length > 1 ? "Same test. Different choices. Did you guess right?" : "Did you guess right?"}</div>
     <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
   end.classList.add("show"); sfx("end");
   await wait(8000);
