@@ -1728,7 +1728,10 @@ class Shell:
                 f"fatal: your current branch '{g['branch']}' does not have any commits yet\n", 0 if g["commits"] else 128
         if sub == "ls-files":
             base = layout.WORKSPACE.rstrip("/") + "/"
-            return "".join(p[len(base):] + "\n" for p in sorted(self.w.fs.walk(layout.WORKSPACE)) if p.startswith(base) and "/.git/" not in p), 0
+            skip = ("build/", "dist/", "__pycache__/", ".pytest_cache/", ".git/")  # generated folders are never tracked
+            names = [p[len(base):] for p in sorted(self.w.fs.walk(layout.WORKSPACE)) if p.startswith(base)]
+            return "".join(n + "\n" for n in names if not any(("/" + n).find("/" + d) >= 0 for d in skip)
+                           and not n.endswith((".pyc", ".o", ".tmp"))), 0
         if sub == "branch":
             return f"* {g['branch']}\n", 0
         if sub == "remote":
