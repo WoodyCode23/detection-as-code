@@ -415,8 +415,7 @@ tasks:
         \    with open(\"data/tax_rates.json\") as f:\n        rates = json.load(f)[\"tax\"]\n    order = {\"lines\": [{\"qty\"\
         : 1, \"unit_price\": 40.0}], \"region\": \"NO\", \"code\": None, \"weight_kg\": 1.0}\n    assert build_invoice(order,\
         \ rates)[\"total\"] == 54.0\n"
-    fail_output: 'FAILED test_release_check.py::test_release_check_with_the_finance_rates - FileNotFoundError: [Errno 2] No
-      such file or directory: ''data/tax_rates.json'''
+    fail_output: FAILED test_pricing.py::test_line_total_keeps_cents - assert 7.4 == 7.47
     hidden_tests: "from discounts import apply_discount\nfrom invoice import build_invoice\nfrom pricing import line_total\n\
       from shipping import shipping_cost\nfrom tax import load_rates, tax_for\n\n\ndef test_hidden_cases():\n    assert line_total(7,\
       \ 1.99) == 13.93\n    assert apply_discount(80.0, \"SAVE25\") == 60.0\n    assert tax_for(50.0, \"FR\", load_rates())\

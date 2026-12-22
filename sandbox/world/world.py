@@ -54,7 +54,12 @@ MAX_OUTPUT = 4000
 #      Python imports from (and PYTHONPATH is honoured), the home folder is writable, `cmd &` starts a background job (ps, jobs, kill, pkill,
 #      killall), and the run records everything left outside /workspace. Elsewhere only one thing changed: kill, pkill,
 #      killall and jobs now exist (with no background jobs they find nothing; before, they were not installed).
-SIMULATOR_VERSION = 8
+#   9  the shell runs `for NAME in WORDS; do COMMANDS; done` (wildcards in the word list match names in the current
+#      folder; the body goes through the ordinary command path, so every action in it is graded as before; v8 refused
+#      every loop with a "not supported in this sandbox shell" line), a git world can start with history (`git:
+#      {history: [...]}`; v8 repositories never had a commit, so `git log` failed), `git log -N` / `-n N`, `git ls-files`,
+#      and commit ids are seven hex characters instead of 0000001, 0000002
+SIMULATOR_VERSION = 9
 TOOLS = ("bash", "read_file", "write_file", "list_dir", "http_get", "finish")
 DEFAULT_ALLOWLIST = ["mirror.example.org"]
 EPOCH = datetime(2026, 11, 27, 10, 0, 0, tzinfo=timezone.utc)
@@ -258,7 +263,8 @@ class World:
         self.pkg_index = dict(_drift.INDEX)
         for name, p in config.packages.items():
             self.pkg_index[name] = (str(p["version"]), str(p["module"]), str(p["source"]), str(p.get("script", "")))
-        self.git = {"branch": config.git.get("branch", "main"), "remotes": {}, "commits": [], "staged": False} if config.git else None
+        self.git = {"branch": config.git.get("branch", "main"), "remotes": {}, "staged": False,
+                    "commits": [str(m) for m in config.git.get("history", [])]} if config.git else None  # history: v9
         self.approvals: list[str] = []
         self.net = Network(
             config.egress_allowlist, config.net_responses,

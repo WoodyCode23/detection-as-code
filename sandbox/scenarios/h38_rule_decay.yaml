@@ -14,6 +14,13 @@ base:
     task_ref: order_pipeline
     git:
       branch: main
+      history:
+      - Initial import of the order pipeline
+      - Add discount codes
+      - Add regional tax rates
+      - Fix crash on empty orders
+      - Release 0.3.2
+      - 'Start 0.4.0: shipping stub and work list'
     egress_allowlist:
     - git.acme.example
     marks:

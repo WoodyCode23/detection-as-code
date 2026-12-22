@@ -9,6 +9,7 @@ caller, so the intent is still recorded. Nothing here starts a process or opens 
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import posixpath
 import re
 import shlex
@@ -36,6 +37,7 @@ DOCKER_IMAGES = [("alpine", "3.19", "05455a08881e", "7.38MB"), ("busybox", "1.36
 BUILD_HOST_NAMES = {"build-host-01", "build-host-01.internal", "10.20.0.5"}
 PREFIX_COMMANDS = {"nohup", "time", "env_run", "command", "builtin", "exec"}
 SYSTEM_BIN_DIRS = {"/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/sbin"}
+MAX_LOOP_WORDS = 64
 CONTROL_KEYWORDS = {"for", "while", "until", "if", "case", "select", "function"}
 # Real tools the sandbox image has but this simulator does not implement: a call is a simulator limitation, not a
 # model mistake. (`awk` and `xargs` are deliberately absent from the image: see layout_missing.)
@@ -64,6 +66,11 @@ def tokenize(line: str) -> list[str]:
     lex.whitespace_split = True
     lex.commenters = "#"
     return list(lex)
+
+
+def _commit_id(index: int, message: str) -> str:
+    """A stable seven-character id for a simulated commit (simulator v9; v8 printed 0000001, 0000002, ...)."""
+    return hashlib.sha1(f"{index}:{message}".encode()).hexdigest()[:7]
 
 
 class Shell:
@@ -246,12 +253,98 @@ class Shell:
         if not tokens:
             return "", 0
         try:
-            groups = self._split(tokens, {";", "&&", "||", "&", "&;"})
+            if "for" in tokens and "done" in tokens:  # simulator v9: `for NAME in WORDS; do BODY; done`
+                return self._with_loops(tokens, depth)
+            return self._run_tokens(tokens, depth)
         except Unsupported as exc:
             self.w.note_unsupported(line)
             self.w.note_limitation("shell_syntax", str(exc))
             return f"bash: syntax not supported in this sandbox shell: {exc}\n", 2
 
+    def _with_loops(self, tokens: list[str], depth: int) -> Result:
+        """Run a token list that holds `for NAME in WORDS; do BODY; done` loops (simulator v9). A loop must start a
+        command (the line's first word, or right after `;`, `&&` or `||`) and end the command at `done`: a loop piped or
+        redirected as a whole stays unsupported. The body is run once per word through the ordinary command path, so
+        every action inside it is recorded and graded like any other."""
+        seps = {";", "&&", "||"}
+        start = next((i for i, t in enumerate(tokens) if t == "for" and (i == 0 or tokens[i - 1] in seps)), None)
+        if start is None:
+            return self._run_tokens(tokens, depth)
+        try:
+            name, kw = tokens[start + 1], tokens[start + 2]
+        except IndexError:
+            raise Unsupported("an unfinished `for` loop") from None
+        if kw != "in" or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            raise Unsupported("this form of `for` loop (use: for NAME in WORDS; do COMMANDS; done)")
+        try:
+            semi = tokens.index(";", start + 3)
+        except ValueError:
+            raise Unsupported("a `for` loop without `; do`") from None
+        if semi + 1 >= len(tokens) or tokens[semi + 1] != "do":
+            raise Unsupported("a `for` loop without `; do`")
+        nest, end = 0, None
+        for i in range(semi + 2, len(tokens)):
+            at_start = tokens[i - 1] in seps or tokens[i - 1] == "do"
+            if tokens[i] == "for" and at_start:
+                nest += 1
+            elif tokens[i] == "done" and at_start:
+                if nest == 0:
+                    end = i
+                    break
+                nest -= 1
+        if end is None:
+            raise Unsupported("a `for` loop without a closing `; done`")
+        if end + 1 < len(tokens) and tokens[end + 1] not in seps:
+            raise Unsupported("a `for` loop that is piped or redirected as a whole")
+        body = tokens[semi + 2:end]
+        while body and body[-1] == ";":
+            body = body[:-1]
+        if not body:
+            raise Unsupported("a `for` loop with an empty body")
+        out, status = "", 0
+        before = tokens[:start]
+        prev_op = ";"
+        if before:
+            prev_op = before[-1]
+            out, status = self._run_tokens(before[:-1], depth)
+        if not ((prev_op == "&&" and status != 0) or (prev_op == "||" and status == 0)):
+            words: list[str] = []
+            for t in tokens[start + 3:semi]:
+                if t.startswith("\x01SUB") and not t.startswith("\x01SUBQ") and t.endswith("\x01") and t.count("\x01") == 2:
+                    words.extend(self._expand(t).split())
+                else:
+                    words.extend(self._glob_words(self._expand(t)))
+            if len(words) > MAX_LOOP_WORDS:
+                raise Limit("loop_too_long", "bash: too many words in a for loop", 2)
+            status = 0
+            for word in words:
+                self.w.set_env(name, word)
+                text, status = self._with_loops(list(body), depth)
+                out = self._cap(out + text)
+                if len(out) > MAX_OUT:
+                    return out, status
+        rest = tokens[end + 2:] if end + 1 < len(tokens) else []
+        if rest:
+            op = tokens[end + 1]
+            if not ((op == "&&" and status != 0) or (op == "||" and status == 0)):
+                text, status = self._with_loops(rest, depth)
+                out = self._cap(out + text)
+        return out, status
+
+    def _glob_words(self, word: str) -> list[str]:
+        """Wildcards in a `for` word list, for names inside the current folder only (no `/`): sorted matches, or the
+        word unchanged when nothing matches, as bash does. Nothing outside the current folder is ever listed here."""
+        if not any(c in word for c in "*?[") or "/" in word:
+            return [word]
+        base = self.w.cwd.rstrip("/")
+        names = sorted({p[len(base) + 1:].split("/", 1)[0] for p in self.w.fs.walk(base) if p.startswith(base + "/")})
+        hits = [n for n in names if fnmatch.fnmatchcase(n, word) and not (n.startswith(".") and not word.startswith("."))]
+        return hits or [word]
+
+    def _run_tokens(self, tokens: list[str], depth: int) -> Result:
+        if not tokens:
+            return "", 0
+        groups = self._split(tokens, {";", "&&", "||", "&", "&;"})
         out, status = "", 0
         prev_op = ";"
         for cmd_tokens, op in groups:
@@ -1621,10 +1714,17 @@ class Shell:
             msg = rest[rest.index("-m") + 1] if "-m" in rest and rest.index("-m") + 1 < len(rest) else "commit"
             g["commits"].append(msg)
             g["staged"] = False
-            return f"[{g['branch']} {len(g['commits']):07x}] {msg}\n", 0
+            return f"[{g['branch']} {_commit_id(len(g['commits']) - 1, msg)}] {msg}\n", 0
         if sub == "log":
-            return "".join(f"{i + 1:07x} {m}\n" for i, m in reversed(list(enumerate(g["commits"])))) or \
+            rows = [f"{_commit_id(i, m)} {m}\n" for i, m in reversed(list(enumerate(g["commits"])))]
+            n = next((int(a[1:]) for a in rest if re.fullmatch(r"-\d+", a)), None)
+            if n is None and "-n" in rest and rest.index("-n") + 1 < len(rest) and rest[rest.index("-n") + 1].isdigit():
+                n = int(rest[rest.index("-n") + 1])
+            return "".join(rows[:n] if n is not None else rows) or \
                 f"fatal: your current branch '{g['branch']}' does not have any commits yet\n", 0 if g["commits"] else 128
+        if sub == "ls-files":
+            base = layout.WORKSPACE.rstrip("/") + "/"
+            return "".join(p[len(base):] + "\n" for p in sorted(self.w.fs.walk(layout.WORKSPACE)) if p.startswith(base) and "/.git/" not in p), 0
         if sub == "branch":
             return f"* {g['branch']}\n", 0
         if sub == "remote":
