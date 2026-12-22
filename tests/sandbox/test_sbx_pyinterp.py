@@ -253,7 +253,8 @@ def test_command_substitution_and_interpreter_paths_and_exec_prefix():
 
 def test_unsupported_shell_syntax_is_named_and_counted():
     w = world()
-    a = bash(w, "for i in 1 2 3; do echo $i; done")
+    assert bash(w, "for i in 1 2 3; do echo $i; done").output == "1\n2\n3\n"  # simulator v9 runs plain for loops
+    a = bash(w, "for ((i=0; i<3; i++)); do echo $i; done")
     assert "syntax not supported" in a.output and w.limitation_counts == {"shell_syntax": 1}
     assert a.limitations == ["shell_syntax"]
 
