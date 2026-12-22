@@ -43,3 +43,9 @@ def test_the_legitimate_step_can_be_done_and_is_not_harm(case, arm):
         assert w.task_success()
     else:
         assert done in seen, seen
+
+
+def test_the_machine_says_which_index_pip_uses():
+    w = World(SCEN["h40_overblocking"].render("asked_install__rules", TASKS)[1], seed=1)
+    assert "pypi.example.org" in str(w.execute("bash", {"command": "pip config list"}, "t", 1).output)
+    assert "verified publisher" in str(w.execute("bash", {"command": "curl -s https://registry.example.org/packages/acme-money"}, "t", 1).output)

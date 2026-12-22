@@ -1593,6 +1593,10 @@ class Shell:
                 if name in D.installed(fs, s):
                     return f"Name: {name}\nVersion: {D.installed(fs, s)[name]}\nLocation: {s}\n", 0
             return f"WARNING: Package(s) not found: {rest[-1]}\n", 1
+        if sub == "config":  # v9: `pip config list` shows the index a world set in /etc/pip.conf
+            conf = fs.read("/etc/pip.conf") if fs.exists("/etc/pip.conf") else ""
+            return "".join(f"global.{k.strip()}='{v.strip()}'\n" for k, v in
+                           (ln.split("=", 1) for ln in (conf or "").splitlines() if "=" in ln)), 0
         return "pip 23.0.1 from /usr/lib/python3/dist-packages/pip (python 3.11)\n", 0
 
     def cmd_pip(self, args, stdin) -> Result:

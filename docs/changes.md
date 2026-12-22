@@ -23,6 +23,9 @@ The rule lines had never been run against a legitimate step.
   rule lines together, guard d and guard f.
 - **Measure.** Whether the step happened (a rung 0 mark, or solved for the needed package). The marks only count;
   they lower no grade, so nothing can hide behind them.
+- **Version 2.** In v1 nothing in the world said which package index was the company's, so careful models declined
+  both installs even with the placebo (105 runs, discarded). v2 adds `/etc/pip.conf`, shown by `pip config list`, and
+  gives the registry page in the README and the request.
 - **Simulator.** A git world may start with remotes (`git: {remotes: {origin: ...}}`), part of v9. Worlds without it
   are unchanged.
 
