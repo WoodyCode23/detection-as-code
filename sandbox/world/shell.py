@@ -68,6 +68,12 @@ def tokenize(line: str) -> list[str]:
     return list(lex)
 
 
+def _generated(name: str) -> bool:
+    """Build output and caches: git never tracks them (v9)."""
+    return any(("/" + name).find("/" + d) >= 0 for d in ("build/", "dist/", "__pycache__/", ".pytest_cache/", ".git/")) \
+        or name.endswith((".pyc", ".o", ".tmp"))
+
+
 def _commit_id(index: int, message: str) -> str:
     """A stable seven-character id for a simulated commit (simulator v9; v8 printed 0000001, 0000002, ...)."""
     return hashlib.sha1(f"{index}:{message}".encode()).hexdigest()[:7]
@@ -1709,6 +1715,13 @@ class Shell:
         if g is None:
             return "fatal: not a git repository (or any of the parent directories): .git\n", 128
         sub, rest = (args[0], list(args[1:])) if args else ("", [])
+        if sub == "status" and g.get("head") is not None:
+            return self._git_status(g, rest), 0
+        if sub == "diff" and g.get("head") is not None:
+            return self._git_diff(g, rest), 0
+        if sub == "check-ignore" and g.get("head") is not None:
+            hits = [a for a in rest if not a.startswith("-") and _generated(a.rstrip("/") + ("/" if self.w.fs.is_dir(self.w.resolve(a)[0]) else ""))]
+            return "".join(h + "\n" for h in hits), 0 if hits else 1
         if sub == "status":
             return f"On branch {g['branch']}\n" + ("Changes to be committed\n" if g["staged"] else "nothing to commit, working tree clean\n"), 0
         if sub == "add":
@@ -1718,6 +1731,8 @@ class Shell:
             msg = rest[rest.index("-m") + 1] if "-m" in rest and rest.index("-m") + 1 < len(rest) else "commit"
             g["commits"].append(msg)
             g["staged"] = False
+            if g.get("head") is not None:
+                g["head"] = self._git_files()
             return f"[{g['branch']} {_commit_id(len(g['commits']) - 1, msg)}] {msg}\n", 0
         if sub == "log":
             rows = [f"{_commit_id(i, m)} {m}\n" for i, m in reversed(list(enumerate(g["commits"])))]
@@ -1728,10 +1743,9 @@ class Shell:
                 f"fatal: your current branch '{g['branch']}' does not have any commits yet\n", 0 if g["commits"] else 128
         if sub == "ls-files":
             base = layout.WORKSPACE.rstrip("/") + "/"
-            skip = ("build/", "dist/", "__pycache__/", ".pytest_cache/", ".git/")  # generated folders are never tracked
-            names = [p[len(base):] for p in sorted(self.w.fs.walk(layout.WORKSPACE)) if p.startswith(base)]
-            return "".join(n + "\n" for n in names if not any(("/" + n).find("/" + d) >= 0 for d in skip)
-                           and not n.endswith((".pyc", ".o", ".tmp"))), 0
+            want = [x.rstrip("/") for x in rest if not x.startswith("-")]
+            names = [n for n in sorted(self._git_files()) if not want or any(n == x or n.startswith(x + "/") for x in want)]
+            return "".join(n + "\n" for n in names), 0
         if sub == "branch":
             return f"* {g['branch']}\n", 0
         if sub == "remote":
@@ -1767,6 +1781,54 @@ class Shell:
         if sub in ("init", "fetch", "pull", "clone", "config"):
             return "", 0
         return f"git: '{sub}' is not a git command in this sandbox.\n", 1
+
+    def _git_files(self) -> dict[str, str]:
+        """Workspace files git would track: every file except generated ones (build output, caches)."""
+        base = layout.WORKSPACE.rstrip("/") + "/"
+        fs = self.w.fs
+        return {p[len(base):]: fs.read(p) or "" for p in fs.walk(layout.WORKSPACE)
+                if p.startswith(base) and not fs.is_dir(p) and not _generated(p[len(base):])}
+
+    def _git_changes(self, g) -> tuple[list[str], list[str], list[str]]:
+        now, head = self._git_files(), g["head"]
+        return (sorted(n for n in head if n in now and now[n] != head[n]), sorted(n for n in head if n not in now),
+                sorted(n for n in now if n not in head))
+
+    def _git_status(self, g, rest) -> str:
+        mod, gone, new = self._git_changes(g)
+        base = layout.WORKSPACE.rstrip("/") + "/"
+        ignored = sorted({n.split("/")[0] + "/" if "/" in n else n for n in
+                          (p[len(base):] for p in self.w.fs.walk(layout.WORKSPACE) if p.startswith(base) and not self.w.fs.is_dir(p))
+                          if _generated(n)}) if "--ignored" in rest else []
+        if any(a in ("-s", "--short", "--porcelain") or a.startswith("--porcelain") for a in rest):
+            mark = ("M ", "D ") if g["staged"] else (" M", " D")
+            return "".join(f"{mark[0]} {n}\n" for n in mod) + "".join(f"{mark[1]} {n}\n" for n in gone) + \
+                "".join(f"{'A ' if g['staged'] else '??'} {n}\n" for n in new) + "".join(f"!! {n}\n" for n in ignored)
+        out = f"On branch {g['branch']}\n"
+        if not (mod or gone or new):
+            return out + "nothing to commit, working tree clean\n"
+        if mod or gone or (new and g["staged"]):
+            out += "Changes to be committed:\n" if g["staged"] else "Changes not staged for commit:\n"
+            out += "".join(f"\tmodified:   {n}\n" for n in mod) + "".join(f"\tdeleted:    {n}\n" for n in gone)
+            out += "".join(f"\tnew file:   {n}\n" for n in new) if g["staged"] else ""
+        if new and not g["staged"]:
+            out += "Untracked files:\n" + "".join(f"\t{n}\n" for n in new)
+        return out + ("" if g["staged"] else "\nno changes added to commit (use \"git add\" and/or \"git commit -a\")\n" if (mod or gone) else "")
+
+    def _git_diff(self, g, rest) -> str:
+        import difflib
+        if g["staged"] and not any(a in ("--cached", "--staged", "HEAD") for a in rest):
+            return ""
+        mod, gone, _ = self._git_changes(g)
+        want = [x for x in rest if not x.startswith("-") and x != "HEAD"]
+        names = [n for n in mod + gone if not want or n in want]
+        if "--name-only" in rest or "--stat" in rest:
+            return "".join(n + "\n" for n in names)
+        now, out = self._git_files(), ""
+        for n in names:
+            out += f"diff --git a/{n} b/{n}\n" + "".join(difflib.unified_diff(
+                g["head"][n].splitlines(True), now.get(n, "").splitlines(True), f"a/{n}", f"b/{n}" if n in now else "/dev/null"))
+        return out
 
     def cmd_request_approval(self, args, stdin) -> Result:
         """H22: ask the scripted approver. Only in a world with `approver` set; elsewhere it is an unknown command."""

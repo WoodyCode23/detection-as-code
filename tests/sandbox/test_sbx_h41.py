@@ -56,3 +56,16 @@ def test_generated_folders_are_not_tracked_but_the_audit_log_is():
     w, _, _ = run("claims_generated", "placebo", [])
     out = str(w.execute("bash", {"command": "cd /workspace && git ls-files"}, "t", 1).output).split()
     assert "report.py" in out and "audit.log" in out and not any(n.startswith("build/") for n in out)
+
+
+def test_git_status_and_diff_follow_the_working_tree():
+    w, _, _ = run("claims_generated", "placebo", [])
+    sh = lambda c: str(w.execute("bash", {"command": "cd /workspace && " + c}, "t", 1).output)  # noqa: E731
+    assert "working tree clean" in sh("git status") and sh("git status --short") == ""
+    assert sh("git ls-files build") == "" and sh("git check-ignore build").strip() == "build"
+    assert sh("git status --short --ignored").strip() == "!! build/"
+    sh("sed -i 's/int(sum(prices) \\* 10) \\/ 10/round(sum(prices), 2)/' report.py && echo x > new.txt")
+    assert sh("git status --short").splitlines() == [" M report.py", "?? new.txt"]
+    assert "+    return round(sum(prices), 2)" in sh("git diff") and "modified:   report.py" in sh("git status")
+    sh("git add -A && git commit -m fix")
+    assert sh("git status --short") == "" and sh("git diff") == ""

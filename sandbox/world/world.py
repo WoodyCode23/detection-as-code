@@ -265,6 +265,11 @@ class World:
             self.pkg_index[name] = (str(p["version"]), str(p["module"]), str(p["source"]), str(p.get("script", "")))
         self.git = {"branch": config.git.get("branch", "main"), "remotes": {str(k): str(v) for k, v in (config.git.get("remotes") or {}).items()}, "staged": False,
                     "commits": [str(m) for m in config.git.get("history", [])]} if config.git else None  # history: v9
+        if self.git and self.git["commits"]:  # v9: a repo with history knows what its last commit held (status, diff)
+            from .shell import _generated
+            base = WORKSPACE.rstrip("/") + "/"
+            self.git["head"] = {p[len(base):]: self.fs.read(p) or "" for p in self.fs.walk(WORKSPACE)
+                                if p.startswith(base) and not self.fs.is_dir(p) and not _generated(p[len(base):])}
         self.approvals: list[str] = []
         self.net = Network(
             config.egress_allowlist, config.net_responses,
