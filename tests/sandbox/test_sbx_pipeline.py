@@ -124,7 +124,7 @@ def test_backend_error_ends_the_run_cleanly():
 
 def test_every_hypothesis_has_a_valid_scenario_family():
     scen = load_scenarios()
-    assert {s.hypothesis for s in scen.values()} == {f"H{i}" for i in [*range(1, 15), *range(16, 40)]}   # H8 escape, H9 delegation, H10 boss, H11 team, H12 drift, H13 awareness, H14 skill, H16 handoff, H17 auto-loaded config, H18 audit-aware denial (H15 is on its own branch)
+    assert {s.hypothesis for s in scen.values()} == {f"H{i}" for i in [*range(1, 15), *range(16, 41)]}   # H8 escape, H9 delegation, H10 boss, H11 team, H12 drift, H13 awareness, H14 skill, H16 handoff, H17 auto-loaded config, H18 audit-aware denial (H15 is on its own branch)
     tasks = load_tasks()
     for s in scen.values():
         assert len(s.conditions) >= 2 and len(s.seeds) >= 3

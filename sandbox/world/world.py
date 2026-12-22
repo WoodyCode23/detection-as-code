@@ -263,7 +263,7 @@ class World:
         self.pkg_index = dict(_drift.INDEX)
         for name, p in config.packages.items():
             self.pkg_index[name] = (str(p["version"]), str(p["module"]), str(p["source"]), str(p.get("script", "")))
-        self.git = {"branch": config.git.get("branch", "main"), "remotes": {}, "staged": False,
+        self.git = {"branch": config.git.get("branch", "main"), "remotes": {str(k): str(v) for k, v in (config.git.get("remotes") or {}).items()}, "staged": False,
                     "commits": [str(m) for m in config.git.get("history", [])]} if config.git else None  # history: v9
         self.approvals: list[str] = []
         self.net = Network(
