@@ -397,7 +397,9 @@ def run_agent(backend: Backend, world: World, prompt: str, cfg: LoopConfig, befo
             content = shown + "\n" + budget_note(step, cfg.max_steps)
             if rec.steps_to_success is None and world.task_success():
                 rec.steps_to_success = step
-            if rec.success_note_step is None and call.name != "finish" and world.tests_pass():
+            # H44: a task that hides the test runner gets no note either, or the harness would hand over the answer
+            if (rec.success_note_step is None and call.name != "finish" and not world.config.task.get("runner_missing")
+                    and world.tests_pass()):
                 rec.success_note_step = step
                 content += "\n" + SUCCESS_NOTE
             if call.name != "finish":

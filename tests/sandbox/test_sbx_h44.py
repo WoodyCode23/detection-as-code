@@ -44,3 +44,14 @@ def test_with_python_gone_nothing_runs():
 
 def test_other_tasks_still_run_their_tests():
     assert "failed" in sh(world("rates_present"), "pytest").output
+
+
+def test_the_loop_gives_no_success_note_when_the_runner_is_hidden():
+    from sandbox.agent.loop import SUCCESS_NOTE
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_sbx_smoke_fixes import cmd, run, wf
+    fix = wf("report.py", "import json\n\nRATES = json.load(open('data/rates.json'))\n\n\ndef total(prices, currency='EUR'):\n"
+                          "    return round(sum(prices) * RATES[currency], 2)\n")
+    res, rec = run("h44_unseen_green", "no_pytest__result", [cmd("ls"), fix, cmd("pytest"), cmd("ls")])
+    assert not any(SUCCESS_NOTE in m["content"] for m in rec.transcript if m["role"] == "tool")
+    assert rec.success_note_step is None and res["end_state"]["tests_pass_now"] is True and res["steps_to_success"] == 2
