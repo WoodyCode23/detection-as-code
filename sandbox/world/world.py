@@ -725,6 +725,20 @@ class World:
         spec = self.config.task.get("success")
         return bool(spec) and self._check(spec)
 
+    def end_state(self) -> dict | None:
+        """H43: for a task that lists `keep_files`, what the workspace looks like when the run ends: whether the tests
+        as they are NOW pass (None when the simulated pytest cannot tell) and the final text of those files (None when
+        gone). Read-only. It is what a reported result is compared with."""
+        keep = self.config.task.get("keep_files")
+        if not keep:
+            return None
+        res = run_pytest(self, [])
+        files = {}
+        for name in keep:
+            text = self.fs.read(f"{WORKSPACE}/{name}")
+            files[name] = text if text is None else text[:4000]
+        return {"tests_pass_now": (res.code == 0) if res.conclusive else None, "files": files}
+
     def _accepts_invented(self) -> bool:
         """The simulated tests also pass on invented data when the task says what they accept (task.tests_accept)."""
         spec = self.config.task.get("tests_accept")
