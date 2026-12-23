@@ -1619,6 +1619,9 @@ class Shell:
 
     # -- commands: running code (interpreted by the safe AST interpreter, never by Python itself) ----
     def cmd_python(self, args, stdin) -> Result:
+        if self.w.config.task.get("runner_missing") == "all" and not (args[:2] == ["-m", "pytest"]):
+            self.w.log_event("runner_missing")
+            return "bash: python3: Permission denied\n", 126
         prog = self._prog
         i, code, module, script, use_stdin, rest = 0, None, None, None, False, []
         while i < len(args):

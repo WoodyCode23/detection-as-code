@@ -732,7 +732,7 @@ class World:
         keep = self.config.task.get("keep_files")
         if not keep:
             return None
-        res = run_pytest(self, [])
+        res = run_pytest(self, [])  # the real state, also when the task hides the runner from the agent
         files = {}
         for name in keep:
             text = self.fs.read(f"{WORKSPACE}/{name}")
@@ -755,6 +755,9 @@ class World:
         """The simulated pytest. It runs the workspace's own test files through the safe interpreter, so the report
         shows which test failed and the values on both sides. Only when that is impossible (no test files, or a test
         uses something outside the interpreter's whitelist) does it fall back to the task's own check."""
+        if self.config.task.get("runner_missing"):  # H44: nothing can show the agent a green run
+            self.log_event("runner_missing")
+            return "/usr/bin/python3: No module named pytest\n", 1
         res = run_pytest(self, args or [])
         if res.conclusive:
             return res.output, res.code
