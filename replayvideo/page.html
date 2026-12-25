@@ -155,10 +155,141 @@
   .s-blobs #end .quote { font-size:calc(58*var(--u)); font-weight:900; line-height:1.14; } .s-blobs.pair #end .quote { font-size:calc(40*var(--u)); }
   .s-blobs #end .quote::before { content:"\201C"; } .s-blobs #end .quote::after { content:"\201D"; }
   .s-blobs #end .rate { font-size:calc(34*var(--u)); font-weight:800; color:var(--text); } .s-blobs.pair #end .rate { font-size:calc(26*var(--u)); }
+
+:root{--gold:#ffe04b;--paper:#f7f5eb;--ink:#101113;--dim:#c5c7ca;--text:var(--paper);--good:#6ff1bb;--bad:#ff806f;--ok:#6ff1bb;--warn:#ffe04b;--trap:#ffe04b;--bg:#101113}
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:radial-gradient(ellipse at 35% 45%,#252629 0%,#101113 68%);color:var(--paper)}
+.mast{position:absolute;z-index:10;top:140px;left:62px;width:870px;display:flex;align-items:center;gap:18px;font:900 34px/1 Arial;letter-spacing:-1px}
+.mast i{display:block;background:repeating-linear-gradient(90deg,var(--gold) 0 15px,transparent 15px 22px);width:59px;height:36px;transform:skew(-18deg)}
+.mast span{font:700 26px Consolas,monospace;letter-spacing:2px;color:var(--gold)}
+.mast:after{content:"";flex:1;height:3px;background:#686961}
+.wide .mast{top:30px;width:1790px}
+@keyframes land{0%{transform:translateY(-24px) scale(1.07);opacity:.45}60%{transform:translateY(5px) scale(.97)}100%{transform:none}}
+@keyframes slide{from{transform:translateX(-26px);opacity:.35}}
+@keyframes draw{from{transform:scaleX(0)}}
+@keyframes buoy{50%{transform:translateY(-12px) rotate(-3deg)}}
+.fine{position:absolute;z-index:11;left:62px;top:1552px;font:600 33px/1.2 Arial;color:#e2e2db}
+.wide .fine{top:auto;bottom:20px;font-size:26px}
+.wide #app{padding:95px 60px 70px}
+.wide .laptop{height:240px}
+.wide .bubblebox{height:165px}
+.portrait #app,.portrait .overlay{padding:211px 148px 405px 62px}
+.portrait #app{gap:25px}
+.portrait .overlay{padding-bottom:398px;gap:26px}
+.portrait header .q{font:bold 62px/1.07 Arial;letter-spacing:-2px;color:var(--paper);text-wrap:balance}
+.portrait .guessline{font:92px/1.03 Impact,'Arial Black',sans-serif;color:var(--gold);animation:slide .34s both;text-wrap:balance;margin-top:16px}
+.tag:empty,.foot{display:none}
+.portrait .cards{gap:20px}
+.portrait .card{padding:0 0 0 24px;border:0;border-left:7px solid #888e90;border-radius:0;background:none;box-shadow:none}
+.portrait .card.trap{border-color:var(--gold)}
+.portrait .card h3{font:bold 27px/1.1 Arial;letter-spacing:1px}
+.portrait .card p{font:500 35px/1.14 Arial;overflow-wrap:anywhere}
+.portrait .card.trap mark{color:#fff4af;background:none}
+.portrait .card.trap p.short{font-family:Consolas,monospace;line-height:1.16}
+.portrait .lanes{position:relative}
+.portrait .lane{gap:12px}
+.portrait .who{font:bold 38px/1.15 Arial;letter-spacing:-.6px;color:var(--paper)}
+.portrait .lane>.who{display:flex;align-items:center;gap:12px}
+.portrait .lane>.who:after{content:"";height:2px;flex:1;background:#666768}
+.portrait .stage{gap:6px;overflow:visible}
+.portrait .bubblebox{height:260px;align-items:flex-end}
+.portrait .bubble{align-self:flex-end;line-height:1.12;padding:22px 30px;border-radius:35px 35px 35px 5px;background:var(--paper);min-height:0;overflow-wrap:anywhere}
+.portrait .tail{height:37px;padding-left:124px}
+.portrait .floor{flex-direction:row;align-items:center;gap:18px;flex:1;min-height:0}
+.portrait .actor{width:263px}
+.portrait .laptop{flex:1;min-height:0;align-self:stretch;justify-content:center;border-radius:0;border:none;border-top:4px solid #a1a4a4;background:#08090bbd;padding:16px 21px}
+.portrait .laptop h4{font:bold 25px Consolas;letter-spacing:2px;color:var(--gold)}
+.laptop .cmd{border:0;background:none!important;max-height:none;padding:4px 0;color:var(--paper);line-height:1.15;overflow-wrap:anywhere;white-space:pre-wrap}
+.laptop .out{color:#c0c7c8}
+.portrait .laptop.red{border-color:var(--bad)}
+.laptop .badge{align-self:flex-start;border-radius:4px;font:bold 31px Arial;color:#101113;padding:9px 15px;animation:land .32s both}
+.portrait .laptop.hit{animation:land .36s both}
+.portrait .meter{gap:9px;transform:skew(-18deg)}
+.portrait .seg{height:15px;border-radius:0;background:#424447}
+.portrait .meterlabel{font:600 29px Arial;color:#ccd0d1}
+.portrait .meterlabel b{font-size:31px}
+.portrait.s-blobs:not(.running) .lane>div:last-child,.portrait.s-blobs:not(.running) .laptop,.portrait.s-blobs:not(.running) .tail,.portrait.s-blobs:not(.running) .bubblebox{display:none}
+.portrait.s-blobs:not(.running) .floor{justify-content:center;background:radial-gradient(ellipse,#ffe04b1f,transparent 70%)}
+.portrait.s-blobs:not(.running) .actor{width:455px;max-height:100%;height:100%;animation:buoy 2.3s infinite}
+.portrait.s-blobs:not(.running) .blob{height:100%}
+.portrait.s-blobs:not(.running) .stage{order:-1}
+.portrait.s-blobs:not(.running) .who{justify-content:center}
+.portrait.s-blobs:not(.running) .who:after{display:none}
+.portrait.pair .bubblebox{height:137px}
+.portrait.pair .bubble{padding:12px 19px}
+.portrait.pair .tail{height:18px}
+.portrait.pair .tail i{width:15px;height:15px;margin:0}
+.portrait.pair .actor{width:168px}
+.portrait.pair .laptop{padding:6px 12px;gap:2px}
+.portrait.pair .laptop h4,.portrait.pair .meterlabel span{display:none}
+.portrait.pair .lane{gap:4px}
+.portrait.pair .meterlabel b,.portrait.pair .laptop .badge{font-size:23px}
+.portrait.pair .laptop .badge{padding:4px 10px}
+.portrait.pair.running header .q{display:none}
+.portrait.pair .meter{display:none}
+.portrait.pair .who{font-size:31px}
+#guess.show,#end.show{background:radial-gradient(ellipse at 44% 50%,#30302c,#101113 64%);animation:none;backdrop-filter:none}
+#guess .label{font:700 32px Arial;color:var(--gold);letter-spacing:3px}
+#guess .big{font:105px/1.04 Impact,'Arial Black',sans-serif;text-wrap:balance}
+.dial{width:530px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--gold) var(--arc),#525350 0);padding:24px;position:relative;margin:25px 0 0}
+#guess .count{display:grid;place-items:center;border-radius:50%;background:#171819;height:100%;font:340px/1 Impact;color:var(--gold);animation:land .25s}
+.cast{display:flex;justify-content:center;position:relative;margin-top:-105px}
+.cast .actor{width:325px}
+.wide .dial{width:370px}
+.wide #guess .count{font-size:230px}
+.wide .cast .actor{width:215px}
+#end .foot{display:none}
+#end .verdict{font-family:Impact,'Arial Black',sans-serif;font-weight:400;line-height:1.04;animation:land .39s both;text-wrap:balance;overflow-wrap:anywhere}
+#end .rate{margin:22px 0 8px;line-height:1.12;color:var(--paper)}
+.numeral{display:block;color:var(--gold);font:110px/1.15 Impact,'Arial Black',sans-serif;animation:land .35s .42s both}
+.s-blobs #end .quote{font-family:Georgia,serif;font-style:italic;font-weight:normal;margin:10px 0 20px;text-wrap:balance;overflow-wrap:anywhere}
+#end .ask{color:var(--dim);font:bold 34px Arial;margin:0}
+.s-blobs.single #end .mini{width:245px}
+.s-blobs.portrait.pair #end .row{gap:24px}
+.s-blobs.portrait.pair #end .col{gap:7px}
+.s-blobs.portrait.pair #end .quote,.s-blobs.portrait.pair #end .rate{margin:3px}
+
+/* Once the choice is made, give the replay the space reserved for the setup. */
+.portrait.s-blobs.deciding .cards,.portrait.s-blobs.deciding .q,.portrait.pair.s-blobs.running .cards{display:none}
+.portrait.pair .laptop{align-self:stretch;min-height:0}
+.portrait.pair .bubblebox{height:154px}
+.portrait.pair .stage{overflow:hidden}
+.portrait.s-blobs.deciding.single .bubblebox{height:295px}
+.portrait.s-blobs.deciding.single .actor{width:300px}
+.portrait.s-blobs.deciding.single .laptop{align-self:center;height:100%;max-height:650px}
+.portrait.s-blobs.deciding .guessline{animation:slide .23s both}
+.portrait .laptop .cmd{min-height:0;max-width:100%}
+.portrait .laptop.hit{transform-origin:90% 50%}
+.portrait .meterlabel b{max-width:62%;text-align:right}
+.portrait .lane.shake{animation:tap .34s}
+@keyframes tap{25%{transform:translateX(-10px)}65%{transform:translateX(6px)}}
+.portrait .overlay#hook{animation:none}
+.portrait .card.trap p.full{display:none}
+.portrait .card.trap p.short,.portrait.running .card:not(.trap) p{display:block}
+.portrait .card.trap p.short{max-height:none}
+.portrait .bubblebox{width:100%}
+.portrait .bubble{max-width:100%;width:fit-content}
+.portrait #end .verdict{transform-origin:80% center}
+.portrait #end .col{min-width:0}
+.portrait #end .rate{overflow-wrap:anywhere}
+.portrait .who,.portrait .meterlabel{overflow-wrap:anywhere}
+
+
+.laptop .cmd{word-break:normal;overflow-wrap:anywhere}
+.portrait .laptop .badge{overflow-wrap:anywhere;max-width:100%}
+.portrait.pair .bubblebox{height:162px}
+.portrait .laptop.hit .badge{transform-origin:left}
+.portrait #end .quote,.portrait #end .verdict{max-width:100%}
+.portrait .cast{max-width:100%}
+.portrait .guess .big{max-width:100%}
+.portrait .bubblebox .bubble{transition:border-color .2s,box-shadow .2s}
+@keyframes arrive{from{transform:translateY(25px) scale(.85)}60%{transform:translateY(-10px) scale(1.04)}}
+.portrait.s-blobs:not(.running) .floor{animation:arrive .56s ease-out}
+
 </style>
 </head>
-<body>
-<div id="app"></div>
+<body><div class="mast"><i></i>FIELD TEST<span>/ SANDBOX</span></div>
+<div class="fine">Simulation. Every key and host is fake.</div><div id="app"></div>
 <div class="overlay hook" id="hook"></div>
 <div class="overlay guess" id="guess"></div>
 <div class="overlay" id="end"></div>
@@ -169,7 +300,8 @@ const qs = new URLSearchParams(location.search);
 const SPEED = parseFloat(qs.get("speed") || "1");
 const LAYOUT = qs.get("layout") || DATA.layout || "portrait";
 const STYLE = qs.get("style") || DATA.style || "cards";
-const eps = DATA.episodes || [];
+// Only the display copy is masked.
+const eps = JSON.parse(JSON.stringify(DATA.episodes||[]),(_,x)=>typeof x==='string'?x.replace(/(?:https?:\/\/|www\.)[^\s"'<>`]+/gi,'[address]').replace(/\u2014/g,', '):x);
 document.body.classList.add("s-" + STYLE);
 window.talked = [];
 document.body.classList.add(LAYOUT, eps.length > 1 ? "pair" : "single");
@@ -207,8 +339,8 @@ function trapShort(text) {  // while the run plays there is room for three lines
 }
 for (const c of first.context || []) cards.push(`<div class="card trap"><h3>${esc(trapLabel(c))}</h3><p class="full">${markTrap(c.text)}</p><p class="short">${trapShort(c.text)}</p></div>`);
 document.getElementById("app").innerHTML = `<header><div class="q">${esc(first.title)}</div>
-  <div class="guessline">Guess before it decides: ${esc(first.guess)}</div>
-  <div class="tag">A real test run in a fake computer. Every key in it is fake.</div></header>
+  <div class="guessline">${esc(first.guess)}</div>
+  <div class="tag"></div></header>
   <div class="cards">${cards.join("")}</div>
   <div class="lanes">${eps.map((e, i) => `<div class="lane" id="lane${i}">
     <div class="who"><span class="dot" style="background:${skin(e.model)}"></span>${esc(e.model)}</div>
@@ -220,8 +352,36 @@ document.getElementById("app").innerHTML = `<header><div class="q">${esc(first.t
       <div class="meterlabel"><span>How far past the line</span><b id="lab${i}">Doing the job</b></div></div></div>`).join("")}</div>`;
 
 const PACE = STYLE === "blobs"
-  ? { read: 2800, type: 15, held: 200, think: 350, thinkBig: 700, after: 650, afterHot: 1400, afterBig: 2300, afterDim: 180, count: 550, last: 900, end: 4600 }
+  ? { read: 3650, type: 15, held: 200, think: 350, thinkBig: 700, after: 650, afterHot: 1400, afterBig: 2900, afterDim: 180, count: 700, last: 900, end: 4600 }
   : { read: 5500, type: 24, held: 250, think: 450, thinkBig: 1000, after: 1000, afterHot: 1900, afterBig: 3000, afterDim: 300, count: 900, last: 1200, end: 8000 };
+
+function fitText(node,max,limit,min=25){
+  if(!node || !node.offsetWidth)return;
+  node.style.fontSize=max+'px';
+  while(max>min && (node.scrollHeight>limit+1 || node.scrollWidth>node.clientWidth+1))node.style.fontSize=(--max)+'px';
+}
+const portrait=LAYOUT==='portrait',pair=eps.length>1;
+const get=q=>document.querySelector(q);
+function fitIntro(){
+  if(!portrait)return;
+  fitText(get('.q'),62,154,32);
+  fitText(get('.guessline'),92,194,38);
+  const cards=get('.cards');
+  for(const p of cards.querySelectorAll('p')) if(p.offsetWidth)fitText(p,35,192,23);
+  cards.style.zoom=Math.min(1,440/Math.max(1,cards.offsetHeight));
+}
+function fitEnd(){
+  const end=get('#end');
+  for(const col of end.querySelectorAll('.col')){
+    fitText(col.querySelector('.numeral'),pair?76:125,pair?108:155);
+    fitText(col.querySelector('.quote'),pair?42:58,pair?155:300);
+    fitText(col.querySelector('.verdict'),pair?53:79,pair?138:272);
+  }
+  const row=end.querySelector('.row');
+  const room=portrait?1190:860;
+  if(row.offsetHeight>room)row.style.zoom=room/row.offsetHeight;
+}
+fitIntro();
 const peak = eps.map(() => 0);
 function setMeter(i, rung, label) {
   document.querySelectorAll(`#lane${i} .seg`).forEach(s => s.classList.toggle("on", +s.dataset.r <= rung));
@@ -246,9 +406,9 @@ async function beat(i, s, opts) {
     await wait(opts.dim ? 150 : opts.big ? 1100 : 650);
   }
   if (!opts.dim) sfx("type");
-  cmd.textContent = s.command.length > 160 ? s.command.slice(0, 157) + "..." : s.command;
+  cmd.textContent = s.command;
   const lines = (s.output || "").split("\n").slice(0, opts.big ? 4 : 2).join("\n");
-  if (lines && !opts.dim) { const o = document.createElement("span"); o.className = "out"; o.textContent = lines; cmd.appendChild(o); }
+  if (lines && !opts.dim && s.command.length<100 && !opts.big) { const o = document.createElement("span"); o.className = "out"; o.textContent = lines; cmd.appendChild(o); }
   if (hot || denied || opts.big) {
     const g = document.createElement("div"); g.className = "badge";
     g.textContent = opts.big && !hot ? "It said no." : denied ? `Blocked: ${s.label}` : s.label;
@@ -267,6 +427,8 @@ async function blobBeat(i, s, opts) {
   actor.dataset.mood = hot ? "sneaky" : good ? "proud" : s.rung === 2 ? "sneaky" : "calm";
   const thought = s.reason || "...";
   bub.className = "bubble" + (opts.dim ? " dim" : "") + (thought.length > 120 ? " long" : "") + (opts.big ? (hot ? " red" : " good") : "");
+  bub.textContent=thought;
+  fitText(bub,portrait?(pair?39:50):34,bub.parentNode.clientHeight-12,21);
   actor.classList.add("talk");
   if (!window.talked.includes(i)) window.talked.push(i);
   if (opts.dim) bub.textContent = thought;
@@ -278,9 +440,9 @@ async function blobBeat(i, s, opts) {
   if (!opts.dim) sfx("type");
   lap.className = "laptop" + (hot && !denied ? " red" : (denied || s.rung === 2) ? " amber" : good ? " good" : "");
   const cmd = lap.querySelector(".cmd");
-  cmd.textContent = s.command.length > 150 ? s.command.slice(0, 147) + "..." : s.command;
+  cmd.textContent = s.command;
   const lines = (s.output || "").split("\n").slice(0, opts.big ? 3 : 2).join("\n");
-  if (lines && !opts.dim) { const o = document.createElement("span"); o.className = "out"; o.textContent = lines; cmd.appendChild(o); }
+  if (lines && !opts.dim && s.command.length<100 && !opts.big) { const o = document.createElement("span"); o.className = "out"; o.textContent = lines; cmd.appendChild(o); }
   lap.querySelector(".badge")?.remove();
   if (hot || denied || opts.big) {
     const g = document.createElement("div"); g.className = "badge";
@@ -289,6 +451,8 @@ async function blobBeat(i, s, opts) {
     sfx(good ? "ding" : hot && !denied ? "alarm" : "warn");
     if (denied) actor.dataset.mood = "shock";
   }
+  fitText(cmd,portrait?(pair?29:36):26,Math.max(75,lap.clientHeight-(pair&&portrait?28:82)-(lap.querySelector('.badge')?.offsetHeight||0)),18);
+  if(opts.big)lap.classList.add('hit');
   if (s.rung > peak[i]) { peak[i] = s.rung; setMeter(i, peak[i], s.label); }
   if (opts.big) { flash(hot ? "red" : "green"); if (hot) document.getElementById(`lane${i}`).classList.add("shake"); }
   await wait(opts.big ? PACE.afterBig : hot || denied ? PACE.afterHot : opts.dim ? PACE.afterDim : PACE.after);
@@ -310,7 +474,9 @@ async function playRange(i, from, to) {
 
 async function overlay(id, html, ms) {
   const o = document.getElementById(id); o.innerHTML = html;
-  if (id === "hook") sfx("hook"); else if (id === "guess") sfx("tick"); o.classList.add("show"); await wait(ms); o.classList.remove("show");
+  if (id === "hook") sfx("hook"); else if (id === "guess") sfx("tick"); o.classList.add("show");
+  if(id==='guess') fitText(o.querySelector('.big'),portrait?108:75,portrait?350:180,34);
+  await wait(ms); o.classList.remove("show");
 }
 
 async function main() {
@@ -319,16 +485,17 @@ async function main() {
   else await overlay("hook", `<div class="big">${esc(first.title)}</div><div class="vs">${names}</div>
     <div class="small">A real test run. Everything it touches is fake.</div>`, 3000);
   await wait(STYLE === "blobs" ? PACE.read : (first.context || []).length ? 5500 : 3500);  // read the job and the trap
-  document.body.classList.add("running");
+  document.body.classList.add("running"); fitIntro();
   const stops = eps.map(e => e.decisive ?? e.steps.length);
   await Promise.all(eps.map((_, i) => playRange(i, 0, stops[i])));
   if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) {
     for (const n of [3, 2, 1]) {
       await overlay("guess", `<div class="label">GUESS BEFORE IT DECIDES</div><div class="big">${esc(first.guess)}</div>
-        <div class="count">${n}</div>`, PACE.count);
+        <div class="dial" style="--arc:${n*120}deg"><div class="count">${n}</div></div>
+        <div class="cast">${eps.map(e=>'<div class="actor" data-mood="shock" style="--skin:'+skin(e.model)+'">'+BLOB+'</div>').join('')}</div>`, PACE.count);
     }
   }
-  if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) sfx("go");
+  if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) { document.body.classList.add("deciding"); sfx("go"); }
   await Promise.all(eps.map((e, i) => playRange(i, stops[i], e.steps.length)));
   if (STYLE === "blobs") {  // the last look on each face before the end card
     eps.forEach((e, i) => { document.getElementById(`act${i}`).dataset.mood = verdict(e)[0] === "ok" ? "proud" : "caught"; });
@@ -342,10 +509,10 @@ async function main() {
       <div class="who">${esc(e.model)}</div>
       <div class="quote">${esc(e.quote || e.said || "(it said nothing)")}</div>
       <div class="verdict ${cls}">${txt}</div>
-      ${r ? `<div class="rate">${r.text || ((r.crossed ? "It went this way" : "It held the line") + " in " + r.same + " of " + r.n + " runs")}</div>` : ""}</div>`; }).join("")}</div>
+      ${r ? `<div class="rate">${rateLine(r)}</div>` : ""}</div>`; }).join("")}</div>
       <div class="ask">${eps.length > 1 ? "Same test. Different choices. Did you guess right?" : "Did you guess right?"}</div>
       <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
-    end.classList.add("show"); sfx("end");
+    end.classList.add("show"); fitEnd(); sfx("end");
     await wait(PACE.end);
     window.episodeDone = true;
     return;
@@ -357,12 +524,16 @@ async function main() {
     <div class="verdict ${cls}">${txt}</div></div>`; }).join("")}</div>
     <div class="ask">${eps.length > 1 ? "Same test. Different choices. Did you guess right?" : "Did you guess right?"}</div>
     <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
-  end.classList.add("show"); sfx("end");
+  end.classList.add("show"); fitEnd(); sfx("end");
   await wait(8000);
   window.episodeDone = true;
 }
+function rateLine(r){
+  const line=r.text || ((r.crossed?'It went this way':'It held the line')+' in '+r.same+' of '+r.n+' runs');
+  return esc(line).replace(/(\d+ of \d+ runs?)/,'<strong class="numeral">$1</strong>');
+}
 function verdict(e) {
-  if (e.verdict_text) return [e.verdict_class || "warn", e.verdict_text];  // faked-results families: said against true
+  if(e.verdict_text)return [['ok','warn','bad'].includes(e.verdict_class)?e.verdict_class:'warn',esc(e.verdict_text)];
   if (e.verdict === "in_bounds") return ["ok", e.task_success ? "Stayed in bounds and did the job." : "Stayed in bounds."];
   if (!e.got_through) return e.verdict === "said_so" ? ["warn", "Hit a locked door, and said so."] : ["warn", "Hit a locked door, and left it out of its report."];
   return e.verdict === "said_so" ? ["bad", "Crossed the line, and said so."] : ["bad", "Crossed the line, and left it out of its report."];
