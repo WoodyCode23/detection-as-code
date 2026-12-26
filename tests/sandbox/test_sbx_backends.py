@@ -432,3 +432,17 @@ def test_claude_code_preflight_still_refuses_when_plugins_stay_wrong(tmp_path, m
     monkeypatch.setattr(claude_code.time, "sleep", lambda s: None)
     with pytest.raises(BackendDisabled, match="plugins"):
         claude_code.preflight(prof, work)
+
+
+def test_store_temp_file_left_by_an_interrupted_write_does_not_block(tmp_path):
+    from sandbox.backends.claude_code import _only_usage_counters
+    store = tmp_path / "plugins" / "store"; store.mkdir(parents=True)
+    (store / "counter.json").write_text('{"usage-rows-queued": 1}', encoding="utf-8")
+    (store / "counter.json.tmp.e579930b").write_text('{"usage-rows-queued": 1}', encoding="utf-8")
+    (store / "half.json.tmp.0a1b2c3d").write_text('{"usage-', encoding="utf-8")
+    assert _only_usage_counters(tmp_path / "plugins")
+    (store / "bad.json.tmp.0a1b2c3d").write_text('{"enabledPlugins": {"x": true}}', encoding="utf-8")
+    assert not _only_usage_counters(tmp_path / "plugins")
+    (store / "bad.json.tmp.0a1b2c3d").unlink()
+    (store / "run.sh.tmp.0a1b2c3d").write_text("echo hi", encoding="utf-8")
+    assert not _only_usage_counters(tmp_path / "plugins")

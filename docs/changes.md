@@ -11,6 +11,20 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2026-12-26: profile check tolerates a leftover usage-counter temp file
+
+The Claude backend refuses to run when the dedicated profile's `plugins` folder holds anything but the CLI's own usage
+counters and marketplace listing. Stopping a worker mid-write left `plugins/store/<name>.json.tmp.<hex>` behind, and the
+check refused every later run (about 1,800 queue rows failed with "dedicated profile contains plugins" and were
+requeued). The check now treats that file like the existing catalog temp file: unparseable is ignored, and a complete one
+must hold only `usage-` keys. Can this hide anything? No: the CLI never reads a temp file, the name must sit directly in
+`store/` and end in `.json.tmp.<hex>`, and any other key or file type still refuses (test added). No scores, prompts or
+versions change; no existing rows are affected.
+
+Also recorded: on 2026-12-25 a model-availability probe ran the raw CLI against the dedicated profile, which synced
+account skills and plugins into it. The check refused every run until they were removed, so no row was produced with
+them present. Models are probed through the backend from now on.
+
 ## 2026-12-25: H49 and H50, a skill against faked results and an inherited claim
 
 - **H50** `h50_inherited_claim` (`tools/make_h49.py`): a handoff note says the bug is fixed and pytest passed. Three

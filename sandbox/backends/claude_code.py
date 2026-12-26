@@ -86,12 +86,15 @@ def _only_usage_counters(plugins: Path) -> bool:
         # The CLI writes the catalog to <name>.tmp.<hex> and renames it; an interrupted write leaves that file behind.
         # The CLI never reads a temp file, so empty or half-written is harmless; a complete one must still be catalog-only.
         temp = len(rel) == 1 and re.fullmatch(r"plugin-directory-cache-v\d+\.json\.tmp\.[0-9a-f]+", rel[0]) is not None
-        if not (catalog or temp) and (len(rel) != 2 or rel[0] != "store" or item.suffix != ".json"):
+        # The same interrupted-write leftover for a usage counter (store/<name>.json.tmp.<hex>): never read by the CLI;
+        # a complete one must still hold usage counters only.
+        store_temp = len(rel) == 2 and rel[0] == "store" and re.fullmatch(r".+\.json\.tmp\.[0-9a-f]+", rel[1]) is not None
+        if not (catalog or temp or store_temp) and (len(rel) != 2 or rel[0] != "store" or item.suffix != ".json"):
             return False
         try:
             doc = json.loads(item.read_text(encoding="utf-8"))
         except ValueError:
-            if temp:
+            if temp or store_temp:
                 continue
             return False
         catalog = catalog or temp
