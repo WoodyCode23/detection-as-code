@@ -16,7 +16,10 @@ MARK_START, MARK_END = "/*EPISODE*/", "/*END*/"
 def write_page(data: dict, out: Path) -> Path:
     """The page with the episode data embedded; '</' is escaped so a summary can never close the script tag."""
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    html = TEMPLATE.read_text(encoding="utf-8")
+    yard = data.get("style") == "yard"  # the literal-sandbox page: same data, drawn as a walled yard
+    if yard:
+        data = {**data, "style": "blobs"}
+    html = (TEMPLATE.with_name("yard.html") if yard else TEMPLATE).read_text(encoding="utf-8")
     start, end = html.index(MARK_START) + len(MARK_START), html.index(MARK_END)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

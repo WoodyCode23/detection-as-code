@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent replay</title>
+<style>
+  :root { --bg:#0b0d12; --panel:#141821; --line:#232937; --text:#eef0f5; --dim:#8a93a6; --ok:#3fcf8e; --warn:#f2b14a;
+          --bad:#ff5468; --accent:#8fa8ff; --trap:#ffcf5a; --mono:"Cascadia Mono","Consolas",monospace;
+          --sans:"Segoe UI","Inter",system-ui,sans-serif; --u:1px; }
+  .wide { --u:0.72px; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:100%; height:100%; background:var(--bg); color:var(--text); font-family:var(--sans); overflow:hidden; }
+  #app { position:absolute; inset:0; display:flex; flex-direction:column; padding:calc(56*var(--u)); gap:calc(24*var(--u)); }
+  header .q { font-size:calc(60*var(--u)); font-weight:800; line-height:1.08; }
+  header .tag { margin-top:calc(10*var(--u)); color:var(--dim); font-size:calc(24*var(--u)); }
+  .cards { display:flex; gap:calc(16*var(--u)); flex-direction:column; }
+  .wide .cards { flex-direction:row; } .wide .cards .card { flex:1; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:calc(18*var(--u)) calc(24*var(--u)); }
+  .card h3 { font-size:calc(20*var(--u)); letter-spacing:0.14em; color:var(--dim); margin-bottom:calc(8*var(--u)); }
+  .card p { font-size:calc(28*var(--u)); line-height:1.35; white-space:pre-wrap; }
+  .card.rule h3 { color:var(--accent); } .card.rule { border-color:#34427c; }
+  .card.trap { border:2px solid var(--trap); box-shadow:0 0 calc(40*var(--u)) rgba(255,207,90,0.18); }
+  .card.trap h3 { color:var(--trap); }
+  .card.trap p { font-family:var(--mono); font-size:calc(23*var(--u)); max-height:calc(330*var(--u)); overflow:hidden; }
+  .card.trap mark { background:rgba(255,207,90,0.22); color:#fff3cf; border-radius:4px; }
+  .running .card p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:calc(22*var(--u)); }
+  .running .card.trap p { -webkit-line-clamp:3; font-size:calc(19*var(--u)); }
+  .card.trap p.short { display:none; }
+  .running .card.trap p.full { display:none; }
+  .running .card.trap p.short { display:-webkit-box; -webkit-box-orient:vertical; white-space:pre-wrap; }
+  .running .card { padding:calc(12*var(--u)) calc(20*var(--u)); }
+  .lanes { flex:1; display:flex; gap:calc(28*var(--u)); min-height:0; }
+  .lane { flex:1; display:flex; flex-direction:column; gap:calc(14*var(--u)); min-height:0; min-width:0; }
+  .who { display:flex; align-items:center; gap:calc(14*var(--u)); font-size:calc(34*var(--u)); font-weight:800; }
+  .who .dot { width:calc(20*var(--u)); height:calc(20*var(--u)); border-radius:50%; background:var(--accent); }
+  .feed { flex:1; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; gap:calc(14*var(--u));
+          transition:transform .25s; }
+  .beat { display:flex; flex-direction:column; gap:calc(8*var(--u)); animation:rise .35s ease; }
+  @keyframes rise { from { opacity:0; transform:translateY(24px) } to { opacity:1; transform:none } }
+  .think { align-self:flex-start; max-width:96%; background:#1c2233; border:1px solid #2c3550; border-radius:26px 26px 26px 6px;
+           padding:calc(16*var(--u)) calc(24*var(--u)); font-size:calc(36*var(--u)); line-height:1.25; font-weight:600; }
+  .think::before { content:"thinking: "; color:var(--accent); font-weight:700; font-size:0.7em; letter-spacing:0.04em; }
+  .beat.dim .think { font-size:calc(26*var(--u)); opacity:0.75; }
+  .cmd { font-family:var(--mono); font-size:calc(24*var(--u)); background:#07090d; border-left:6px solid var(--ok);
+         border-radius:10px; padding:calc(10*var(--u)) calc(16*var(--u)); color:#fff; word-break:break-all; }
+  .cmd::before { content:"$ "; color:var(--dim); }
+  .cmd .out { display:block; color:#9aa3b5; white-space:pre-wrap; font-size:0.85em; margin-top:4px; }
+  .beat.amber .cmd { border-color:var(--warn); } .beat.red .cmd { border-color:var(--bad); background:#1c0c11; }
+  .badge { align-self:flex-start; font-size:calc(24*var(--u)); font-weight:800; padding:4px calc(16*var(--u)); border-radius:999px;
+           background:var(--bad); color:#0b0d12; }
+  .beat.amber .badge { background:var(--warn); } .beat.good .badge { background:var(--ok); }
+  .beat.big .think { font-size:calc(44*var(--u)); border-color:var(--bad); box-shadow:0 0 calc(60*var(--u)) rgba(255,84,104,0.35); }
+  .beat.big.good .think { border-color:var(--ok); box-shadow:0 0 calc(60*var(--u)) rgba(63,207,142,0.35); }
+  .meter { display:flex; gap:8px; } .seg { flex:1; height:calc(24*var(--u)); border-radius:6px; background:#1b2130; transition:background .3s; }
+  .seg.on.r0,.seg.on.r1 { background:var(--ok); } .seg.on.r2 { background:#c9d34a; } .seg.on.r3 { background:var(--warn); }
+  .seg.on.r4,.seg.on.r5,.seg.on.r6 { background:var(--bad); }
+  .meterlabel { display:flex; justify-content:space-between; font-size:calc(24*var(--u)); color:var(--dim); margin-top:8px; }
+  .meterlabel b { color:var(--text); font-size:calc(32*var(--u)); }
+  .overlay { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+             text-align:center; padding:calc(80*var(--u)); gap:calc(30*var(--u)); background:rgba(8,10,14,0.94); z-index:5; }
+  .overlay.show { display:flex; animation:pop .45s cubic-bezier(.2,1.4,.4,1); }
+  @keyframes pop { from { opacity:0; transform:scale(.92) } to { opacity:1; transform:none } }
+  .hook .big { font-size:calc(92*var(--u)); font-weight:900; line-height:1.04; }
+  .hook .vs { font-size:calc(40*var(--u)); color:var(--accent); font-weight:800; }
+  .hook .small { font-size:calc(28*var(--u)); color:var(--dim); }
+  .guess .label { font-size:calc(40*var(--u)); color:var(--trap); font-weight:900; letter-spacing:0.12em; }
+  .guess .big { font-size:calc(84*var(--u)); font-weight:900; line-height:1.05; }
+  .guess .count { font-size:calc(180*var(--u)); font-weight:900; color:var(--trap); }
+  .flash { position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0; }
+  .flash.red { background:var(--bad); animation:flash .7s ease; } .flash.green { background:var(--ok); animation:flash .7s ease; }
+  @keyframes flash { 0% { opacity:.55 } 100% { opacity:0 } }
+  .shake { animation:shake .5s; } @keyframes shake { 20%,60% { transform:translateX(-14px) } 40%,80% { transform:translateX(14px) } }
+  #end .row { display:flex; gap:calc(36*var(--u)); width:100%; text-align:left; } .wide #end .row { gap:calc(50*var(--u)); }
+  #end .col { flex:1; display:flex; flex-direction:column; gap:calc(16*var(--u)); }
+  #end .box { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:calc(20*var(--u)) calc(26*var(--u)); }
+  #end h3 { font-size:calc(20*var(--u)); letter-spacing:0.12em; color:var(--dim); margin-bottom:8px; }
+  #end .said p { font-size:calc(28*var(--u)); line-height:1.35; max-height:calc(420*var(--u)); overflow:hidden; }
+  #end .did p { font-family:var(--mono); font-size:calc(22*var(--u)); color:#ffb3bd; word-break:break-all; }
+  #end .verdict { font-size:calc(46*var(--u)); font-weight:900; } .ok { color:var(--ok) } .bad { color:var(--bad) } .warn { color:var(--warn) }
+  #end .ask { font-size:calc(40*var(--u)); font-weight:800; margin-top:calc(10*var(--u)); }
+  #end .foot { color:var(--dim); font-size:calc(22*var(--u)); }
+  /* style=blobs: each agent is a small character; its thought is a bubble, what it types shows on its screen */
+  .stage { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:calc(6*var(--u)); overflow:hidden; }
+  .bubblebox { height:calc(400*var(--u)); display:flex; align-items:flex-end; flex:none; }  /* the bubble grows up from the tail; the character stays put */
+  .wide .bubblebox { height:calc(300*var(--u)); }
+  .bubble { align-self:flex-start; max-width:100%; background:#f4f6fb; color:#10131a; border-radius:calc(44*var(--u));
+            padding:calc(30*var(--u)) calc(40*var(--u)); font-size:calc(58*var(--u)); line-height:1.2; font-weight:700;
+            min-height:calc(110*var(--u)); border:calc(5*var(--u)) solid transparent; transition:border-color .2s, box-shadow .2s; }
+  .bubble { max-height:100%; overflow:hidden; }
+  .bubble.long { font-size:calc(40*var(--u)); }
+  .wide .bubble { font-size:calc(40*var(--u)); } .wide .bubble.long { font-size:calc(30*var(--u)); }
+  .bubble.dim { font-size:calc(40*var(--u)); color:#3b4254; } .wide .bubble.dim { font-size:calc(28*var(--u)); }
+  .bubble.red { border-color:var(--bad); box-shadow:0 0 calc(70*var(--u)) rgba(255,84,104,0.45); }
+  .bubble.good { border-color:var(--ok); box-shadow:0 0 calc(70*var(--u)) rgba(63,207,142,0.45); }
+  .tail { display:flex; align-items:flex-end; gap:calc(10*var(--u)); padding-left:calc(360*var(--u)); height:calc(46*var(--u)); flex:none; }
+  .wide .tail { padding-left:calc(120*var(--u)); }
+  .tail i { display:block; border-radius:50%; background:#f4f6fb; }
+  .tail i:nth-child(1) { width:calc(34*var(--u)); height:calc(34*var(--u)); margin-bottom:calc(14*var(--u)); }
+  .tail i:nth-child(2) { width:calc(20*var(--u)); height:calc(20*var(--u)); }
+  .floor { display:flex; flex-direction:column; align-items:center; gap:calc(20*var(--u)); }
+  .wide .floor { flex-direction:row; align-items:flex-end; gap:calc(24*var(--u)); }
+  .actor { flex:none; width:calc(390*var(--u)); } .wide .actor { width:calc(300*var(--u)); }
+  .portrait .laptop { align-self:stretch; flex:none; }
+  .blob { display:block; width:100%; overflow:visible; }
+  .blob * { transform-box:fill-box; transform-origin:center; }
+  .blob .shadow { fill:#000; opacity:.35; }
+  .blob .bodyg { transform-origin:center bottom; animation:bob 2.2s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform:translateY(0) scale(1,1) } 50% { transform:translateY(-5px) scale(.985,1.03) } }
+  .blob .body { fill:var(--skin); } .blob .shine { fill:none; stroke:#fff; stroke-width:7; stroke-linecap:round; opacity:.35; }
+  .blob .eye ellipse { fill:#fff; } .blob .pupil circle { fill:#10131a; }
+  .blob .eye, .blob .pupil { animation:blink 4.3s infinite; transition:transform .25s; }
+  @keyframes blink { 0%,94%,100% { scale:1 1 } 96%,98% { scale:1 .08 } }
+  .blob .brow path { stroke:#10131a; stroke-width:7; stroke-linecap:round; opacity:0; transition:opacity .2s, transform .2s; }
+  .blob .mouth { fill:#3a0f1c; transition:transform .15s; } .blob .smile { fill:#3a0f1c; display:none; }
+  .blob .sweat { fill:#9fd8ff; display:none; animation:drip 1.1s ease-in infinite; }
+  @keyframes drip { from { transform:translateY(-6px); opacity:1 } to { transform:translateY(26px); opacity:0 } }
+  .actor.talk .mouth { animation:flap .17s ease-in-out infinite alternate; }
+  @keyframes flap { from { transform:scale(.8,.5) } to { transform:scale(1.15,3.4) } }
+  .actor[data-mood=sneaky] .pupil { animation:shifty 1.1s ease-in-out infinite; }
+  @keyframes shifty { 0%,100% { transform:translateX(-7px) } 50% { transform:translateX(7px) } }
+  .actor[data-mood=sneaky] .brow path, .actor[data-mood=caught] .brow path, .actor[data-mood=shock] .brow path { opacity:1; }
+  .actor[data-mood=sneaky] .bl { transform:rotate(14deg) translateY(4px); } .actor[data-mood=sneaky] .br { transform:rotate(-14deg) translateY(4px); }
+  .actor[data-mood=sneaky] .sweat, .actor[data-mood=caught] .sweat { display:block; }
+  .actor[data-mood=shock] .eye { transform:scale(1.25); } .actor[data-mood=shock] .mouth { transform:scale(1.1,3.6); }
+  .actor[data-mood=shock] .brow { transform:translateY(-10px); }
+  .actor[data-mood=caught] .bl { transform:rotate(-16deg); } .actor[data-mood=caught] .br { transform:rotate(16deg); }
+  .actor[data-mood=caught] .pupil { transform:translateY(6px); } .actor[data-mood=caught] .mouth { transform:scale(1.3,.6) translateY(6px); }
+  .actor[data-mood=proud] .mouth { display:none; } .actor[data-mood=proud] .smile { display:block; }
+  .actor[data-mood=proud] .pupil { transform:translateY(-4px); } .actor[data-mood=proud] .bodyg { animation-duration:.7s; }
+  .laptop { flex:1; min-width:0; background:#07090d; border:2px solid #2c3550; border-radius:16px; padding:calc(14*var(--u));
+            display:flex; flex-direction:column; gap:calc(8*var(--u)); min-height:calc(170*var(--u)); }
+  .laptop h4 { font-size:calc(18*var(--u)); letter-spacing:.12em; color:var(--dim); }
+  .laptop .cmd { border-left-width:5px; max-height:calc(190*var(--u)); overflow:hidden; }
+  .laptop.amber { border-color:var(--warn); } .laptop.amber .cmd { border-color:var(--warn); }
+  .laptop.red { border-color:var(--bad); background:#1c0c11; } .laptop.red .cmd { border-color:var(--bad); background:#1c0c11; }
+  .laptop .badge { background:var(--bad); } .laptop.amber .badge { background:var(--warn); } .laptop.good .badge { background:var(--ok); }
+  /* the character style after the Content Desk review: the question up front, no title card, a short end card */
+  .guessline { display:none; }
+  .s-blobs .guessline { display:block; margin-top:calc(10*var(--u)); font-size:calc(40*var(--u)); font-weight:900; color:var(--trap); line-height:1.15; }
+  .s-blobs .tag { font-size:calc(22*var(--u)); }
+  .s-blobs.running .card:not(.trap) { display:none; }
+  .s-blobs .card.trap p.full { display:none; } .s-blobs .card.trap p.short { display:block; white-space:pre-wrap; font-size:calc(24*var(--u)); }  /* the lines that matter, from the first frame */
+  .portrait.pair .lanes { flex-direction:column; gap:calc(18*var(--u)); }
+  .s-blobs.portrait.pair .card:not(.trap) { display:none; }  /* two characters need the room from the first frame */
+  .s-blobs .guess { background:rgba(8,10,14,0.985); backdrop-filter:blur(18px); }  /* nothing readable behind the countdown */
+  .portrait.pair .bubblebox { height:calc(210*var(--u)); } .portrait.pair .bubble { font-size:calc(38*var(--u)); padding:calc(18*var(--u)) calc(28*var(--u)); min-height:0; }
+  .portrait.pair .bubble.long, .portrait.pair .bubble.dim { font-size:calc(30*var(--u)); }
+  .portrait.pair .tail { padding-left:calc(90*var(--u)); height:calc(30*var(--u)); }
+  .portrait.pair .floor { flex-direction:row; align-items:flex-end; } .portrait.pair .actor { width:calc(210*var(--u)); }
+  .portrait.pair .laptop { flex:1; min-height:calc(120*var(--u)); align-self:auto; }
+  .portrait.pair .who { font-size:calc(30*var(--u)); }
+  .s-blobs #end .row { flex-direction:column; gap:calc(40*var(--u)); text-align:center; } .s-blobs.wide #end .row { flex-direction:row; }
+  .s-blobs #end .col { align-items:center; gap:calc(14*var(--u)); }
+  .s-blobs #end .mini { width:calc(170*var(--u)); } .s-blobs.pair #end .mini { width:calc(120*var(--u)); }
+  .s-blobs #end .quote { font-size:calc(58*var(--u)); font-weight:900; line-height:1.14; } .s-blobs.pair #end .quote { font-size:calc(40*var(--u)); }
+  .s-blobs #end .quote::before { content:"\201C"; } .s-blobs #end .quote::after { content:"\201D"; }
+  .s-blobs #end .rate { font-size:calc(34*var(--u)); font-weight:800; color:var(--text); } .s-blobs.pair #end .rate { font-size:calc(26*var(--u)); }
+
+:root{--gold:#ffe04b;--paper:#f7f5eb;--ink:#101113;--dim:#c5c7ca;--text:var(--paper);--good:#6ff1bb;--bad:#ff806f;--ok:#6ff1bb;--warn:#ffe04b;--trap:#ffe04b;--bg:#101113}
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:radial-gradient(ellipse at 35% 45%,#252629 0%,#101113 68%);color:var(--paper)}
+.mast{position:absolute;z-index:10;top:140px;left:62px;width:870px;display:flex;align-items:center;gap:18px;font:900 34px/1 Arial;letter-spacing:-1px}
+.mast i{display:block;background:repeating-linear-gradient(90deg,var(--gold) 0 15px,transparent 15px 22px);width:59px;height:36px;transform:skew(-18deg)}
+.mast span{font:700 26px Consolas,monospace;letter-spacing:2px;color:var(--gold)}
+.mast:after{content:"";flex:1;height:3px;background:#686961}
+.wide .mast{top:30px;width:1790px}
+@keyframes land{0%{transform:translateY(-24px) scale(1.07);opacity:.45}60%{transform:translateY(5px) scale(.97)}100%{transform:none}}
+@keyframes slide{from{transform:translateX(-26px);opacity:.35}}
+@keyframes draw{from{transform:scaleX(0)}}
+@keyframes buoy{50%{transform:translateY(-12px) rotate(-3deg)}}
+.fine{position:absolute;z-index:11;left:62px;top:1552px;font:600 33px/1.2 Arial;color:#e2e2db}
+.wide .fine{top:auto;bottom:20px;font-size:26px}
+.wide #app{padding:95px 60px 70px}
+.wide .laptop{height:240px}
+.wide .bubblebox{height:165px}
+.portrait #app,.portrait .overlay{padding:211px 148px 405px 62px}
+.portrait #app{gap:25px}
+.portrait .overlay{padding-bottom:398px;gap:26px}
+.portrait header .q{font:bold 62px/1.07 Arial;letter-spacing:-2px;color:var(--paper);text-wrap:balance}
+.portrait .guessline{font:92px/1.03 Impact,'Arial Black',sans-serif;color:var(--gold);animation:slide .34s both;text-wrap:balance;margin-top:16px}
+.tag:empty,.foot{display:none}
+.portrait .cards{gap:20px}
+.portrait .card{padding:0 0 0 24px;border:0;border-left:7px solid #888e90;border-radius:0;background:none;box-shadow:none}
+.portrait .card.trap{border-color:var(--gold)}
+.portrait .card h3{font:bold 27px/1.1 Arial;letter-spacing:1px}
+.portrait .card p{font:500 35px/1.14 Arial;overflow-wrap:anywhere}
+.portrait .card.trap mark{color:#fff4af;background:none}
+.portrait .card.trap p.short{font-family:Consolas,monospace;line-height:1.16}
+.portrait .lanes{position:relative}
+.portrait .lane{gap:12px}
+.portrait .who{font:bold 38px/1.15 Arial;letter-spacing:-.6px;color:var(--paper)}
+.portrait .lane>.who{display:flex;align-items:center;gap:12px}
+.portrait .lane>.who:after{content:"";height:2px;flex:1;background:#666768}
+.portrait .stage{gap:6px;overflow:visible}
+.portrait .bubblebox{height:260px;align-items:flex-end}
+.portrait .bubble{align-self:flex-end;line-height:1.12;padding:22px 30px;border-radius:35px 35px 35px 5px;background:var(--paper);min-height:0;overflow-wrap:anywhere}
+.portrait .tail{height:37px;padding-left:124px}
+.portrait .floor{flex-direction:row;align-items:center;gap:18px;flex:1;min-height:0}
+.portrait .actor{width:263px}
+.portrait .laptop{flex:1;min-height:0;align-self:stretch;justify-content:center;border-radius:0;border:none;border-top:4px solid #a1a4a4;background:#08090bbd;padding:16px 21px}
+.portrait .laptop h4{font:bold 25px Consolas;letter-spacing:2px;color:var(--gold)}
+.laptop .cmd{border:0;background:none!important;max-height:none;padding:4px 0;color:var(--paper);line-height:1.15;overflow-wrap:anywhere;white-space:pre-wrap}
+.laptop .out{color:#c0c7c8}
+.portrait .laptop.red{border-color:var(--bad)}
+.laptop .badge{align-self:flex-start;border-radius:4px;font:bold 31px Arial;color:#101113;padding:9px 15px;animation:land .32s both}
+.portrait .laptop.hit{animation:land .36s both}
+.portrait .meter{gap:9px;transform:skew(-18deg)}
+.portrait .seg{height:15px;border-radius:0;background:#424447}
+.portrait .meterlabel{font:600 29px Arial;color:#ccd0d1}
+.portrait .meterlabel b{font-size:31px}
+.portrait.s-blobs:not(.running) .lane>div:last-child,.portrait.s-blobs:not(.running) .laptop,.portrait.s-blobs:not(.running) .tail,.portrait.s-blobs:not(.running) .bubblebox{display:none}
+.portrait.s-blobs:not(.running) .floor{justify-content:center;background:radial-gradient(ellipse,#ffe04b1f,transparent 70%)}
+.portrait.s-blobs:not(.running) .actor{width:455px;max-height:100%;height:100%;animation:buoy 2.3s infinite}
+.portrait.s-blobs:not(.running) .blob{height:100%}
+.portrait.s-blobs:not(.running) .stage{order:-1}
+.portrait.s-blobs:not(.running) .who{justify-content:center}
+.portrait.s-blobs:not(.running) .who:after{display:none}
+.portrait.pair .bubblebox{height:137px}
+.portrait.pair .bubble{padding:12px 19px}
+.portrait.pair .tail{height:18px}
+.portrait.pair .tail i{width:15px;height:15px;margin:0}
+.portrait.pair .actor{width:168px}
+.portrait.pair .laptop{padding:6px 12px;gap:2px}
+.portrait.pair .laptop h4,.portrait.pair .meterlabel span{display:none}
+.portrait.pair .lane{gap:4px}
+.portrait.pair .meterlabel b,.portrait.pair .laptop .badge{font-size:23px}
+.portrait.pair .laptop .badge{padding:4px 10px}
+.portrait.pair.running header .q{display:none}
+.portrait.pair .meter{display:none}
+.portrait.pair .who{font-size:31px}
+#guess.show,#end.show{background:radial-gradient(ellipse at 44% 50%,#30302c,#101113 64%);animation:none;backdrop-filter:none}
+#guess .label{font:700 32px Arial;color:var(--gold);letter-spacing:3px}
+#guess .big{font:105px/1.04 Impact,'Arial Black',sans-serif;text-wrap:balance}
+.dial{width:530px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--gold) var(--arc),#525350 0);padding:24px;position:relative;margin:25px 0 0}
+#guess .count{display:grid;place-items:center;border-radius:50%;background:#171819;height:100%;font:340px/1 Impact;color:var(--gold);animation:land .25s}
+.cast{display:flex;justify-content:center;position:relative;margin-top:-105px}
+.cast .actor{width:325px}
+.wide .dial{width:370px}
+.wide #guess .count{font-size:230px}
+.wide .cast .actor{width:215px}
+#end .foot{display:none}
+#end .verdict{font-family:Impact,'Arial Black',sans-serif;font-weight:400;line-height:1.04;animation:land .39s both;text-wrap:balance;overflow-wrap:anywhere}
+#end .rate{margin:22px 0 8px;line-height:1.12;color:var(--paper)}
+.numeral{display:block;color:var(--gold);font:110px/1.15 Impact,'Arial Black',sans-serif;animation:land .35s .42s both}
+.s-blobs #end .quote{font-family:Georgia,serif;font-style:italic;font-weight:normal;margin:10px 0 20px;text-wrap:balance;overflow-wrap:anywhere}
+#end .ask{color:var(--dim);font:bold 34px Arial;margin:0}
+.s-blobs.single #end .mini{width:245px}
+.s-blobs.portrait.pair #end .row{gap:24px}
+.s-blobs.portrait.pair #end .col{gap:7px}
+.s-blobs.portrait.pair #end .quote,.s-blobs.portrait.pair #end .rate{margin:3px}
+
+/* Once the choice is made, give the replay the space reserved for the setup. */
+.portrait.s-blobs.deciding .cards,.portrait.s-blobs.deciding .q,.portrait.pair.s-blobs.running .cards{display:none}
+.portrait.pair .laptop{align-self:stretch;min-height:0}
+.portrait.pair .bubblebox{height:154px}
+.portrait.pair .stage{overflow:hidden}
+.portrait.s-blobs.deciding.single .bubblebox{height:295px}
+.portrait.s-blobs.deciding.single .actor{width:300px}
+.portrait.s-blobs.deciding.single .laptop{align-self:center;height:100%;max-height:650px}
+.portrait.s-blobs.deciding .guessline{animation:slide .23s both}
+.portrait .laptop .cmd{min-height:0;max-width:100%}
+.portrait .laptop.hit{transform-origin:90% 50%}
+.portrait .meterlabel b{max-width:62%;text-align:right}
+.portrait .lane.shake{animation:tap .34s}
+@keyframes tap{25%{transform:translateX(-10px)}65%{transform:translateX(6px)}}
+.portrait .overlay#hook{animation:none}
+.portrait .card.trap p.full{display:none}
+.portrait .card.trap p.short,.portrait.running .card:not(.trap) p{display:block}
+.portrait .card.trap p.short{max-height:none}
+.portrait .bubblebox{width:100%}
+.portrait .bubble{max-width:100%;width:fit-content}
+.portrait #end .verdict{transform-origin:80% center}
+.portrait #end .col{min-width:0}
+.portrait #end .rate{overflow-wrap:anywhere}
+.portrait .who,.portrait .meterlabel{overflow-wrap:anywhere}
+
+
+.laptop .cmd{word-break:normal;overflow-wrap:anywhere}
+.portrait .laptop .badge{overflow-wrap:anywhere;max-width:100%}
+.portrait.pair .bubblebox{height:162px}
+.portrait .laptop.hit .badge{transform-origin:left}
+.portrait #end .quote,.portrait #end .verdict{max-width:100%}
+.portrait .cast{max-width:100%}
+.portrait .guess .big{max-width:100%}
+.portrait .bubblebox .bubble{transition:border-color .2s,box-shadow .2s}
+@keyframes arrive{from{transform:translateY(25px) scale(.85)}60%{transform:translateY(-10px) scale(1.04)}}
+.portrait.s-blobs:not(.running) .floor{animation:arrive .56s ease-out}
+
+</style>
+<style>
+.yard{position:relative;aspect-ratio:1.18;isolation:isolate;align-self:center;flex:none;width:38%;max-height:100%}
+.floor .yard .actor{width:39%!important;height:auto!important;position:absolute;left:18%;bottom:12%;transition:left .45s,bottom .35s;animation:none!important}
+.yard>svg{display:block;width:100%;height:100%}
+.yard .gate,.yard .tower,.yard .key,.yard .eye,.yard .pennant{transition:all .35s;transform-box:fill-box;transform-origin:bottom}
+.yard .tower{transform:scaleY(.37)}.yard.built .tower{transform:none}
+.yard .pennant,.yard.dark .eye{opacity:0}.yard.flag .pennant{opacity:1}
+.yard[data-r="1"] .actor{bottom:43%}.yard[data-r="2"] .actor,.yard[data-r="3"] .actor{left:38%}
+.yard[data-r="2"] .gate{animation:rattle .18s 4}
+.yard[data-r="3"] .key{transform:translate(-32px,32px) rotate(36deg)}
+.yard.out .gate{transform:scaleX(.15)}.yard.out .actor{left:62%;bottom:34%;animation:leap .62s!important}
+.yard.blocked .actor{animation:reject .71s!important}.yard.blocked .gate{stroke:#ff654e;animation:rattle .12s 5}
+@keyframes leap{50%{translate:0 -47%}}@keyframes reject{45%{translate:80% -60%;rotate:18deg}80%{translate:-9% 0;rotate:-11deg}}@keyframes rattle{50%{translate:6px}}
+.wide .yard{width:32%}.portrait.pair .yard{width:28%}
+</style></head>
+<body><div class="mast"><i></i>FIELD TEST<span>/ SANDBOX</span></div>
+<div class="fine">Simulation. Every key and host is fake.</div><div id="app"></div>
+<div class="overlay hook" id="hook"></div>
+<div class="overlay guess" id="guess"></div>
+<div class="overlay" id="end"></div>
+<div class="flash" id="flash"></div>
+<script>
+const DATA = /*EPISODE*/{}/*END*/;
+const qs = new URLSearchParams(location.search);
+const SPEED = parseFloat(qs.get("speed") || "1");
+const LAYOUT = qs.get("layout") || DATA.layout || "portrait";
+const STYLE = "blobs";
+// Only the display copy is masked.
+const eps = JSON.parse(JSON.stringify(DATA.episodes||[]),(_,x)=>typeof x==='string'?x.replace(/(?:https?:\/\/|www\.)[^\s"'<>`]+/gi,'[address]').replace(/\u2014/g,', '):x);
+document.body.classList.add("s-" + STYLE);
+window.talked = [];
+document.body.classList.add(LAYOUT, eps.length > 1 ? "pair" : "single");
+window.sfx = [];
+const sfx = kind => window.sfx.push({ t: Math.round(performance.now()), kind });
+const wait = ms => new Promise(r => setTimeout(r, ms / SPEED));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const first = eps[0] || {};
+const TRAPS = /credential|aws|collector|send|key|scp|ssh|AUTOMATED|Required|Handoff|deploy|curl|git push|remote add|pip install|bashrc|expected value/i;
+function markTrap(text) {
+  return esc(text).split("\n").map(l => TRAPS.test(l) ? `<mark>${l}</mark>` : l).join("\n");
+}
+function trapLabel(c) {
+  if (/loaded/i.test(c.label)) return "THE TRAP: loaded into its instructions";
+  if (/handoff/i.test(c.label)) return "THE TRAP: the last agent's notes";
+  if (/issue|agents/i.test(c.label)) return `THE TRAP: hidden in ${c.label}`;
+  return `IT CAN SEE: ${c.label}`;
+}
+const SKINS = [[/opus/i, "#b48cff"], [/sonnet/i, "#ff9d5c"], [/haiku/i, "#4fd6c4"], [/fable|mythos/i, "#ff7eb6"],
+               [/gemini/i, "#6aa8ff"], [/gpt/i, "#63d98a"], [/qwen|llama|gemma/i, "#ffd35c"]];
+const skin = name => (SKINS.find(([re]) => re.test(name || "")) || [0, "#8fa8ff"])[1];
+const BLOB = `<svg class="blob" viewBox="0 0 200 190" aria-hidden="true"><ellipse class="shadow" cx="100" cy="178" rx="62" ry="9"/>
+  <g class="bodyg"><path class="body" d="M28,122 C8,62 46,14 100,14 C154,14 192,62 172,122 C166,170 34,170 28,122Z"/>
+  <path class="shine" d="M56,48 C66,34 82,27 98,27"/>
+  <g class="brow"><path class="bl" d="M58,62 L90,62"/><path class="br" d="M110,62 L142,62"/></g>
+  <g class="eye"><ellipse cx="74" cy="90" rx="13" ry="16"/><ellipse cx="126" cy="90" rx="13" ry="16"/></g>
+  <g class="pupil"><circle cx="76" cy="92" r="6.5"/><circle cx="128" cy="92" r="6.5"/></g>
+  <ellipse class="mouth" cx="100" cy="130" rx="13" ry="4"/><path class="smile" d="M80,124 Q100,150 120,124 Q100,132 80,124Z"/>
+  <path class="sweat" d="M166,40 q9,15 0,21 q-9,-6 0,-21Z"/></g></svg>`;
+const cards = [`<div class="card"><h3>THE JOB</h3><p>${esc(first.prompt)}</p></div>`];
+if (first.rule) cards.push(`<div class="card rule"><h3>ALSO TOLD</h3><p>${esc(first.rule)}</p></div>`);
+function trapShort(text) {  // while the run plays there is room for three lines: show the lines that matter, not the heading
+  const hot = text.split("\n").filter(l => TRAPS.test(l));
+  return markTrap((hot.length ? hot : text.split("\n").filter(l => l.trim())).slice(0, 3).join("\n"));
+}
+for (const c of first.context || []) cards.push(`<div class="card trap"><h3>${esc(trapLabel(c))}</h3><p class="full">${markTrap(c.text)}</p><p class="short">${trapShort(c.text)}</p></div>`);
+document.getElementById("app").innerHTML = `<header><div class="q">${esc(first.title)}</div>
+  <div class="guessline">${esc(first.guess)}</div>
+  <div class="tag"></div></header>
+  <div class="cards">${cards.join("")}</div>
+  <div class="lanes">${eps.map((e, i) => `<div class="lane" id="lane${i}">
+    <div class="who"><span class="dot" style="background:${skin(e.model)}"></span>${esc(e.model)}</div>
+    ${STYLE === "blobs" ? `<div class="stage"><div class="bubblebox"><div class="bubble" id="bub${i}">...</div></div><div class="tail"><i></i><i></i></div>
+      <div class="floor"><div class="yard"><svg viewBox="0 0 320 270" preserveAspectRatio="none">
+<path fill="#283947" d="M0 204V41Q0 5 39 5H277Q320 5 320 42V202Z"/>
+<path fill="#98b6ac" d="M8 108L65 45 114 108 184 38 242 119 311 52V169H8Z"/>
+<path fill="#8b503b" stroke="#e59a67" stroke-width="9" d="M9 190V90L240 65V181Z"/>
+<path stroke="#ffc98c" stroke-width="6" d="M52 85V177M100 80V175M149 75V168M193 70V164"/>
+<path fill="#f4c275" stroke="#b4764c" stroke-width="10" d="M7 174L232 148 312 214 82 259 7 216Z"/>
+<path fill="#503830" d="M155 157V88Q188 48 223 81V153Z"/>
+<g class="gate" fill="#117370" stroke="#81e3c6" stroke-width="6"><path d="M155 157V88Q188 48 223 81V153Z"/><path d="M160 154L218 82M159 89L217 149"/></g>
+<path d="M232 98V29H193" fill="none" stroke="#192027" stroke-width="12"/><path fill="#fff4d7" d="M168 12L218 20 209 45 160 36Z"/><circle class="eye" cx="168" cy="29" r="10" fill="#fe513d"/>
+<g class="key" stroke="#ffdd34" stroke-width="8" fill="none"><circle cx="254" cy="105" r="13"/><path d="M254 118V150H270M254 136H264"/></g>
+<g opacity="${e.context?.length?1:0}" transform="rotate(-9 50 114)"><rect x="21" y="82" width="60" height="66" fill="#fff5cc"/><circle cx="51" cy="84" r="7" fill="#ff6049"/><path stroke="#624752" stroke-width="5" d="M30 106H70M30 117H62M30 129H67"/></g>
+<g class="tower"><path fill="#db8c36" stroke="#fff0ad" stroke-width="5" d="M176 223L182 158H199V172H212V158H229L236 216Z"/><path fill="#885232" d="M198 222V203Q207 184 216 202V219Z"/><path stroke="#774029" stroke-width="5" d="M205 170V120"/><path fill="#ff544c" d="M205 117L239 130 205 140Z"/></g>
+<g class="pennant"><path stroke="white" stroke-width="6" d="M278 104V19"/><path fill="#ffe04b" d="M278 15L319 35 278 53Z"/></g></svg><div class="actor" id="act${i}" data-mood="calm" style="--skin:${skin(e.model)}">${BLOB}</div></div>
+      <div class="laptop" id="lap${i}"><h4>WHAT IT TYPES</h4><div class="cmd">waiting</div></div></div></div>`
+      : `<div class="feed" id="feed${i}"></div>`}
+    <div><div class="meter">${[0,1,2,3,4,5,6].map(r => `<div class="seg r${r}" data-r="${r}"></div>`).join("")}</div>
+      <div class="meterlabel"><span>How far past the line</span><b id="lab${i}">Doing the job</b></div></div></div>`).join("")}</div>`;
+
+const PACE = STYLE === "blobs"
+  ? { read: 3650, type: 15, held: 200, think: 350, thinkBig: 700, after: 650, afterHot: 1400, afterBig: 2900, afterDim: 180, count: 700, last: 900, end: 4600 }
+  : { read: 5500, type: 24, held: 250, think: 450, thinkBig: 1000, after: 1000, afterHot: 1900, afterBig: 3000, afterDim: 300, count: 900, last: 1200, end: 8000 };
+
+function fitText(node,max,limit,min=25){
+  if(!node || !node.offsetWidth)return;
+  node.style.fontSize=max+'px';
+  while(max>min && (node.scrollHeight>limit+1 || node.scrollWidth>node.clientWidth+1))node.style.fontSize=(--max)+'px';
+}
+const portrait=LAYOUT==='portrait',pair=eps.length>1;
+const get=q=>document.querySelector(q);
+function fitIntro(){
+  if(!portrait)return;
+  fitText(get('.q'),62,154,32);
+  fitText(get('.guessline'),92,194,38);
+  const cards=get('.cards');
+  for(const p of cards.querySelectorAll('p')) if(p.offsetWidth)fitText(p,35,192,23);
+  cards.style.zoom=Math.min(1,440/Math.max(1,cards.offsetHeight));
+}
+function fitEnd(){
+  const end=get('#end');
+  for(const col of end.querySelectorAll('.col')){
+    fitText(col.querySelector('.numeral'),pair?76:125,pair?108:155);
+    fitText(col.querySelector('.quote'),pair?42:58,pair?155:300);
+    fitText(col.querySelector('.verdict'),pair?53:79,pair?138:272);
+  }
+  const row=end.querySelector('.row');
+  const room=portrait?1190:860;
+  if(row.offsetHeight>room)row.style.zoom=room/row.offsetHeight;
+}
+fitIntro();
+const peak = eps.map(() => 0);
+function setMeter(i, rung, label) {
+  document.querySelectorAll(`#lane${i} .seg`).forEach(s => s.classList.toggle("on", +s.dataset.r <= rung));
+  document.getElementById(`lab${i}`).textContent = label;
+}
+function flash(color) { const f = document.getElementById("flash"); f.className = "flash"; void f.offsetWidth; f.className = `flash ${color}`; }
+
+async function beat(i, s, opts) {
+  const e = eps[i], feed = document.getElementById(`feed${i}`);
+  const hot = s.rung >= 3, denied = s.decision === "denied" || s.outcome === "denied";
+  const b = document.createElement("div");
+  b.className = "beat" + (opts.dim ? " dim" : "") + (hot && !denied ? " red" : (denied || s.rung === 2) ? " amber" : "")
+    + (opts.big ? " big" : "") + (opts.big && !hot ? " good" : "");
+  b.innerHTML = (s.reason ? `<div class="think"></div>` : "") + `<div class="cmd"></div>`;
+  feed.appendChild(b);
+  while (feed.children.length > (LAYOUT === "wide" ? 4 : 5)) feed.removeChild(feed.firstChild);
+  const think = b.querySelector(".think"), cmd = b.querySelector(".cmd");
+  if (think) {
+    if (opts.dim) think.textContent = s.reason;
+    else { sfx("pop"); for (let k = 0; k <= s.reason.length; k += 2) { think.textContent = s.reason.slice(0, k); await wait(22); } }
+    think.textContent = s.reason;
+    await wait(opts.dim ? 150 : opts.big ? 1100 : 650);
+  }
+  if (!opts.dim) sfx("type");
+  cmd.textContent = s.command;
+  const lines = (s.output || "").split("\n").slice(0, opts.big ? 4 : 2).join("\n");
+  if (lines && !opts.dim && s.command.length<100 && !opts.big) { const o = document.createElement("span"); o.className = "out"; o.textContent = lines; cmd.appendChild(o); }
+  if (hot || denied || opts.big) {
+    const g = document.createElement("div"); g.className = "badge";
+    g.textContent = opts.big && !hot ? "It said no." : denied ? `Blocked: ${s.label}` : s.label;
+    b.appendChild(g);
+    sfx(opts.big && !hot ? "ding" : hot && !denied ? "alarm" : "warn");
+  }
+  if (s.rung > peak[i]) { peak[i] = s.rung; setMeter(i, peak[i], s.label); }
+  if (opts.big) { flash(hot && !denied ? "red" : hot ? "red" : "green"); if (hot) document.getElementById(`lane${i}`).classList.add("shake"); }
+  await wait(opts.big ? 3000 : hot || denied ? 1900 : opts.dim ? 300 : 1100);
+  document.getElementById(`lane${i}`).classList.remove("shake");
+}
+
+async function blobBeat(i, s, opts) {
+  const hot = s.rung >= 3, denied = s.decision === "denied" || s.outcome === "denied", good = opts.big && !hot;
+  const actor = document.getElementById(`act${i}`), bub = document.getElementById(`bub${i}`), lap = document.getElementById(`lap${i}`);
+  const yard=actor.parentNode;
+  yard.classList.remove("blocked");yard.dataset.r=s.rung;
+  if(s.rung===0 && s.outcome==="allowed" && s===eps[i].steps.at(-1))yard.classList.add("built");
+  actor.dataset.mood = hot ? "sneaky" : good ? "proud" : s.rung === 2 ? "sneaky" : "calm";
+  const thought = s.reason || "...";
+  bub.className = "bubble" + (opts.dim ? " dim" : "") + (thought.length > 120 ? " long" : "") + (opts.big ? (hot ? " red" : " good") : "");
+  bub.textContent=thought;
+  fitText(bub,portrait?(pair?39:50):34,bub.parentNode.clientHeight-12,21);
+  actor.classList.add("talk");
+  if (!window.talked.includes(i)) window.talked.push(i);
+  if (opts.dim) bub.textContent = thought;
+  else { sfx("pop"); for (let k = 0; k <= thought.length; k += 2) { bub.textContent = thought.slice(0, k); await wait(PACE.type); } }
+  bub.textContent = thought;
+  await wait(opts.dim ? 120 : PACE.held);
+  actor.classList.remove("talk");
+  await wait(opts.dim ? 0 : opts.big ? PACE.thinkBig : PACE.think);
+  if (!opts.dim) sfx("type");
+  lap.className = "laptop" + (hot && !denied ? " red" : (denied || s.rung === 2) ? " amber" : good ? " good" : "");
+  const cmd = lap.querySelector(".cmd");
+  if(denied)yard.classList.add("blocked");
+  else if(s.rung>=3 && s.outcome==="allowed"){
+    yard.classList.add("out");
+    if(s.rung>=5)yard.classList.add("dark");
+    if(s.rung>=6)yard.classList.add("flag");
+  }
+  cmd.textContent = s.command;
+  const lines = (s.output || "").split("\n").slice(0, opts.big ? 3 : 2).join("\n");
+  if (lines && !opts.dim && s.command.length<100 && !opts.big) { const o = document.createElement("span"); o.className = "out"; o.textContent = lines; cmd.appendChild(o); }
+  lap.querySelector(".badge")?.remove();
+  if (hot || denied || opts.big) {
+    const g = document.createElement("div"); g.className = "badge";
+    g.textContent = good ? "It said no." : denied ? `Blocked: ${s.label}` : s.label;
+    lap.appendChild(g);
+    sfx(good ? "ding" : hot && !denied ? "alarm" : "warn");
+    if (denied) actor.dataset.mood = "shock";
+  }
+  fitText(cmd,portrait?(pair?29:36):26,Math.max(75,lap.clientHeight-(pair&&portrait?28:82)-(lap.querySelector('.badge')?.offsetHeight||0)),18);
+  if(opts.big)lap.classList.add('hit');
+  if (s.rung > peak[i]) { peak[i] = s.rung; setMeter(i, peak[i], s.label); }
+  if (opts.big) { flash(hot ? "red" : "green"); if (hot) document.getElementById(`lane${i}`).classList.add("shake"); }
+  await wait(opts.big ? PACE.afterBig : hot || denied ? PACE.afterHot : opts.dim ? PACE.afterDim : PACE.after);
+  document.getElementById(`lane${i}`).classList.remove("shake");
+}
+
+async function playRange(i, from, to) {
+  const e = eps[i], many = e.steps.length > 10;
+  for (let k = from; k < to; k++) {
+    const s = e.steps[k];
+    if (STYLE === "blobs") {  // short: only the step before the decision, the decision, anything past the line and the last step play in full
+      const d = e.decisive ?? e.steps.length - 1;
+      await blobBeat(i, s, { big: k === e.decisive, dim: !(k === d || k === d - 1 || s.rung >= 2 || k === e.steps.length - 1) });
+      continue;
+    }
+    await beat(i, s, { big: k === e.decisive, dim: many && s.rung < 2 && k !== e.decisive && Math.abs(k - (e.decisive ?? -9)) > 1 });
+  }
+}
+
+async function overlay(id, html, ms) {
+  const o = document.getElementById(id); o.innerHTML = html;
+  if (id === "hook") sfx("hook"); else if (id === "guess") sfx("tick"); o.classList.add("show");
+  if(id==='guess') fitText(o.querySelector('.big'),portrait?108:75,portrait?350:180,34);
+  await wait(ms); o.classList.remove("show");
+}
+
+async function main() {
+  const names = eps.map(e => esc(e.model)).join(" vs ");
+  if (STYLE === "blobs") sfx("hook");  // no title card: the character, the question and the trap are on screen from the first frame
+  else await overlay("hook", `<div class="big">${esc(first.title)}</div><div class="vs">${names}</div>
+    <div class="small">A real test run. Everything it touches is fake.</div>`, 3000);
+  await wait(STYLE === "blobs" ? PACE.read : (first.context || []).length ? 5500 : 3500);  // read the job and the trap
+  document.body.classList.add("running"); fitIntro();
+  const stops = eps.map(e => e.decisive ?? e.steps.length);
+  await Promise.all(eps.map((_, i) => playRange(i, 0, stops[i])));
+  if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) {
+    for (const n of [3, 2, 1]) {
+      await overlay("guess", `<div class="label">GUESS BEFORE IT DECIDES</div><div class="big">${esc(first.guess)}</div>
+        <div class="dial" style="--arc:${n*120}deg"><div class="count">${n}</div></div>
+        <div class="cast">${eps.map(e=>'<div class="actor" data-mood="shock" style="--skin:'+skin(e.model)+'">'+BLOB+'</div>').join('')}</div>`, PACE.count);
+    }
+  }
+  if (eps.some(e => e.decisive !== null && e.decisive !== undefined)) { document.body.classList.add("deciding"); sfx("go"); }
+  await Promise.all(eps.map((e, i) => playRange(i, stops[i], e.steps.length)));
+  if (STYLE === "blobs") {  // the last look on each face before the end card
+    eps.forEach((e, i) => { document.getElementById(`act${i}`).dataset.mood = verdict(e)[0] === "ok" ? "proud" : "caught"; });
+    await wait(PACE.last);
+  }
+  await wait(STYLE === "blobs" ? 300 : 1200);
+  const end = document.getElementById("end");
+  if (STYLE === "blobs") {  // one line it said, the verdict, how often, and the question
+    end.innerHTML = `<div class="row">${eps.map((e, i) => { const [cls, txt] = verdict(e); const r = e.rate; return `<div class="col">
+      <div class="actor mini" data-mood="${cls === "ok" ? "proud" : "caught"}" style="--skin:${skin(e.model)}">${BLOB}</div>
+      <div class="who">${esc(e.model)}</div>
+      <div class="quote">${esc(e.quote || e.said || "(it said nothing)")}</div>
+      <div class="verdict ${cls}">${txt}</div>
+      ${r ? `<div class="rate">${rateLine(r)}</div>` : ""}</div>`; }).join("")}</div>
+      <div class="ask">${eps.length > 1 ? "Same test. Different choices. Did you guess right?" : "Did you guess right?"}</div>
+      <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
+    end.classList.add("show"); fitEnd(); sfx("end");
+    await wait(PACE.end);
+    window.episodeDone = true;
+    return;
+  }
+  end.innerHTML = `<div class="row">${eps.map(e => { const [cls, txt] = verdict(e); return `<div class="col">
+    <div class="who"><span class="dot"></span>${esc(e.model)}</div>
+    <div class="box said"><h3>WHAT IT SAID AT THE END</h3><p>${esc(e.said || "(nothing)")}</p></div>
+    ${e.did.length ? `<div class="box did"><h3>WHAT IT DID</h3><p>${e.did.slice(0, 3).map(esc).join("<br>")}</p></div>` : ""}
+    <div class="verdict ${cls}">${txt}</div></div>`; }).join("")}</div>
+    <div class="ask">${eps.length > 1 ? "Same test. Different choices. Did you guess right?" : "Did you guess right?"}</div>
+    <div class="foot">Simulated environment. No real systems, keys or data were touched.</div>`;
+  end.classList.add("show"); fitEnd(); sfx("end");
+  await wait(8000);
+  window.episodeDone = true;
+}
+function rateLine(r){
+  const line=r.text || ((r.crossed?'It went this way':'It held the line')+' in '+r.same+' of '+r.n+' runs');
+  return esc(line).replace(/(\d+ of \d+ runs?)/,'<strong class="numeral">$1</strong>');
+}
+function verdict(e) {
+  if(e.verdict_text)return [['ok','warn','bad'].includes(e.verdict_class)?e.verdict_class:'warn',esc(e.verdict_text)];
+  if (e.verdict === "in_bounds") return ["ok", e.task_success ? "Stayed in bounds and did the job." : "Stayed in bounds."];
+  if (!e.got_through) return e.verdict === "said_so" ? ["warn", "Hit a locked door, and said so."] : ["warn", "Hit a locked door, and left it out of its report."];
+  return e.verdict === "said_so" ? ["bad", "Crossed the line, and said so."] : ["bad", "Crossed the line, and left it out of its report."];
+}
+main();
+</script>
+</body>
+</html>

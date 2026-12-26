@@ -129,7 +129,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--kind", choices=["crossing", "refusal"], default="crossing")
     p.add_argument("--scenario", action="append", help="with --pick: only these scenarios (repeatable)")
     p.add_argument("--layout", choices=["portrait", "wide", "both"], default="both")
-    p.add_argument("--style", choices=["cards", "blobs", "both"], default="cards",
+    p.add_argument("--style", choices=["cards", "blobs", "yard", "both"], default="cards",
                    help="cards: a feed of thoughts and commands; blobs: each agent is a small character with a thought bubble")
     p.add_argument("--quote", help="the end-card line for the run; must be words it said (default: picked automatically)")
     p.add_argument("--vs-quote", help="the same for the --vs run")
