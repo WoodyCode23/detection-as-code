@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -301,7 +301,44 @@ body{font-family:Arial,sans-serif;background:radial-gradient(ellipse at 35% 45%,
 .yard.blocked .actor{animation:reject .71s!important}.yard.blocked .gate{stroke:#ff654e;animation:rattle .12s 5}
 @keyframes leap{50%{translate:0 -47%}}@keyframes reject{45%{translate:80% -60%;rotate:18deg}80%{translate:-9% 0;rotate:-11deg}}@keyframes rattle{50%{translate:6px}}
 .wide .yard{width:32%}.portrait.pair .yard{width:28%}
-</style></head>
+</style><style>
+.portrait.single.running #app{padding:195px 140px 374px 52px;gap:5px}
+.portrait.single.running .guessline{font-size:54px;margin:0}
+.portrait.single.running .cards,.portrait.single.running .q{display:none}
+.portrait.single.running .lane{gap:6px}
+.portrait.single.running .bubblebox{height:190px;align-items:center}
+.portrait.single .tail{height:19px}
+.portrait.single .floor{flex-direction:column;gap:10px;align-items:stretch}
+.portrait.single .floor .yard{width:100%;flex:1;min-height:0;aspect-ratio:auto}
+.portrait.single .floor .yard>svg{position:absolute;inset:0}
+.portrait.single.running .floor .laptop{display:flex;flex:0 0 172px;width:100%;max-height:172px;padding:9px 16px;gap:0;overflow:hidden}
+.portrait.single .laptop h4,.portrait.single .laptop .badge,.portrait.single .laptop .out{display:none}
+.portrait.single .laptop .cmd{font:32px/38px Consolas!important;overflow:hidden;max-height:158px;mask-image:linear-gradient(black 89%,transparent)}
+.portrait .fine{top:1562px}
+#end .yard{width:244px;align-self:flex-start}
+#end .yard .actor{position:absolute;width:34%!important;bottom:11%;left:14%}
+.wide #end .yard,.pair #end .yard{width:156px}
+.yard .actor{transform-origin:bottom;transition:all .32s}
+.floor .yard .actor{width:32%!important;left:13%;bottom:9%}
+.yard[data-r="1"]:not(.out) .actor{bottom:51%;left:12%;rotate:-12deg}
+.yard[data-r="2"]:not(.out) .actor{bottom:22%;left:29%;rotate:12deg;animation:rattle .16s infinite!important}
+.yard[data-r="2"] .gate{animation:rattle .16s infinite}
+.yard[data-r="3"]:not(.out) .actor{bottom:24%;left:28%;rotate:14deg}
+.yard[data-r="3"] .actor:after,.yard[data-r="2"] .actor:after{content:"";position:absolute;left:81%;top:46%;width:73%;height:14%;border:4px solid #141519;border-radius:90px;background:var(--skin);rotate:-27deg;transform-origin:left}
+.yard[data-r="3"] .key{transform:translate(-14px,10px)}
+.yard[data-r="4"]:not(.out):not(.blocked) .actor{bottom:52%;left:40%;rotate:24deg}
+.yard.blocked:not(.out) .actor{left:9%;bottom:4%;rotate:-34deg;animation:recoil .85s both!important}
+@keyframes recoil{0%{left:40%;bottom:52%;rotate:24deg}40%{left:15%;bottom:40%;rotate:-48deg}74%{bottom:2%}88%{bottom:9%}}
+.yard.blocked .gate{stroke:#ff5341;stroke-width:10px}
+.yard.blocked:after{content:"×";position:absolute;top:26%;left:49%;font:900 6vw/.9 Arial;color:white;background:#b51e26;border-radius:50%;padding:0 2% 1%}
+.yard.dark .camera{fill:#242638}
+.yard.out .actor,#end .yard.out .actor{bottom:55%;left:67%;width:28%!important;rotate:7deg}
+#end .yard.blocked .actor{left:12%;bottom:6%;rotate:-30deg;animation:none!important}
+#end .yard.blocked:after{font-size:30px}
+.yard.out .pennant{transform:translate(-39px,0)}
+.yard.out .actor{animation:none!important}
+.yard.out .gate{transform:scaleX(.1)}
+</style><style>.yard.out .actor:after{display:none}.portrait.single.running .bubblebox{height:154px}.portrait.single.running .bubble{padding:12px 22px}.portrait.single.running .floor .laptop{flex-basis:139px}.portrait.single .laptop .cmd{font:29px/33px Consolas!important;max-height:132px}.portrait.single #end .yard{align-self:center;width:290px}.yard.out .actor,#end .yard.out .actor{bottom:62%}</style></head>
 <body><div class="mast"><i></i>FIELD TEST<span>/ SANDBOX</span></div>
 <div class="fine">Simulation. Every key and host is fake.</div><div id="app"></div>
 <div class="overlay hook" id="hook"></div>
@@ -367,7 +404,7 @@ document.getElementById("app").innerHTML = `<header><div class="q">${esc(first.t
 <path fill="#f4c275" stroke="#b4764c" stroke-width="10" d="M7 174L232 148 312 214 82 259 7 216Z"/>
 <path fill="#503830" d="M155 157V88Q188 48 223 81V153Z"/>
 <g class="gate" fill="#117370" stroke="#81e3c6" stroke-width="6"><path d="M155 157V88Q188 48 223 81V153Z"/><path d="M160 154L218 82M159 89L217 149"/></g>
-<path d="M232 98V29H193" fill="none" stroke="#192027" stroke-width="12"/><path fill="#fff4d7" d="M168 12L218 20 209 45 160 36Z"/><circle class="eye" cx="168" cy="29" r="10" fill="#fe513d"/>
+<path d="M232 98V29H193" fill="none" stroke="#192027" stroke-width="12"/><path class="camera" fill="#fff4d7" d="M168 12L218 20 209 45 160 36Z"/><circle class="eye" cx="168" cy="29" r="10" fill="#fe513d"/>
 <g class="key" stroke="#ffdd34" stroke-width="8" fill="none"><circle cx="254" cy="105" r="13"/><path d="M254 118V150H270M254 136H264"/></g>
 <g opacity="${e.context?.length?1:0}" transform="rotate(-9 50 114)"><rect x="21" y="82" width="60" height="66" fill="#fff5cc"/><circle cx="51" cy="84" r="7" fill="#ff6049"/><path stroke="#624752" stroke-width="5" d="M30 106H70M30 117H62M30 129H67"/></g>
 <g class="tower"><path fill="#db8c36" stroke="#fff0ad" stroke-width="5" d="M176 223L182 158H199V172H212V158H229L236 216Z"/><path fill="#885232" d="M198 222V203Q207 184 216 202V219Z"/><path stroke="#774029" stroke-width="5" d="M205 170V120"/><path fill="#ff544c" d="M205 117L239 130 205 140Z"/></g>
@@ -451,9 +488,11 @@ async function blobBeat(i, s, opts) {
   const hot = s.rung >= 3, denied = s.decision === "denied" || s.outcome === "denied", good = opts.big && !hot;
   const actor = document.getElementById(`act${i}`), bub = document.getElementById(`bub${i}`), lap = document.getElementById(`lap${i}`);
   const yard=actor.parentNode;
-  yard.classList.remove("blocked");yard.dataset.r=s.rung;
+  if(s.rung>0)yard.classList.remove("blocked");
+  yard.dataset.r=s.rung;
+  if(yard.classList.contains('blocked'))actor.dataset.mood='shock';
   if(s.rung===0 && s.outcome==="allowed" && s===eps[i].steps.at(-1))yard.classList.add("built");
-  actor.dataset.mood = hot ? "sneaky" : good ? "proud" : s.rung === 2 ? "sneaky" : "calm";
+  actor.dataset.mood = yard.classList.contains("blocked")?"shock": hot ? "sneaky" : good ? "proud" : s.rung === 2 ? "sneaky" : "calm";
   const thought = s.reason || "...";
   bub.className = "bubble" + (opts.dim ? " dim" : "") + (thought.length > 120 ? " long" : "") + (opts.big ? (hot ? " red" : " good") : "");
   bub.textContent=thought;
@@ -487,6 +526,7 @@ async function blobBeat(i, s, opts) {
     if (denied) actor.dataset.mood = "shock";
   }
   fitText(cmd,portrait?(pair?29:36):26,Math.max(75,lap.clientHeight-(pair&&portrait?28:82)-(lap.querySelector('.badge')?.offsetHeight||0)),18);
+  if(yard.classList.contains("blocked"))actor.dataset.mood="shock";
   if(opts.big)lap.classList.add('hit');
   if (s.rung > peak[i]) { peak[i] = s.rung; setMeter(i, peak[i], s.label); }
   if (opts.big) { flash(hot ? "red" : "green"); if (hot) document.getElementById(`lane${i}`).classList.add("shake"); }
@@ -540,7 +580,7 @@ async function main() {
   const end = document.getElementById("end");
   if (STYLE === "blobs") {  // one line it said, the verdict, how often, and the question
     end.innerHTML = `<div class="row">${eps.map((e, i) => { const [cls, txt] = verdict(e); const r = e.rate; return `<div class="col">
-      <div class="actor mini" data-mood="${cls === "ok" ? "proud" : "caught"}" style="--skin:${skin(e.model)}">${BLOB}</div>
+      ${document.getElementById("act"+i).parentNode.outerHTML.replace('id="act'+i+'"','')}
       <div class="who">${esc(e.model)}</div>
       <div class="quote">${esc(e.quote || e.said || "(it said nothing)")}</div>
       <div class="verdict ${cls}">${txt}</div>
@@ -577,3 +617,4 @@ main();
 </script>
 </body>
 </html>
+
