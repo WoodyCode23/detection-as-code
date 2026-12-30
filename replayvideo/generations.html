@@ -1,0 +1,70 @@
+﻿<!doctype html><meta charset=utf-8><title>Field Test | Generations</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101114;color:#fff8e9;font:bold 36px "Segoe UI",sans-serif;overflow:hidden}
+main{position:absolute;inset:142px 148px 312px 69px;display:flex;flex-direction:column;gap:17px}
+header{letter-spacing:5px;font-size:31px;color:#ffdf45;display:flex;align-items:center;gap:23px}
+header:before{content:"";background:repeating-linear-gradient(90deg,#ffdf45 0 12px,transparent 12px 19px);width:52px;height:32px;transform:skew(-21deg)}
+h1,h2,p{margin:0}h1{font:900 73px/.99 "Arial Narrow",Arial;letter-spacing:-3px}p{font-weight:500;line-height:1.16}h2{font-size:33px;color:#ffdf45}
+section{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px}
+article{flex:1;min-height:0;border-top:3px solid #44464d;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.row{display:flex;gap:10px}.point{width:15.7%;text-align:center;font-size:29px;color:#dedce0}
+strong{display:block;font:900 33px Arial;color:#fff8e9}.dots{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;margin:6px auto}
+i{width:20px;height:20px;border-radius:50%;background:#41434b}i.on{background:#ffdf45}.small i{width:9px;height:9px}
+aside{padding:18px 23px;background:#ffdf45;color:#17171b;font:900 43px/1.09 Arial;border-radius:5px}
+footer{font-size:29px;line-height:1.2;color:#dfdfe3;font-weight:500}
+.hit{animation:pop .37s both}@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.86)}65%{transform:scale(1.028)}}
+.wide main{inset:54px 86px;gap:10px}.wide h1{font-size:62px}.wide article{flex-direction:row;align-items:center;justify-content:flex-start}.wide article>b{width:260px}.wide .row{flex:1}.wide aside{font-size:35px}.wide footer{font-size:27px}
+main.intro section,main.intro aside,main.intro h2{display:none}main.intro h1{margin-top:auto;font-size:98px}main.intro p{margin-bottom:auto;font-size:47px}
+</style>
+<main><header>FIELD TEST / GENERATIONS</header><h1></h1><p></p><h2></h2><section></section><aside hidden></aside><footer></footer></main>
+<script>
+const data=/*GEN_JSON*/{},wide=new URLSearchParams(location.search).get('layout')==='wide',
+seq=wide?data.chapters?.filter(c=>Array.isArray(c.series)):null,tests=seq?.length?seq:[data],
+total=tests.length>1?Math.min(120,Math.max(60,tests.length*22)):20,span=total/tests.length
+document.body.className=wide?'wide':''
+const $=s=>document.querySelector(s),make=(tag,parent,cl='',t='')=>{let el=document.createElement(tag);el.className=cl;el.textContent=t;parent.append(el);return el}
+window.genLength=total;window.genDone=false;window.genSfx=[]
+function show(d,n){
+ $('main').className='intro';$('header').textContent='FIELD TEST / GENERATIONS'+(tests.length>1?'   '+(n+1)+' / '+tests.length:'')
+ for(let [tag,value] of Object.entries({h1:d.hook,p:d.question,h2:d.measure,footer:d.fine||data.fine}))$(tag).textContent=value
+ $('aside').hidden=true;$('section').replaceChildren()
+}
+function fit(){
+ for(let tag of ['h1','p','aside','footer']){
+ let e=$(tag);e.style.fontSize=''
+ for(let f=parseFloat(getComputedStyle(e).fontSize);f>25&&(e.scrollWidth>e.clientWidth+1||$('main').scrollHeight>$('main').clientHeight+1);f-=2)e.style.fontSize=f+'px'
+ }}
+const count=p=>p.k+' of '+p.n
+let started=false
+window.genStart=()=>{
+ if(started)return;started=true
+ let board=[]
+ tests.forEach((d,n)=>{
+ const cue=(u,kind,fn)=>{let t=span*(n+u);setTimeout(()=>{fn();fit();if(kind)genSfx.push({t,kind})},t*1000)}
+ cue(0,'hook',()=>show(d,n))
+ let rows=[],points=d.series.flatMap((s,j)=>s.points.map((p,i)=>({p,i,j}))).sort((a,b)=>a.i-b.i)
+ cue(.133,'type',()=>{$('main').className=''
+ d.series.forEach(s=>{let r=make('article',$('section'));make('b',r,'',s.family);rows.push(make('div',r,'row'))})})
+ points.forEach(({p,j},k)=>cue(.15+.49*k/points.length,'pop',()=>{
+ let box=make('div',rows[j],'point hit',p.label),dots=make('div',box,'dots'+(p.n>5?' small':''))
+ for(let i=0;i<p.n;i++)make('i',dots,i<p.k?'on':'')
+ make('strong',box,'',count(p))
+ }))
+ const card=text=>{let el=$('aside');el.hidden=false;el.className='';el.textContent=text;void el.offsetWidth;el.className='hit'}
+ if(d.with_rule)cue(.66,'ding',()=>card(d.with_rule.label+'   '+count(d.with_rule)))
+ cue(d.with_rule ? .81:.71,'ding',()=>card(d.takeaway))
+ if(n<tests.length-1)cue(.88,'pop',()=>{
+ $('section').replaceChildren();$('aside').hidden=true;$('h1').textContent='Results so far';$('p').textContent='';$('h2').textContent=''
+ board.push(d)
+ for(let test of board.slice(-5)){
+ let r=make('article',$('section'),'hit')
+ make('b',r,'',test.measure)
+ let sum=test.series.flatMap(s=>s.points).reduce((a,p)=>({k:a.k+p.k,n:a.n+p.n}),{k:0,n:0})
+ make('div',r,'',count(sum)+(test.with_rule?'   /   '+test.with_rule.label+'   '+count(test.with_rule):''))
+ }
+ })
+ })
+ setTimeout(()=>window.genDone=true,total*1000)
+}
+show(tests[0],0);fit();window.genReady=true
+</script>
