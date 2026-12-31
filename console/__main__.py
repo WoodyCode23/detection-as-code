@@ -34,7 +34,7 @@ def main(argv=None) -> int:
     origins = list(dict.fromkeys([*cfg.trusted_origins, *args.trusted_origin]))
     require = args.require_tailscale_user or cfg.require_tailscale_user
     try:
-        policy = Policy(port=args.port, bind=args.host, trusted_origins=tuple(origins), require_user=require)
+        policy = Policy(port=args.port, bind=args.host, trusted_origins=tuple(origins), require_user=require, frame_origins=tuple(cfg.frame_origins))
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -52,6 +52,7 @@ def main(argv=None) -> int:
         start_demo_driver(ctx)  # pretend machines that claim and step through demo jobs, so the Monitor moves
     else:
         ctx = real_context(args.emulator_url or cfg.emulator_url)
+        ctx.office_dirs = [Path(d) for d in cfg.office_dirs]
     srv = make_server(ctx, policy, args.host)
     print(f"DAC Console{' (demo)' if args.demo else ''}: http://127.0.0.1:{args.port}/   (Ctrl+C to stop)")
     if origins:

@@ -865,6 +865,11 @@ def deploy_tick(ctx: Context, req: Req) -> dict:
     return {"ok": True}
 
 
+def office_get(ctx: Context, req: Req) -> dict:
+    from . import office
+    return office.get(ctx)
+
+
 # ============================================================================== routing table
 GET = [
     (r"^/api/overview$", overview),
@@ -895,6 +900,7 @@ GET = [
     (r"^/api/overnight/apps$", overnight_apps_get),
     (r"^/api/models$", models_get),
     (r"^/api/monitor$", monitor_get),
+    (r"^/api/office$", office_get),
     (r"^/api/deploy$", deploy_get),
     (r"^/api/jobs/([0-9a-f]{12})$", get_job),
 ]

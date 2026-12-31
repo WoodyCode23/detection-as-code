@@ -26,6 +26,8 @@ class Settings:
     emulator_url: str = DEFAULT_EMULATOR
     trusted_origins: list[str] = field(default_factory=list)
     require_tailscale_user: str | None = None
+    frame_origins: list[str] = field(default_factory=list)  # pages allowed to show the console in a frame; default none
+    office_dirs: list[str] = field(default_factory=list)    # extra sandbox output folders for GET /api/office
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -37,6 +39,8 @@ def load_settings(path: Path | None = None) -> Settings:
         emulator_url=str(doc.get("emulator_url") or DEFAULT_EMULATOR),
         trusted_origins=[str(o) for o in doc.get("trusted_origins") or []],
         require_tailscale_user=doc.get("require_tailscale_user") or None,
+        frame_origins=[str(o) for o in doc.get("frame_origins") or []],
+        office_dirs=[str(o) for o in doc.get("office_dirs") or []],
     )
 
 
@@ -62,6 +66,7 @@ class Context:
     sysstats: object = None
     local_workers: tuple | None = None
     models_dir: str | None = None
+    office_dirs: list = field(default_factory=list)  # extra sandbox output folders read by GET /api/office
     cache: dict = field(default_factory=dict)
     cache_lock: threading.Lock = field(default_factory=threading.Lock)
 

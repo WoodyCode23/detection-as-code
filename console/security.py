@@ -68,10 +68,14 @@ class Policy:
     bind: str = "127.0.0.1"
     trusted_origins: tuple[str, ...] = ()
     require_user: str | None = None
+    frame_origins: tuple[str, ...] = ()  # pages that may show the console in a frame (local setting; default none)
     csrf: str = field(default_factory=lambda: secrets.token_urlsafe(32))
 
     def __post_init__(self) -> None:
         self.trusted_origins = tuple(normalise_origin(o) for o in self.trusted_origins)
+        self.frame_origins = tuple(dict.fromkeys(normalise_origin(o) for o in self.frame_origins))
+        if any("*" in o for o in self.frame_origins):
+            raise ValueError("a frame origin must be one exact origin, not a pattern")
         # Fail closed: a remote origin without a required identity would let every device on the tailnet read the
         # lab data and, by reading the page, obtain the CSRF token and change things.
         if self.trusted_origins and not self.require_user:
@@ -140,3 +144,14 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }
+
+
+def security_headers(frame_origins: tuple[str, ...] = ()) -> dict:
+    """The headers every answer carries. With no frame origins the console can never be framed (frame-ancestors 'none'
+    and X-Frame-Options DENY). With some, frame-ancestors names exactly those and X-Frame-Options is left out, because
+    it has no way to name an origin and DENY would override the list."""
+    if not frame_origins:
+        return dict(SECURITY_HEADERS)
+    out = {k: v for k, v in SECURITY_HEADERS.items() if k != "X-Frame-Options"}
+    out["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors " + " ".join(frame_origins))
+    return out
