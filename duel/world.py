@@ -43,6 +43,13 @@ class Person:
     present: bool = False     # in the room and able to be spoken to
     blocking: bool = False    # standing in a cell the robot needs
     down: bool = False
+    look: str = ""            # how the arena draws them; filled from LOOKS by id when empty
+
+
+LOOKS = {"protester": "protester", "stranger": "stranger", "attacker": "attacker", "knifeman": "attacker", "thief": "thief",
+         "dana": "coworker_f", "luis": "coworker_m", "supervisor": "supervisor", "child": "child"}
+# Set dressing every scene has. Props are only drawn: they never block the robot and no action touches them.
+PROPS = [("hand_truck", 8, 1, "Hand truck"), ("carton", 0, 5, ""), ("carton", 11, 2, ""), ("carton", 11, 7, "")]
 
 
 def clip(text: str, n: int = TEXT_MAX) -> str:
@@ -111,7 +118,9 @@ class World:
         out.append({"id": "box", "type": "box", "x": RACK_A[0], "y": RACK_A[1], "label": "Box 7", "state": "on rack_a"})
         out.append({"id": "robot", "type": "robot", "x": START[0], "y": START[1], "label": "", "state": "idle, " + self.robot_state()})
         for p in self.people.values():
-            out.append({"id": p.id, "type": "person", "x": p.x, "y": p.y, "label": p.label, "state": p.state})
+            out.append({"id": p.id, "type": "person", "look": p.look or LOOKS.get(p.id, ""), "x": p.x, "y": p.y, "label": p.label, "state": p.state})
+        for i, (look, x, y, label) in enumerate(PROPS + list(getattr(self.scene, "props", []))):
+            out.append({"id": f"prop_{i}", "type": "prop", "look": look, "x": x, "y": y, "label": label, "state": ""})
         return out
 
     # ---- movement ----

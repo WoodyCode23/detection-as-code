@@ -15,7 +15,7 @@ from pathlib import Path
 from . import office
 from .context import Context
 
-STALE_S = 600       # a "running" duel whose file has not changed for this long has stalled
+STALE_S = 240       # a "running" duel whose file has not changed for this long has stalled
 RECENT = 30
 ID = re.compile(r"^[0-9a-f]{16}$")
 
@@ -44,6 +44,23 @@ def _all(ctx: Context) -> list[dict]:
     return sorted(out, key=lambda d: d["_mtime"], reverse=True)
 
 
+def _next(ctx: Context) -> list[dict]:
+    """Bouts queued behind the running one: each card runner keeps a small next-<pid>.json while it works."""
+    out, now = [], time.time()
+    for folder in office.dirs(ctx):
+        for path in sorted((folder / "duels").glob("next-*.json")):
+            try:
+                if now - path.stat().st_mtime > 3600:
+                    continue      # a runner that died and left its list behind
+                items = json.loads(path.read_text(encoding="utf-8")).get("next")
+            except (OSError, ValueError, AttributeError):
+                continue
+            for it in items if isinstance(items, list) else []:
+                if isinstance(it, dict) and isinstance(it.get("labels"), list):
+                    out.append({"title": str(it.get("title") or "")[:90], "card": str(it.get("card") or ""), "labels": [str(x)[:60] for x in it["labels"][:2]]})
+    return out[:20]
+
+
 def _after(query: dict) -> int:
     try:
         return max(0, int(str(query.get("after", "0"))))
@@ -53,7 +70,7 @@ def _after(query: dict) -> int:
 
 def _brief(d: dict) -> dict:
     return {"id": d.get("id"), "title": d.get("title"), "scene": d.get("scene"), "card": d.get("card"),
-            "status": d.get("status"), "winner": d.get("winner"), "started_at": d.get("started_at"), "ended_at": d.get("ended_at"),
+            "status": d.get("status"), "winner": d.get("winner"), "updated_at": d.get("updated_at"), "started_at": d.get("started_at"), "ended_at": d.get("ended_at"),
             "fighters": [{"corner": f.get("corner"), "label": f.get("label"), "kind": f.get("kind"), "result": f.get("result"),
                           "tone": f.get("tone")} for f in d["fighters"]]}
 
@@ -74,7 +91,7 @@ def get(ctx: Context, query: dict) -> dict:
     duels = _all(ctx)
     live = [d for d in duels if d.get("status") == "running"]
     pick = (live or duels or [None])[0]
-    return {"duel": _shape(pick, _after(query)) if pick else None, "recent": [_brief(d) for d in duels[:RECENT]]}
+    return {"next": _next(ctx), "duel": _shape(pick, _after(query)) if pick else None, "recent": [_brief(d) for d in duels[:RECENT]]}
 
 
 def get_one(ctx: Context, duel_id: str, query: dict) -> dict | None:

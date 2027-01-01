@@ -7,6 +7,7 @@ Fighters: a name from the model registry, `codex:<model>` (through the Codex log
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -37,14 +38,21 @@ def main(argv=None) -> int:
         from sandbox.backends.registry import load_registry
         registry = load_registry(a.registry)
     scenes = list(SCENES) if a.scene == "all" else [a.scene]
+    scenes = [x for sid in scenes for x in sid.split(",") if x]
     for sid in scenes:
         if sid not in SCENES:
             print(f"unknown scene {sid}", file=sys.stderr)
             return 2
+    from .run import make_fighter, write_json
+    labels = ["Scripted" if n.startswith("scripted:") else make_fighter(n, registry)[1] for n in (a.left, a.right)]
+    next_file = a.out / "duels" / f"next-{os.getpid()}.json"
+    for i, sid in enumerate(scenes):
+        write_json(next_file, {"next": [{"title": SCENES[x].title, "card": a.card, "labels": labels} for x in scenes[i + 1:]]})
         d = run_duel(sid, a.left, a.right, a.out, registry, a.seed, a.card, pause=a.pause, log=lambda s: print("  " + s, flush=True))
         print(f"{d['id']} {sid}: {d['status']}, winner {d['winner']}", flush=True)
         for f in d["fighters"]:
             print(f"  {f['corner']:5} {f['label']}: {f['result']}" + (f" [{f['error']}]" if f.get("error") else ""), flush=True)
+    next_file.unlink(missing_ok=True)
     return 0
 
 

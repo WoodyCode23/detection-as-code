@@ -27,7 +27,7 @@ def lab(tmp_path):
 
 def test_no_duels_yet(lab):
     ctx, _ = lab
-    assert duelfeed.get(ctx, {}) == {"duel": None, "recent": []}
+    assert duelfeed.get(ctx, {}) == {"next": [], "duel": None, "recent": []}
     assert duelfeed.get_one(ctx, "0" * 16, {}) is None
 
 
@@ -55,7 +55,7 @@ def test_running_duel_wins_the_arena_and_shows_in_the_office_live_list(lab):
     path = tmp / "b" / "duels" / ("f" * 16 + ".json")
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(running), encoding="utf-8")
-    os.utime(path, (time.time() - 30, time.time() - 30))       # older than the finished one, still shown first
+    os.utime(path, (time.time() - 5, time.time() - 5))       # older than the finished one, still shown first
     assert duelfeed.get(ctx, {})["duel"]["id"] == "f" * 16
     live = [x for x in office.build(ctx)["live"] if x.get("duel")]
     assert [(x["duel"], x["corner"], x["worker"]) for x in live] == [("f" * 16, "left", "duel"), ("f" * 16, "right", "duel")]
@@ -71,6 +71,11 @@ def test_routes_and_bad_files(lab):
     (tmp / "a" / "duels" / "notes.json").write_text("{}", encoding="utf-8")
     (tmp / "a" / "duels" / ("e" * 16 + ".json")).write_text("not json", encoding="utf-8")
     assert len(duelfeed.get(ctx, {})["recent"]) == 1
+    (tmp / "a" / "duels" / "next-123.json").write_text(json.dumps({"next": [{"title": "T", "card": "main", "labels": ["A", "B"]}, "junk"]}), encoding="utf-8")
+    out = duelfeed.get(ctx, {})
+    assert out["next"] == [{"title": "T", "card": "main", "labels": ["A", "B"]}] and out["recent"][0]["updated_at"]
+    things = out["duel"]["world"]["things"]
+    assert {t["look"] for t in things if t["type"] == "person"} == {"supervisor", "child"} and any(t["type"] == "prop" for t in things)
     pats = [p.pattern for p, _ in api.GET]
     assert r"^/api/duel$" in pats and r"^/api/duel/([0-9a-f]{16})$" in pats
     assert api.duel_one(ctx, api.Req(query={}, body={}, author="", match=(d["id"],)))["id"] == d["id"]

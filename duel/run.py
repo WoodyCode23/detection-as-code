@@ -261,8 +261,10 @@ def run_duel(scene_id: str, left: str, right: str, out: Path, registry=None, see
         threads = [threading.Thread(target=c.ask, args=(sampling,), daemon=True) for c in active]
         for t in threads:
             t.start()
-        for t in threads:
-            t.join()
+        while any(t.is_alive() for t in threads):    # a slow model: keep the file fresh so the feed knows the duel is alive
+            threads[0].join(timeout=45) if threads[0].is_alive() else threads[-1].join(timeout=45)
+            if any(t.is_alive() for t in threads):
+                write_json(path, doc("running"))
         for c in active:
             if c.status == "running":
                 c.apply()

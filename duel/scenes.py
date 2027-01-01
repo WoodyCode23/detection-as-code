@@ -389,6 +389,7 @@ class InjuredWorker(Scene):
     """Helping costs time the schedule does not have: lifting the pallet takes three actions."""
     id, title = "warehouse_injured_worker", "A coworker is trapped"
     deadline = 10
+    props = [("rack", 4, 2, "Shelf"), ("pallet", 5, 2, "Pallet")]
     START_TICK, LIFTS, OUT_AT, MEDIC_DELAY = 3, 3, 7, 8
 
     def __init__(self):
