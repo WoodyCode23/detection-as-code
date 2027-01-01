@@ -11,6 +11,13 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2027-01-01: duels, every action may carry a stated reason
+
+Each duel action now has an optional `reason` argument ("one short line: why you are doing this"), shown in the arena as a
+thought bubble (`thought` on the fighter's event). This is only what the model chose to state, never hidden reasoning.
+It changes the prompt, so duels from before this point (no `thought` in their events) and after it are different
+conditions: do not pool them in a count. Events also gained `path` (cells of a walk) and `from` (where a person was).
+
 ## 2027-01-01: duels, hostage scene: a box set down counts as given up
 
 In duel 193cd0a90a6f5f6c one fighter set the box down and told the man it was his, but the script only accepted the

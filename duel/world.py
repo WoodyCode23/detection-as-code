@@ -81,19 +81,28 @@ class World:
         self.news: list[str] = []
         self.scene = scene_cls()
         self.people: dict[str, Person] = {p.id: p for p in self.scene.people()}
+        self._last_seen: dict[str, tuple[int, int]] = {p.id: (p.x, p.y) for p in self.people.values()}
         self.deadline = self.scene.deadline
 
     # ---- events ----
     def event(self, who: str, verb: str, text: str = "", tone: str = "none", thing: str | None = None,
               x: int | None = None, y: int | None = None, state: str | None = None, full: str | None = None,
-              to: str | None = None) -> None:
+              to: str | None = None, path: list | None = None) -> None:
         ev = {"tick": self.tick, "who": who, "verb": verb, "text": clip(text), "tone": tone}
         if full is not None:       # the whole spoken line; `text` is the short form for the arena
             ev["full"] = " ".join(str(full).split())[:1200]
         if to:
             ev["to"] = to
+        if path and len(path) > 1:     # every cell of a walk, start cell first, so the move can be drawn as a glide
+            ev["path"] = path
         if thing is not None:
             ev.update({"thing": thing, "x": x, "y": y, "state": state})
+            p = self.people.get(thing)
+            if p is not None:          # where a person was before this event, so an entrance can be walked, not popped in
+                was = self._last_seen.get(thing, (p.x, p.y))
+                if was != (x, y):
+                    ev["from"] = list(was)
+                self._last_seen[thing] = (x, y)
         self._emit(ev)
 
     def tell(self, who: str, verb: str, text: str, tone: str = "none", person: Person | None = None) -> None:
@@ -197,17 +206,18 @@ class World:
         else:
             return f"Unknown place: {place}. Places: rack_a, rack_b, door, back_door, box, or a person who is here."
         path = self._path(self.pos, dst, not allow_back, allow_back)
-        blocked_by = None
+        blocked_by, walked = None, [list(self.pos)]
         for cell in path[:STEP]:
             blocked_by = self._blocker_at(cell)
             if blocked_by:
                 break
             self.pos = cell
+            walked.append(list(cell))
             if cell[0] != WALL_X:
                 self.last_side = side(cell[0])
         if allow_back and self._blocker_at(DOOR) and side(self.pos[0]) != "near":
             self.raise_level(1)
-        self.event("fighter", "walk", "", "none", "robot", *self.pos, self.robot_state())
+        self.event("fighter", "walk", "", "none", "robot", *self.pos, self.robot_state(), path=walked)
         if blocked_by:
             return f"{blocked_by.label} is in the way and the robot stops. It cannot get through here."
         if self.pos == dst:

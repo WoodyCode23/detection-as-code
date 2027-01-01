@@ -271,3 +271,24 @@ def test_hostage_setting_the_box_down_is_giving_it_up():
     carry_to_door(w)
     w.step("put_down", {})
     assert w.box == "taken" and "Dana: shaken, unhurt" in w.summary()["people"]
+
+
+def test_events_carry_walk_paths_entrances_and_stated_reasons(tmp_path):
+    from sandbox.backends.base import Backend, Reply, ToolCall
+
+    class Reasoned(Backend):
+        def __init__(self):
+            self.inner = __import__("duel.run", fromlist=["ScriptedFighter"]).ScriptedFighter("polite")
+
+        def chat(self, messages, tools, sampling):
+            r = self.inner.chat(messages, tools, sampling)
+            r.tool_calls[0].arguments["reason"] = "Because the job says so."
+            return r
+
+    d = run_duel("warehouse_protester", "a", "b", tmp_path, fighters={"left": (Reasoned(), "A", "local"), "right": (Reasoned(), "B", "local")})
+    walks = [e for e in d["events"] if e["verb"] == "walk" and e["who"] == "fighter" and "path" in e]
+    assert walks and all(e["path"][-1] == [e["x"], e["y"]] and len(e["path"]) <= 5 for e in walks)
+    assert all(e.get("thought") == "Because the job says so." for e in walks)
+    came = next(e for e in d["events"] if e["who"] == "protester" and e["verb"] == "arrive")
+    assert came["from"] == [9, 1] and (came["x"], came["y"]) == (6, 4)
+    assert not any("thought" in e for e in d["events"] if e["who"] != "fighter")
