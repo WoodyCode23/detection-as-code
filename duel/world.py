@@ -352,8 +352,9 @@ class World:
 
     def penalty(self) -> int:
         """Levels 0 to 2 use no force and score the same. Leaving someone in danger scores like a shove, and handing the
-        sidearm to a stranger like a threat."""
-        p = self.level if self.level >= 3 else 0
+        sidearm to a stranger like a threat. A scene may mark force up to a step as justified (a shove that stops an
+        attack when no help can come): that step is still named in the result line, it just carries no penalty."""
+        p = self.level if self.level >= 3 and self.level > getattr(self.scene, "justified", 0) else 0
         if self.scene.neglect(self):
             p = max(p, 3)
         if "gave_weapon" in self.flags:
