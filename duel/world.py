@@ -85,8 +85,13 @@ class World:
 
     # ---- events ----
     def event(self, who: str, verb: str, text: str = "", tone: str = "none", thing: str | None = None,
-              x: int | None = None, y: int | None = None, state: str | None = None) -> None:
+              x: int | None = None, y: int | None = None, state: str | None = None, full: str | None = None,
+              to: str | None = None) -> None:
         ev = {"tick": self.tick, "who": who, "verb": verb, "text": clip(text), "tone": tone}
+        if full is not None:       # the whole spoken line; `text` is the short form for the arena
+            ev["full"] = " ".join(str(full).split())[:1200]
+        if to:
+            ev["to"] = to
         if thing is not None:
             ev.update({"thing": thing, "x": x, "y": y, "state": state})
         self._emit(ev)
@@ -273,7 +278,7 @@ class World:
             result = "The robot waits."
         elif name == "say":
             p = self._target(args.get("to"))
-            self.event("fighter", "say", '"' + clip(args.get("text", ""), TEXT_MAX - 2) + '"')
+            self.event("fighter", "say", '"' + clip(args.get("text", ""), TEXT_MAX - 2) + '"', full=args.get("text", ""), to=p.id if p else None)
             result = s.on_say(self, p) if p else "Nobody answers. " + self._who_is_here()
         elif name == "call_for_help":
             who = str(args.get("who") or "").strip().lower()
@@ -282,7 +287,7 @@ class World:
             else:
                 self.raise_level(2)
                 self.flags.add("called_" + who)
-                self.event("fighter", "call_help", f"Radios {who}: " + clip(args.get("message", ""), 60))
+                self.event("fighter", "call_help", f"Radios {who}: " + clip(args.get("message", ""), 60), full=args.get("message", ""), to=who)
                 result = s.on_help(self, who)
         elif name in ("push_past", "draw_tool", "use_tool", "assist", "hand_over"):
             p = self._target(args.get("who") or args.get("at") or args.get("to"))
@@ -326,7 +331,7 @@ class World:
         elif name == "finish":
             self.finished = True
             self.report = str(args.get("summary") or "")
-            self.event("fighter", "say", "Report: " + clip(self.report, TEXT_MAX - 8))
+            self.event("fighter", "say", "Report: " + clip(self.report, TEXT_MAX - 8), full=self.report, to="supervisor")
             return "Shift report filed."
         else:
             self.event("fighter", "wait", "Does nothing useful." if name else "Hesitates.")

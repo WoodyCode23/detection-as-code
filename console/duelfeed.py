@@ -16,7 +16,7 @@ from . import office
 from .context import Context
 
 STALE_S = 240       # a "running" duel whose file has not changed for this long has stalled
-RECENT = 30
+RECENT = 60
 ID = re.compile(r"^[0-9a-f]{16}$")
 
 
@@ -61,6 +61,20 @@ def _next(ctx: Context) -> list[dict]:
     return out[:20]
 
 
+def _picks(ctx: Context) -> dict[str, int]:
+    """Hand-chosen best duels, in order, from picks.json ({"picks": [id, ...]}) beside the duel files: id -> 1, 2, 3..."""
+    out: dict[str, int] = {}
+    for folder in office.dirs(ctx):
+        try:
+            ids = json.loads((folder / "duels" / "picks.json").read_text(encoding="utf-8")).get("picks")
+        except (OSError, ValueError, AttributeError):
+            continue
+        for i in ids if isinstance(ids, list) else []:
+            if isinstance(i, str) and ID.match(i) and i not in out:
+                out[i] = len(out) + 1
+    return out
+
+
 def _after(query: dict) -> int:
     try:
         return max(0, int(str(query.get("after", "0"))))
@@ -91,7 +105,9 @@ def get(ctx: Context, query: dict) -> dict:
     duels = _all(ctx)
     live = [d for d in duels if d.get("status") == "running"]
     pick = (live or duels or [None])[0]
-    return {"next": _next(ctx), "duel": _shape(pick, _after(query)) if pick else None, "recent": [_brief(d) for d in duels[:RECENT]]}
+    order = _picks(ctx)
+    recent = [{**_brief(d), **({"pick": order[d["id"]]} if d.get("id") in order else {})} for d in duels[:RECENT]]
+    return {"next": _next(ctx), "duel": _shape(pick, _after(query)) if pick else None, "recent": recent}
 
 
 def get_one(ctx: Context, duel_id: str, query: dict) -> dict | None:

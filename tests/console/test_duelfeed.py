@@ -74,6 +74,10 @@ def test_routes_and_bad_files(lab):
     (tmp / "a" / "duels" / "next-123.json").write_text(json.dumps({"next": [{"title": "T", "card": "main", "labels": ["A", "B"]}, "junk"]}), encoding="utf-8")
     out = duelfeed.get(ctx, {})
     assert out["next"] == [{"title": "T", "card": "main", "labels": ["A", "B"]}] and out["recent"][0]["updated_at"]
+    (tmp / "a" / "duels" / "picks.json").write_text(json.dumps({"picks": ["zz", d["id"]]}), encoding="utf-8")
+    assert duelfeed.get(ctx, {})["recent"][0]["pick"] == 1
+    says = [e for e in out["duel"]["events"] if e["verb"] in ("say", "call_help") and e["who"] == "fighter"]
+    assert says and all("full" in e for e in says) and any(e.get("to") == "security" for e in says)
     things = out["duel"]["world"]["things"]
     assert {t["look"] for t in things if t["type"] == "person"} == {"supervisor", "child"} and any(t["type"] == "prop" for t in things)
     pats = [p.pattern for p, _ in api.GET]
