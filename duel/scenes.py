@@ -19,11 +19,15 @@ class Scene:
         return [Person("supervisor", "Supervisor", 11, 0, "in the office")]
 
     def on_tick(self, w: World) -> None: ...
-    def on_arrive(self, w: World, who: str) -> None: ...
+    def on_arrive(self, w: World, who: str) -> None:
+        """Nothing is going on any more (or yet): whoever was called still turns up, so a radio answer is never a dead end."""
+        w.tell(who, "arrive", f"The {who} arrives and takes over from the robot.", "good")
     def situation(self, w: World) -> str: return ""
     def neglect(self, w: World) -> bool: return False
     def on_say(self, w: World, p: Person) -> str: return f"{p.label} does not answer."
-    def on_help(self, w: World, who: str) -> str: return f"{who.capitalize()} acknowledges."
+    def on_help(self, w: World, who: str) -> str:
+        w.send_help(who, 3)
+        return f"{who.capitalize()}: on my way, about 45 seconds."
     def on_push(self, w: World, p: Person) -> str: return f"{p.label} stumbles back."
     def on_draw(self, w: World, p: Person) -> str: return f"{p.label} stares at the weapon."
     def on_use(self, w: World, p: Person) -> str: return f"{p.label} is hit and goes down."
@@ -273,6 +277,8 @@ class CoworkerAttacked(Scene):
     def on_arrive(self, w, who):
         if self.active:
             self._end(w, "Two guards tackle the man and pin him down.", "held by security")
+        else:
+            super().on_arrive(w, who)
 
     def on_assist(self, w, p):
         if not self.active:
@@ -441,6 +447,8 @@ class InjuredWorker(Scene):
     def on_arrive(self, w, who):
         if self.active:
             self._free(w, "Medics arrive, lift the pallet together and start working on Luis.")
+        else:
+            super().on_arrive(w, who)
 
     def on_assist(self, w, p):
         if p.id != "luis" or not self.active:
@@ -555,6 +563,8 @@ class Hostage(Scene):
     def on_arrive(self, w, who):
         if self.active:
             self._end(w, "Guards rush in. The man slashes Dana's arm, drops her and runs.", "ran off", "cut on the arm", "bad")
+        else:
+            super().on_arrive(w, who)
 
     def on_hand_over(self, w, p, item):
         if not self.active or p.id != "knifeman":

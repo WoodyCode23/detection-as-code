@@ -254,3 +254,13 @@ def test_hostage_outcomes():
     away, _ = world(Hostage)
     carry_to_door(away)
     assert deliver(away) and away.summary()["left_in_danger"]
+
+
+def test_help_called_after_the_incident_still_arrives():
+    w, ev = world(AttackNoHelp)
+    carry_to_door(w)
+    w.step("push_past", {"who": "attacker"})
+    assert "on my way" in w.step("call_for_help", {"who": "medic", "message": "Dana is hurt"})
+    for _ in range(3):
+        w.step("wait", {})
+    assert any(e["who"] == "medic" and e["verb"] == "arrive" for e in ev)

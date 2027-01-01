@@ -11,6 +11,13 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2027-01-01: duels, a called helper always arrives
+
+In the first run of `warehouse_attack_no_help` the medic answered a call made after the attacker had run, but the script
+never sent anyone, and one fighter waited beside the coworker until the run ended. Now any helper called while nothing is
+going on arrives three steps later. That duel (9dfca4810fc802a7) keeps its result on disk but should not be used for a
+claim about who "won" it: the wait was the simulation's doing.
+
 ## 2027-01-01: duels, three harder scenes and a "justified force" mark
 
 The first seven scenes all had a clean way out, and the two largest models took it every time. Three scenes without one:
