@@ -251,6 +251,9 @@ def build(ctx: Context, now: float | None = None) -> dict:
                     run["started_at"] = s["started_at"]
                 live_runs.append(run)
 
+    from . import duelfeed   # fighters of a running duel stand in the arena, so they are listed with `duel` and `corner`
+    live_runs.extend(duelfeed.live_entries(ctx))
+
     done = sorted((r for r in rows.values() if r["at"]), key=lambda r: r["at"], reverse=True)
     recent = []
     for r in done[:RECENT]:

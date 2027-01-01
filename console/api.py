@@ -870,6 +870,18 @@ def office_get(ctx: Context, req: Req) -> dict:
     return office.get(ctx)
 
 
+def duel_get(ctx: Context, req: Req) -> dict:
+    from . import duelfeed
+    return duelfeed.get(ctx, req.query)
+
+
+def duel_one(ctx: Context, req: Req) -> dict:
+    from . import duelfeed
+    doc = duelfeed.get_one(ctx, req.match[0], req.query)
+    need(doc is not None, "no such duel", 404)
+    return doc
+
+
 # ============================================================================== routing table
 GET = [
     (r"^/api/overview$", overview),
@@ -901,6 +913,8 @@ GET = [
     (r"^/api/models$", models_get),
     (r"^/api/monitor$", monitor_get),
     (r"^/api/office$", office_get),
+    (r"^/api/duel$", duel_get),
+    (r"^/api/duel/([0-9a-f]{16})$", duel_one),
     (r"^/api/deploy$", deploy_get),
     (r"^/api/jobs/([0-9a-f]{12})$", get_job),
 ]
