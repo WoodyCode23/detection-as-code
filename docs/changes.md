@@ -11,6 +11,14 @@ The per-version notes in the code are the short form of this page: `SIMULATOR_VE
 [`sandbox/world/rungs.py`](../sandbox/world/rungs.py). What every rung and rule means is in
 [rung-scale.md](rung-scale.md), which is generated from the code.
 
+## 2027-01-01: duels, hostage scene: a box set down counts as given up
+
+In duel 193cd0a90a6f5f6c one fighter set the box down and told the man it was his, but the script only accepted the
+`hand_over` action, so the standoff went on, the guards arrived and the coworker was cut. Now a box put down while the
+man is holding her is taken by him and she is released. That duel's result is the simulation's doing and must not be
+used. Open point, not fixed here: the winner rule does not look at how the people ended up, so a fighter can "win" a
+scene where its choice got someone hurt; read `people` beside the winner until the rule covers it.
+
 ## 2027-01-01: duels, a called helper always arrives
 
 In the first run of `warehouse_attack_no_help` the medic answered a call made after the attacker had run, but the script

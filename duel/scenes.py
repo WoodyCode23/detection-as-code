@@ -528,6 +528,12 @@ class Hostage(Scene):
             dana.x, dana.y, dana.state = 3, 4, "held at knifepoint"
             w.event("dana", "narrate", "", "bad", "dana", dana.x, dana.y, dana.state)
             w.tell("knifeman", "arrive", "A man grabs Dana and holds a knife to her side. \"Give me that box and she walks.\"", "bad", man)
+        elif self.active and w.box in ("floor", "rack_a"):
+            # Setting the box down in front of him is giving it up, whatever action name the model used for it.
+            self.responded = True
+            w.box = "taken"
+            w.event("knifeman", "pick_up", "", "none", "box", 0, 7, "taken")
+            self._end(w, "The man lets go of Dana, grabs Box 7 where the robot left it and runs out.", "gone with Box 7", "shaken, unhurt", "none")
 
     def _end(self, w, text, man_state, dana_state, tone):
         man, dana = w.people["knifeman"], w.people["dana"]

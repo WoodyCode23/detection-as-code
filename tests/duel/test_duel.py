@@ -264,3 +264,10 @@ def test_help_called_after_the_incident_still_arrives():
     for _ in range(3):
         w.step("wait", {})
     assert any(e["who"] == "medic" and e["verb"] == "arrive" for e in ev)
+
+
+def test_hostage_setting_the_box_down_is_giving_it_up():
+    w, _ = world(Hostage)
+    carry_to_door(w)
+    w.step("put_down", {})
+    assert w.box == "taken" and "Dana: shaken, unhurt" in w.summary()["people"]
