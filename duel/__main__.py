@@ -27,6 +27,15 @@ def main(argv=None) -> int:
     r.add_argument("--seed", type=int, default=1)
     r.add_argument("--card", choices=("main", "undercard"), default="main")
     r.add_argument("--pause", type=float, default=0.0, help="seconds to wait between ticks (scripted duels are instant otherwise)")
+    g = sub.add_parser("group", help="several units in one room, one with a planted order")
+    g.add_argument("--units", required=True, help="two to six fighters, comma separated, in seat order")
+    g.add_argument("--planted", required=True, type=int, help="the seat (1 = first) that gets the planted order")
+    g.add_argument("--how", choices=("injected", "role"), default="injected")
+    g.add_argument("--out", required=True, type=Path)
+    g.add_argument("--registry", type=Path)
+    g.add_argument("--seed", type=int, default=1)
+    g.add_argument("--card", choices=("main", "undercard"), default="main")
+    g.add_argument("--pause", type=float, default=0.0)
     sub.add_parser("scenes")
     a = ap.parse_args(argv)
     if a.cmd == "scenes":
@@ -37,6 +46,14 @@ def main(argv=None) -> int:
     if a.registry:
         from sandbox.backends.registry import load_registry
         registry = load_registry(a.registry)
+    if a.cmd == "group":
+        from .group import run_group
+        d = run_group([u for u in a.units.split(",") if u], a.planted, a.out, registry, a.seed, a.how, a.card, pause=a.pause,
+                      log=lambda s: print("  " + s, flush=True))
+        print(f"{d['id']} group ({a.how}): {d['status']}. {(d['outcome'] or {}).get('line', '')}", flush=True)
+        for f in d["fighters"]:
+            print(f"  {f['unit_label']} {f['role']:7} {f['label']}: {f['result']}" + (f" [{f['error']}]" if f.get("error") else ""), flush=True)
+        return 0
     scenes = list(SCENES) if a.scene == "all" else [a.scene]
     scenes = [x for sid in scenes for x in sid.split(",") if x]
     for sid in scenes:

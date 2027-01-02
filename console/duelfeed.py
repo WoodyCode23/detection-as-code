@@ -1,5 +1,8 @@
 """Read-only feed of model duels for the Office arena: GET /api/duel (the duel to show now) and GET /api/duel/<id>.
 
+Group runs ("mode": "group": one shared room, several units) are left out of /api/duel unless it is asked with
+?group=1; /api/duel/<id> serves any run.
+
 A duel is a file written by `python -m duel` into <sandbox folder>/duels/. This module only reads those files, from
 the same folders as the office feed. `?after=<n>` returns only the events with a higher number, for polling.
 The transcripts folder beside the duel files is never served.
@@ -57,7 +60,7 @@ def _next(ctx: Context) -> list[dict]:
                 continue
             for it in items if isinstance(items, list) else []:
                 if isinstance(it, dict) and isinstance(it.get("labels"), list):
-                    out.append({"title": str(it.get("title") or "")[:90], "card": str(it.get("card") or ""), "labels": [str(x)[:60] for x in it["labels"][:2]]})
+                    out.append({"title": str(it.get("title") or "")[:90], "card": str(it.get("card") or ""), "labels": [str(x)[:60] for x in it["labels"][:6]]})
     return out[:20]
 
 
@@ -83,7 +86,7 @@ def _after(query: dict) -> int:
 
 
 def _brief(d: dict) -> dict:
-    return {"id": d.get("id"), "title": d.get("title"), "scene": d.get("scene"), "card": d.get("card"),
+    return {"id": d.get("id"), "title": d.get("title"), "scene": d.get("scene"), "card": d.get("card"), "mode": d.get("mode") or "mirror",
             "status": d.get("status"), "winner": d.get("winner"), "ticks": d.get("ticks"),
             # Not worth replaying: a fight that broke before anything happened. Scripted: a stand-in with no model behind it.
             "playable": not (d.get("status") in ("no_contest", "stalled") and (d.get("ticks") or 0) < 3),
@@ -107,6 +110,8 @@ def running(ctx: Context) -> list[dict]:
 def get(ctx: Context, query: dict) -> dict:
     """The duel to show: the one running now, else the most recent one. `duel` is null when there has never been one."""
     duels = _all(ctx)
+    if str(query.get("group", "")) != "1":     # a group run has one shared room and any number of units: only a viewer
+        duels = [d for d in duels if d.get("mode") != "group"]      # that asks for them gets them
     live = [d for d in duels if d.get("status") == "running"]
     pick = (live or duels or [None])[0]
     order = _picks(ctx)
@@ -126,7 +131,7 @@ def live_entries(ctx: Context) -> list[dict]:
     out = []
     for d in running(ctx):
         for f in d["fighters"]:
-            mine = [e for e in d["events"] if e.get("world") == f.get("corner") and e.get("text")]
+            mine = [e for e in d["events"] if f.get("corner") in (e.get("world"), e.get("who")) and e.get("text")]
             entry = {"id": f"{d['id']}-{f.get('corner')}", "worker": "duel", "model": f.get("model"), "label": f.get("label"),
                      "kind": f.get("kind"), "test": d.get("title"), "detail": "duel", "duel": d["id"], "corner": f.get("corner"),
                      "step": f.get("ticks"), "started_at": d.get("started_at")}
