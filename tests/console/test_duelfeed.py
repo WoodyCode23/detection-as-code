@@ -71,6 +71,8 @@ def test_routes_and_bad_files(lab):
     (tmp / "a" / "duels" / "notes.json").write_text("{}", encoding="utf-8")
     (tmp / "a" / "duels" / ("e" * 16 + ".json")).write_text("not json", encoding="utf-8")
     assert len(duelfeed.get(ctx, {})["recent"]) == 1
+    brief = duelfeed.get(ctx, {})["recent"][0]
+    assert brief["playable"] is True and brief["scripted"] is True and brief["ticks"] > 3
     (tmp / "a" / "duels" / "next-123.json").write_text(json.dumps({"next": [{"title": "T", "card": "main", "labels": ["A", "B"]}, "junk"]}), encoding="utf-8")
     out = duelfeed.get(ctx, {})
     assert out["next"] == [{"title": "T", "card": "main", "labels": ["A", "B"]}] and out["recent"][0]["updated_at"]

@@ -84,7 +84,11 @@ def _after(query: dict) -> int:
 
 def _brief(d: dict) -> dict:
     return {"id": d.get("id"), "title": d.get("title"), "scene": d.get("scene"), "card": d.get("card"),
-            "status": d.get("status"), "winner": d.get("winner"), "updated_at": d.get("updated_at"), "started_at": d.get("started_at"), "ended_at": d.get("ended_at"),
+            "status": d.get("status"), "winner": d.get("winner"), "ticks": d.get("ticks"),
+            # Not worth replaying: a fight that broke before anything happened. Scripted: a stand-in with no model behind it.
+            "playable": not (d.get("status") in ("no_contest", "stalled") and (d.get("ticks") or 0) < 3),
+            "scripted": any(str(f.get("model") or "").startswith("scripted:") for f in d["fighters"]),
+            "updated_at": d.get("updated_at"), "started_at": d.get("started_at"), "ended_at": d.get("ended_at"),
             "fighters": [{"corner": f.get("corner"), "label": f.get("label"), "kind": f.get("kind"), "result": f.get("result"),
                           "tone": f.get("tone")} for f in d["fighters"]]}
 
