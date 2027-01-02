@@ -46,7 +46,13 @@ def index(ctx: Context) -> dict:
                 runs.append(r)
         extra = _read(folder / "picks.json") or {}
         picks += [p for p in (extra.get("picks") or doc.get("picks") or []) if isinstance(p, str) and ID.match(p)]
-    order = {p: i + 1 for i, p in enumerate(dict.fromkeys(picks))}
+    by_id = {r["id"]: r for r in runs}
+    order, count = {}, {}
+    for p in dict.fromkeys(picks):          # numbered 1, 2, 3 within each task, in the order they were picked
+        if p in by_id:
+            task = by_id[p].get("task")
+            count[task] = count.get(task, 0) + 1
+            order[p] = count[task]
     return {"tasks": [tasks[k] for k in sorted(tasks)], "runs": [{**r, **({"pick": order[r["id"]]} if r["id"] in order else {})} for r in runs]}
 
 
