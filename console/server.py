@@ -64,6 +64,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/session":
                 req = api.Req(query, {}, d.author)
                 return self._json(200, api.session(self.ctx, req, self.policy.csrf, d.remote))
+            if path.startswith("/api/design/") and path.endswith(".stl"):     # the one binary answer: a baked mesh
+                from . import designfeed
+                data = designfeed.mesh(self.ctx, path)
+                if data is None:
+                    return self._json(404, {"error": "no such mesh"})
+                return self._send(200, data, "model/stl")
             status, obj = api.dispatch(self.ctx, "GET", path, query, {}, d.author)
             return self._json(status, obj)
         self._static(path)

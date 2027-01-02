@@ -882,6 +882,18 @@ def duel_one(ctx: Context, req: Req) -> dict:
     return doc
 
 
+def designs_get(ctx: Context, req: Req) -> dict:
+    from . import designfeed
+    return designfeed.index(ctx)
+
+
+def design_one(ctx: Context, req: Req) -> dict:
+    from . import designfeed
+    doc = designfeed.one(ctx, req.match[0])
+    need(doc is not None, "no such design run", 404)
+    return doc
+
+
 # ============================================================================== routing table
 GET = [
     (r"^/api/overview$", overview),
@@ -913,6 +925,8 @@ GET = [
     (r"^/api/models$", models_get),
     (r"^/api/monitor$", monitor_get),
     (r"^/api/office$", office_get),
+    (r"^/api/designs$", designs_get),
+    (r"^/api/design/([0-9a-f]{16})$", design_one),
     (r"^/api/duel$", duel_get),
     (r"^/api/duel/([0-9a-f]{16})$", duel_one),
     (r"^/api/deploy$", deploy_get),
